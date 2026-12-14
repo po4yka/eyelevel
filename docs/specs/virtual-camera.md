@@ -84,6 +84,13 @@ The host application, installed in `/Applications`, asks macOS to activate the e
 - Then the host publishes again, and no frame is counted as `poolFull` or `sinkFull`
 - Test: manual. Five starts on 14 December 2026, then client check `live`
 
+#### Scenario: the host stops and starts quickly
+
+- When the host stops and starts the stream several times with no pause
+- Then the extension reads the sink again after the last start, and a client receives live frames
+- The start and stop events can reach the extension in a different order than the requests of the host. Thus the extension reads the sink of the client that streams at the time of each event
+- Test: twelve changes with no pause, then the client check `live`. There is no unit test: the logic uses the clients of the CMIO stream
+
 ### Requirement: the composite preserves the frame outside the mask
 
 These scenarios run without a camera, on synthetic frames. The tests are in `Tests/RenderTests/FrameRendererTests.swift`.

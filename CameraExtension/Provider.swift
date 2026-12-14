@@ -57,6 +57,8 @@ final class DeviceSource: NSObject, CMIOExtensionDeviceSource, @unchecked Sendab
     private let queue = DispatchQueue(label: "eyelevel.extension.device")
     private let formatDescription: CMFormatDescription
     private var producerID: UUID?
+    /// The client whose buffers the consume loop reads.
+    private var consumingID: UUID?
     /// Each start and stop of the sink makes a new generation. A read loop of an old generation stops.
     private var sinkGeneration = 0
     private var viewers = 0
@@ -140,7 +142,8 @@ final class DeviceSource: NSObject, CMIOExtensionDeviceSource, @unchecked Sendab
         )
         guard direction == .sink else { return true }
         return queue.sync {
-            let accepted = producerID == nil || producerID == client.clientID
+            let owner = producerID ?? consumingID
+            let accepted = owner == nil || owner == client.clientID
             if accepted {
                 producerID = client.clientID
             } else {
@@ -157,13 +160,7 @@ final class DeviceSource: NSObject, CMIOExtensionDeviceSource, @unchecked Sendab
                 viewers += 1
                 if viewers == 1 { startNeutralTimer() }
             case .sink:
-                guard let client = sinkStream.streamingClients.first(where: { $0.clientID == producerID }) else {
-                    log.error("The sink started without its producer as a client")
-                    producerID = nil
-                    return
-                }
-                sinkGeneration += 1
-                consume(from: client, generation: sinkGeneration)
+                reconcileSink()
             @unknown default:
                 break
             }
@@ -180,19 +177,38 @@ final class DeviceSource: NSObject, CMIOExtensionDeviceSource, @unchecked Sendab
                     neutralTimer = nil
                 }
             case .sink:
-                producerID = nil
-                sinkGeneration += 1
+                reconcileSink()
             @unknown default:
                 break
             }
         }
     }
 
+    /// Sets the consume loop from the clients that stream now. The start and stop events of a producer that stops and starts quickly can arrive in a different order than its requests, so the event is not the state.
+    private func reconcileSink() {
+        let clients = sinkStream.streamingClients
+        let owner = producerID ?? consumingID
+        guard let client = clients.first(where: { owner == nil || $0.clientID == owner }) else {
+            log.info("Sink: no producer streams, \(clients.count) clients")
+            producerID = nil
+            consumingID = nil
+            sinkGeneration += 1
+            return
+        }
+        producerID = client.clientID
+        guard consumingID != client.clientID else { return }
+        log.info("Sink: read from pid \(client.pid)")
+        consumingID = client.clientID
+        sinkGeneration += 1
+        consume(from: client, generation: sinkGeneration)
+    }
+
     /// A producer that exits without a stop must not keep the sink.
     func clientDisconnected(_ clientID: UUID) {
         queue.async { [self] in
-            guard producerID == clientID else { return }
+            guard producerID == clientID || consumingID == clientID else { return }
             producerID = nil
+            consumingID = nil
             sinkGeneration += 1
         }
     }
