@@ -11,9 +11,9 @@ The repository contains documentation and the Python tool configuration. There i
 The Python project is `Training/`: CPython 3.13, uv, Ruff, Pyright, pytest. `Training/pyproject.toml` holds the tool settings. PyTorch and the converters are not in it yet, because the environment split is an open decision ([docs/DATA_AND_TRAINING.md](docs/DATA_AND_TRAINING.md) section 12).
 
 - Set up: `uv sync --project Training`, then `uv run --project Training pre-commit install`. Add `--group notebook` to the sync for JupyterLab.
-- Lint and format: `uv run --project Training ruff check --fix` and `uv run --project Training ruff format`, from `Training/`.
-- Type check: `uv run --project Training pyright --project Training`.
-- Test: `uv run --project Training pytest`, from `Training/`. Tests go in `Training/tests/`.
+- From `Training/`, lint and format with `uv run ruff check --fix` and `uv run ruff format`.
+- From `Training/`, type check with `uv run pyright`.
+- From `Training/`, test with `uv run pytest`. Tests go in `Training/tests/`; none are committed yet.
 - All hooks: `uv run --project Training pre-commit run --all-files`. The hooks remove notebook outputs and Colab metadata, because an output can contain a face image (invariant 9).
 - A notebook must have `metadata.language_info.name` set to `python`. Ruff skips a notebook without it, and a hook stops the commit.
 
