@@ -1,10 +1,10 @@
 # Virtual camera
 
-This spec describes the current behavior of the virtual camera: the Camera Extension, and the host path that sends frames to it. The design is in [ARCHITECTURE.md](../ARCHITECTURE.md) sections 3, 4, and 10.1. This is the first part of [ROADMAP.md](../ROADMAP.md) work 0.1.
+This spec describes the current behavior of the virtual camera: the Camera Extension, and the host path that renders frames and sends them to it. The design is in [ARCHITECTURE.md](../ARCHITECTURE.md) sections 3, 4, and 10.1. This is the first part of [ROADMAP.md](../ROADMAP.md) work 0.1.
 
 ## Intent
 
-A call client selects the camera "Eyelevel" and receives the video that the host publishes. In this part the host publishes each camera frame without a change. There is no ML.
+A call client selects the camera "Eyelevel" and receives the video that the host publishes. In this part the generated image is the crop of the source frame, so the host publishes the camera frame, with a rounding difference of 1 at most in the composite bounding box. There is no ML.
 
 ## Invariants
 
@@ -12,20 +12,25 @@ A call client selects the camera "Eyelevel" and receives the video that the host
 - The virtual camera has one source profile. Its values are in `Shared/VirtualCamera.swift`, and the host and the extension compile the same file. The pixel format there is a first candidate: it is open decision 3 of the roadmap.
 - The sink accepts one producer: the first client that starts it. The extension does not verify that the producer is the host. This disagrees with [ARCHITECTURE.md](../ARCHITECTURE.md) section 10.1 and is open decision 29 of the roadmap. On macOS 27.2 with a development signature, `CMIOExtensionClient.signingID` is "unknown" for each client, and the sandbox of the extension refuses a code signature lookup by process identifier.
 - When the host sends no frames, clients get a neutral frame. The extension does not repeat the last frame of the host.
-- Work is bounded. The sink holds one frame. The output buffers of the host come from a pool with a limit. A frame that cannot get a buffer or a place in the sink is dropped and counted. The capture callback does not wait.
+- Work is bounded. The sink holds one frame. The output buffers of the host come from a pool with a limit. A frame that cannot get a buffer or a place in the sink is dropped and counted. The capture callback encodes the GPU work and does not wait for it.
+- The host publishes a frame only after the GPU wrote its output buffer.
+- The planes outside the composite bounding box are a copy without conversion. In the box, the composite adds only the change of the blend to the source values. Thus a pixel where the mask is 0 keeps its exact value.
+- The color of a frame comes from its attachments. The range comes from the pixel format. A frame without a supported pixel format, matrix, transfer function, and primaries is dropped and counted. There is no default.
 - The virtual camera is not a capture input of the host.
 
 ## Not goals of this part
 
-- The Metal crop, the color conversion, and the composite. The host copies the planes on the CPU.
-- The scheduler with one active frame and one pending frame, and the frame identity of [ARCHITECTURE.md](../ARCHITECTURE.md) section 3.1. The copy runs in the capture callback.
+- The normalized crop. The crop is the composite bounding box at scale 1: a fixed box of the crop size in the center of the frame. The mask is a proxy with a soft border.
+- Chroma interpolation and chroma location. Each luma pixel takes the chroma of its 2 x 2 block.
+- A wider gamut than Rec. 709, and a matrix other than Rec. 709 and Rec. 601.
+- The scheduler with one active frame and one pending frame, and the frame identity of [ARCHITECTURE.md](../ARCHITECTURE.md) section 3.1. The pool limit is the only bound of the frames in flight.
 - The handshake and the ledger of `frameID` of [ARCHITECTURE.md](../ARCHITECTURE.md) section 10.1.
 - The stop of the physical camera when there is no client.
 - Measurements. The host shows stage times, but no number of this part is a measurement of the project.
 
 ## Requirements
 
-The client check is a mode of the host: a second process of the host reads the virtual camera as a client. [AGENTS.md](../../AGENTS.md) gives the command. The scenarios below need the activated extension. The client check passed for `neutral` and for `live` on 14 December 2026 with the built-in camera, on the commit that added this spec.
+The client check is a mode of the host: a second process of the host reads the virtual camera as a client. [AGENTS.md](../../AGENTS.md) gives the command. The scenarios below need the activated extension. The client check passed for `neutral` and for `live` on 14 December 2026 with the built-in camera, on the commit that added this spec. The client check `live` passed again on the same day on the commit that added the Metal path.
 
 ### Requirement: the signed extension activates
 
@@ -74,6 +79,40 @@ The host application, installed in `/Applications`, asks macOS to activate the e
 - When the user stops and starts the stream of the host several times
 - Then the host publishes again, and no frame is counted as `poolFull` or `sinkFull`
 - Test: manual. Five starts on 14 December 2026, then client check `live`
+
+### Requirement: the composite preserves the frame outside the mask
+
+These scenarios run without a camera, on synthetic frames. The tests are in `Tests/RenderTests/FrameRendererTests.swift`.
+
+#### Scenario: identity on noise
+
+- When the generated image is the crop of a noise frame
+- Then each pixel outside the box, and each pixel in the box where the mask is 0, has its exact source value, and each other pixel in the box differs from the source by 1 at most
+- Test: `identity`
+
+#### Scenario: blend in linear light
+
+- When the generated image is white, the frame is black, and the mask of a pixel is between 0 and 1
+- Then the pixel has the luma of the blend in linear light
+- Test: `linearLightBlend`
+
+#### Scenario: a generated image
+
+- When the generated image is gray
+- Then the center of the box has the luma and the chroma of that gray, and no pixel outside the mask changes
+- Test: `generatedGray`
+
+#### Scenario: no color attachments
+
+- When a frame has no color attachments
+- Then the renderer rejects the frame
+- Test: `missingColor`
+
+#### Scenario: a box that is not even
+
+- When the origin of the box is odd
+- Then the renderer rejects the frame
+- Test: `oddBox`
 
 ### Requirement: one producer
 

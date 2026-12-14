@@ -4,7 +4,7 @@ Eyelevel is a personal macOS application that redirects the gaze of one person i
 
 ## Current state
 
-The repository contains documentation, the Python tool configuration, and the first part of the system prototype: a host application and a Camera Extension that publish camera frames without a change. [docs/specs/virtual-camera.md](docs/specs/virtual-camera.md) describes it. There is no ML code.
+The repository contains documentation, the Python tool configuration, and the first part of the system prototype: a host application and a Camera Extension that publish camera frames through the Metal crop and composite, with the crop of the source as the generated image. [docs/specs/virtual-camera.md](docs/specs/virtual-camera.md) describes it. There is no ML code.
 
 ## Swift checks
 
@@ -16,7 +16,8 @@ XcodeGen makes the Xcode project from `project.yml`. Git ignores `Eyelevel.xcode
 - Replace an active extension: increase `CURRENT_PROJECT_VERSION` in `project.yml`, build, install, select Activate in the host, then start the host again. A host process that saw the replacement does not find the new device.
 - Test: `open -n -W --stdout <log file> -a /Applications/Eyelevel.app --args --check neutral` with the host stream stopped, and the same command with `live` with the host stream started. The log file ends with `PASS` or `FAIL`.
 - Extension log: `/usr/bin/log show --last 5m --info --predicate 'subsystem == "dev.po4yka.eyelevel.camera-extension"'`. In zsh, `log` without the path is a shell builtin.
-- There are no Swift unit tests yet.
+- Unit tests: `xcodebuild -project Eyelevel.xcodeproj -scheme Eyelevel -derivedDataPath .build/TestData -destination 'platform=macOS' test`. The tests are in `Tests/`.
+- Do not install a build that the test action made. The test action adds test entitlements to the extension, and an extension with them stops at launch in the sandbox setup. Thus the tests use a different derived data path. Before an install, `codesign -d --entitlements - <extension>` must show no `temporary-exception` key.
 
 ## Python checks
 

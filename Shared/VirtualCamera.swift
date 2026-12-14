@@ -22,6 +22,7 @@ enum VirtualCamera {
             kCVPixelBufferWidthKey: width,
             kCVPixelBufferHeightKey: height,
             kCVPixelBufferIOSurfacePropertiesKey: [CFString: Any](),
+            kCVPixelBufferMetalCompatibilityKey: true,
         ]
     }
 }

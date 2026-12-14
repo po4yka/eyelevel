@@ -1,90 +1,95 @@
 import CoreMedia
 import CoreVideo
 import Foundation
+import os
 
 enum FrameOutcome: String, CaseIterable {
     case published
     case formatMismatch
+    case colorUnsupported
     case poolFull
+    case renderFailed
     case sinkFull
 }
 
-/// Copies each captured frame without a change into an output buffer from a bounded pool and sends it to the sink.
-/// shortcut: plane copy on the CPU in the capture callback, replace with the Metal crop and composite and the scheduler in the next part of work 0.1.
+/// Renders each captured frame into an output buffer from a bounded pool and sends it to the sink after the GPU wrote the buffer.
+/// The generated image is the crop of the source, so the published frame is the camera frame with rounding in the box.
+/// shortcut: no scheduler, the pool limit is the only bound of the frames in flight. Replace with one active and one pending frame (ARCHITECTURE.md section 3.2).
 final class Passthrough: @unchecked Sendable {
     let timings = Timings()
     private let sink: SinkProducer
+    private let renderer: FrameRenderer
     private let pool: CVPixelBufferPool
     /// More buffers than this in flight means a consumer does not return them. The frame fails, the pool does not grow.
     private let poolLimit = [kCVPixelBufferPoolAllocationThresholdKey: 6] as CFDictionary
+    /// Proxy for the eye region: a box of the crop size in the center of the frame.
+    private let box = RenderBox(
+        x: (VirtualCamera.width - FrameRenderer.cropWidth) / 2,
+        y: (VirtualCamera.height - FrameRenderer.cropHeight) / 2,
+        width: FrameRenderer.cropWidth,
+        height: FrameRenderer.cropHeight
+    )
+    private let log = Logger(subsystem: "dev.po4yka.eyelevel", category: "passthrough")
+    private let loggedColorError = OSAllocatedUnfairLock(initialState: false)
 
-    init(sink: SinkProducer) {
+    init(sink: SinkProducer) throws {
         self.sink = sink
+        renderer = try FrameRenderer()
         var pool: CVPixelBufferPool?
         CVPixelBufferPoolCreate(kCFAllocatorDefault, nil, VirtualCamera.pixelBufferAttributes as CFDictionary, &pool)
-        self.pool = pool!
+        guard let pool else { throw RenderError.metal("no output buffer pool") }
+        self.pool = pool
     }
 
+    /// Runs on the capture queue. It encodes the GPU work and returns. The frame is published in the completion of the GPU work.
     func process(_ sampleBuffer: CMSampleBuffer) {
-        let arrival = CMClockGetTime(CMClockGetHostTimeClock())
-        let outcome = publish(sampleBuffer, arrival: arrival)
-        timings.count(outcome)
-    }
-
-    private func publish(_ sampleBuffer: CMSampleBuffer, arrival: CMTime) -> FrameOutcome {
+        let arrival = ContinuousClock.now
+        let captureToHost = (CMClockGetTime(CMClockGetHostTimeClock()) - sampleBuffer.presentationTimeStamp).seconds
         guard let source = sampleBuffer.imageBuffer,
               CVPixelBufferGetPixelFormatType(source) == VirtualCamera.pixelFormat,
               CVPixelBufferGetWidth(source) == VirtualCamera.width,
-              CVPixelBufferGetHeight(source) == VirtualCamera.height
-        else { return .formatMismatch }
+              CVPixelBufferGetHeight(source) == VirtualCamera.height,
+              let timing = try? sampleBuffer.sampleTimingInfo(at: 0)
+        else { return timings.count(.formatMismatch) }
 
-        var output: CVPixelBuffer?
-        guard CVPixelBufferPoolCreatePixelBufferWithAuxAttributes(kCFAllocatorDefault, pool, poolLimit, &output) == kCVReturnSuccess, let output else {
-            return .poolFull
+        var created: CVPixelBuffer?
+        guard CVPixelBufferPoolCreatePixelBufferWithAuxAttributes(kCFAllocatorDefault, pool, poolLimit, &created) == kCVReturnSuccess, let output = created else {
+            return timings.count(.poolFull)
         }
-
-        let copyStart = ContinuousClock.now
-        Self.copyPlanes(from: source, to: output)
-        // The output metadata must agree with its pixels: the pixels are a copy, so the color attachments are a copy too.
+        // The output metadata must agree with its pixels: the pixels keep the color of the source, so the attachments are a copy.
         CVBufferRemoveAllAttachments(output)
         if let attachments = CVBufferCopyAttachments(source, .shouldPropagate) {
             CVBufferSetAttachments(output, attachments, .shouldPropagate)
         }
-        let copyEnd = ContinuousClock.now
 
-        guard let format = try? CMVideoFormatDescription(imageBuffer: output),
-              let sample = try? CMSampleBuffer(imageBuffer: output, formatDescription: format, sampleTiming: sampleBuffer.sampleTimingInfo(at: 0)),
-              sink.enqueue(sample)
-        else { return .sinkFull }
-
-        timings.record(
-            captureToHost: (arrival - sampleBuffer.presentationTimeStamp).seconds,
-            copy: (copyEnd - copyStart).seconds,
-            enqueue: (ContinuousClock.now - copyEnd).seconds
-        )
-        return .published
+        nonisolated(unsafe) let published = output
+        do {
+            try renderer.render(source: source, output: output, box: box) { [timings, sink] result in
+                guard case let .success(gpuSeconds) = result else { return timings.count(.renderFailed) }
+                guard let format = try? CMVideoFormatDescription(imageBuffer: published),
+                      let sample = try? CMSampleBuffer(imageBuffer: published, formatDescription: format, sampleTiming: timing),
+                      sink.enqueue(sample)
+                else { return timings.count(.sinkFull) }
+                timings.record([
+                    ("capture to host", captureToHost),
+                    ("GPU", gpuSeconds),
+                    ("host total", (ContinuousClock.now - arrival).seconds),
+                ])
+                timings.count(.published)
+            }
+            timings.record([("encode", (ContinuousClock.now - arrival).seconds)])
+        } catch RenderError.unsupportedColor {
+            timings.count(.colorUnsupported)
+            logColorOnce(source)
+        } catch {
+            timings.count(.renderFailed)
+        }
     }
 
-    private static func copyPlanes(from source: CVPixelBuffer, to output: CVPixelBuffer) {
-        CVPixelBufferLockBaseAddress(source, .readOnly)
-        CVPixelBufferLockBaseAddress(output, [])
-        defer {
-            CVPixelBufferUnlockBaseAddress(output, [])
-            CVPixelBufferUnlockBaseAddress(source, .readOnly)
-        }
-        for plane in 0 ..< CVPixelBufferGetPlaneCount(source) {
-            guard let from = CVPixelBufferGetBaseAddressOfPlane(source, plane), let to = CVPixelBufferGetBaseAddressOfPlane(output, plane) else { continue }
-            let fromStride = CVPixelBufferGetBytesPerRowOfPlane(source, plane)
-            let toStride = CVPixelBufferGetBytesPerRowOfPlane(output, plane)
-            let rows = CVPixelBufferGetHeightOfPlane(source, plane)
-            if fromStride == toStride {
-                memcpy(to, from, fromStride * rows)
-            } else {
-                for row in 0 ..< rows {
-                    memcpy(to + row * toStride, from + row * fromStride, min(fromStride, toStride))
-                }
-            }
-        }
+    private func logColorOnce(_ source: CVPixelBuffer) {
+        guard loggedColorError.withLock({ logged in defer { logged = true }; return !logged }) else { return }
+        let attachments = CVBufferCopyAttachments(source, .shouldPropagate) as? [String: Any] ?? [:]
+        log.error("Unsupported frame color. Attachments: \(String(describing: attachments), privacy: .public)")
     }
 }
 

@@ -622,7 +622,7 @@ The profile, the session data, and the run records are separate from the model m
 
 ## 14. Planned modules
 
-Code exists for a first part of `App/`, `Capture/`, and `CameraExtension/` only. This list sets responsibilities, not a required number of libraries.
+Code exists for a first part of `App/`, `Capture/`, `Render/`, and `CameraExtension/` only. This list sets responsibilities, not a required number of libraries.
 
 | Module | Responsibility |
 |---|---|

@@ -2,7 +2,7 @@
 
 This document lists the work stages, the open decisions, and the risks. Requirements are in [REQUIREMENTS.md](REQUIREMENTS.md). The design is in [ARCHITECTURE.md](ARCHITECTURE.md).
 
-**Status on 14 December 2026:** stage 0 is started. Work 0.1 is in progress: the signed Camera Extension activates, and a client receives the camera frames that the host publishes. The Metal crop and composite, and the measurements of work 0.1, are not done.
+**Status on 14 December 2026:** stage 0 is started. Work 0.1 is in progress: the signed Camera Extension activates, and a client receives the camera frames that the host publishes. The Metal crop and composite run with the crop of the source as the generated image. The measurements of work 0.1 are not done.
 
 ## 1. Rule for stage order
 

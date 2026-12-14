@@ -34,8 +34,8 @@ final class AppModel {
 
     @ObservationIgnored private lazy var activator = ExtensionActivator { [weak self] in self?.extensionStatus = $0 }
     @ObservationIgnored private let sink = SinkProducer()
-    @ObservationIgnored private lazy var passthrough = Passthrough(sink: sink)
-    @ObservationIgnored private lazy var capture = CameraCapture { [passthrough] in passthrough.process($0) }
+    @ObservationIgnored private var passthrough: Passthrough?
+    @ObservationIgnored private var capture: CameraCapture?
 
     func refreshCameras() {
         cameras = CameraCapture.cameras()
@@ -53,6 +53,9 @@ final class AppModel {
             return
         }
         do {
+            let passthrough = try passthrough ?? Passthrough(sink: sink)
+            let capture = capture ?? CameraCapture { passthrough.process($0) }
+            (self.passthrough, self.capture) = (passthrough, capture)
             try sink.start()
             try capture.start(cameraID: cameraID)
             isRunning = true
@@ -64,14 +67,14 @@ final class AppModel {
     }
 
     func stop() {
-        capture.stop()
+        capture?.stop()
         sink.stop()
         isRunning = false
         streamStatus = "Stopped"
     }
 
     func refreshSummary() {
-        summary = passthrough.timings.summary()
+        summary = passthrough?.timings.summary() ?? summary
     }
 }
 

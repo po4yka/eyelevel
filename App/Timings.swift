@@ -22,9 +22,9 @@ final class Timings: Sendable {
         state.withLock { $0.outcomes[outcome, default: 0] += 1 }
     }
 
-    func record(captureToHost: Double, copy: Double, enqueue: Double) {
+    func record(_ stages: [(String, Double)]) {
         state.withLock { state in
-            for (name, seconds) in [("capture to host", captureToHost), ("copy", copy), ("enqueue", enqueue)] {
+            for (name, seconds) in stages {
                 var values = state.samples[name, default: []]
                 values.append(seconds * 1000)
                 if values.count > Self.window { values.removeFirst(values.count - Self.window) }
@@ -35,7 +35,7 @@ final class Timings: Sendable {
 
     func summary() -> TimingSummary {
         let snapshot = state.withLock { $0 }
-        let stages = ["capture to host", "copy", "enqueue"].compactMap { name -> (name: String, p50: Double, p95: Double)? in
+        let stages = snapshot.samples.keys.sorted().compactMap { name -> (name: String, p50: Double, p95: Double)? in
             guard let sorted = snapshot.samples[name]?.sorted(), !sorted.isEmpty else { return nil }
             return (name, sorted[sorted.count / 2], sorted[min(sorted.count - 1, sorted.count * 95 / 100)])
         }

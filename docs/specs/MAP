@@ -4,3 +4,5 @@ Capture/ docs/specs/virtual-camera.md
 CameraExtension/ docs/specs/virtual-camera.md
 Shared/ docs/specs/virtual-camera.md
 project.yml docs/specs/virtual-camera.md
+Render/ docs/specs/virtual-camera.md
+Tests/RenderTests/ docs/specs/virtual-camera.md

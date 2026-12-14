@@ -20,6 +20,8 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         AVCaptureDevice.DiscoverySession(deviceTypes: [.builtInWideAngleCamera, .external, .continuityCamera], mediaType: .video, position: .unspecified)
             .devices
             .filter { $0.uniqueID != VirtualCamera.deviceID.uuidString }
+            // The built-in camera is first, so that it is the default selection.
+            .sorted { $0.deviceType == .builtInWideAngleCamera && $1.deviceType != .builtInWideAngleCamera }
             .map { CameraChoice(id: $0.uniqueID, name: $0.localizedName) }
     }
 
@@ -34,6 +36,7 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
             kCVPixelBufferPixelFormatTypeKey as String: VirtualCamera.pixelFormat,
             kCVPixelBufferWidthKey as String: VirtualCamera.width,
             kCVPixelBufferHeightKey as String: VirtualCamera.height,
+            kCVPixelBufferMetalCompatibilityKey as String: true,
         ]
         output.setSampleBufferDelegate(self, queue: queue)
 

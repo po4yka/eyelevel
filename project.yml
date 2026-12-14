@@ -11,13 +11,28 @@ settings:
     CODE_SIGN_STYLE: Automatic
     ENABLE_HARDENED_RUNTIME: YES
     MARKETING_VERSION: "0.1.0"
-    CURRENT_PROJECT_VERSION: "5"
+    CURRENT_PROJECT_VERSION: "7"
     GENERATE_INFOPLIST_FILE: YES
+schemes:
+  Eyelevel:
+    build:
+      targets:
+        Eyelevel: all
+    test:
+      targets: [RenderTests]
 targets:
+  # Tests without a host application: the sources are compiled into the test bundle.
+  RenderTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources: [Render, Shared, Tests/RenderTests]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.po4yka.eyelevel.render-tests
   Eyelevel:
     type: application
     platform: macOS
-    sources: [App, Capture, Shared]
+    sources: [App, Capture, Render, Shared]
     dependencies:
       - target: CameraExtension
     settings:
