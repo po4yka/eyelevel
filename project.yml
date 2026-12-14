@@ -27,14 +27,14 @@ targets:
   RenderTests:
     type: bundle.unit-test
     platform: macOS
-    sources: [Benchmarks, Render, Runtime, Shared, Tests/BenchmarksTests, Tests/RenderTests, Tests/RuntimeTests]
+    sources: [Benchmarks, Recorder, Render, Runtime, Shared, Tests/BenchmarksTests, Tests/RecorderTests, Tests/RenderTests, Tests/RuntimeTests]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.po4yka.eyelevel.render-tests
   Eyelevel:
     type: application
     platform: macOS
-    sources: [App, Benchmarks, Capture, Render, Runtime, Shared]
+    sources: [App, Benchmarks, Capture, Recorder, Render, Runtime, Shared]
     dependencies:
       - target: CameraExtension
     settings:

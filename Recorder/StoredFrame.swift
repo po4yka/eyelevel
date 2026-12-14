@@ -1,0 +1,63 @@
+import Foundation
+
+/// One plane of a stored frame. The rows have no padding.
+struct StoredPlane: Codable, Equatable {
+    let width: Int
+    let height: Int
+    let bytesPerRow: Int
+    /// Position in `frames.bin`.
+    let offset: UInt64
+    /// `storedLength == rawLength` means that the plane is stored without compression.
+    let storedLength: Int
+    let rawLength: Int
+}
+
+struct StoredFrame: Codable, Equatable {
+    let index: Int
+    let presentationValue: Int64
+    let presentationTimescale: Int32
+    /// The host clock at the capture callback, in seconds.
+    let hostSeconds: Double
+    let pixelFormat: UInt32
+    let planes: [StoredPlane]
+    /// SHA-256 of the plane rows before compression. The bit-exact test compares it with the decoded data.
+    let sha256: String
+    /// The propagated attachments of the capture buffer, with the color keys.
+    let attachments: [String: String]
+    /// The state of the macOS video effects at this frame.
+    let effects: [String: Bool]
+}
+
+/// A frame that the capture session did not give to the recorder.
+struct DroppedFrame: Codable, Equatable {
+    let presentationValue: Int64
+    let presentationTimescale: Int32
+    let reason: String
+}
+
+/// The last line of the index of a complete stream. A stream that stopped before its end does not have it.
+struct StreamEnd: Codable, Equatable {
+    let frames: Int
+    let dropped: Int
+    /// The size of `frames.bin`.
+    let bytes: UInt64
+}
+
+/// One line of `index.jsonl`: a frame or a dropped frame, in capture order, or the end record.
+struct StreamEntry: Codable, Equatable {
+    var frame: StoredFrame?
+    var dropped: DroppedFrame?
+    var end: StreamEnd?
+}
+
+enum RecorderError: LocalizedError {
+    case unsupportedPixelFormat(UInt32)
+    case file(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .unsupportedPixelFormat(let format): "The recorder does not store the pixel format \(format)."
+        case .file(let text): "The recording has a file error: \(text)."
+        }
+    }
+}

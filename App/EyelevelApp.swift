@@ -13,6 +13,11 @@ enum Main {
         if let flag = CommandLine.arguments.firstIndex(of: "--measure-inference") {
             InferenceMeasurement.run(arguments: Array(CommandLine.arguments.dropFirst(flag + 1)))
         }
+        for (flag, mode) in [("--record", Recording.record), ("--verify", Recording.verify)] {
+            if let index = CommandLine.arguments.firstIndex(of: flag) {
+                mode(Array(CommandLine.arguments.dropFirst(index + 1)))
+            }
+        }
         EyelevelApp.main()
     }
 }

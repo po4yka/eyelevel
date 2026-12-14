@@ -10,9 +10,15 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     private let session = AVCaptureSession()
     private let queue = DispatchQueue(label: "eyelevel.capture", qos: .userInteractive)
     private let onFrame: @Sendable (CMSampleBuffer) -> Void
+    private let onDrop: (@Sendable (CMSampleBuffer) -> Void)?
+    private var device: AVCaptureDevice?
 
-    init(onFrame: @escaping @Sendable (CMSampleBuffer) -> Void) {
+    /// `onDrop` gets each frame that the session did not give to `onFrame`, on the capture queue.
+    init(
+        onFrame: @escaping @Sendable (CMSampleBuffer) -> Void, onDrop: (@Sendable (CMSampleBuffer) -> Void)? = nil
+    ) {
         self.onFrame = onFrame
+        self.onDrop = onDrop
     }
 
     /// The physical cameras. The virtual camera of this project is not a capture input.
@@ -33,6 +39,7 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
             throw CaptureError.cameraNotFound
         }
         let input = try AVCaptureDeviceInput(device: device)
+        self.device = device
         let output = AVCaptureVideoDataOutput()
         output.alwaysDiscardsLateVideoFrames = true
         output.videoSettings = [
@@ -58,14 +65,32 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     /// The capture timestamps are on the host clock. A measurement compares them with host times.
     var usesHostClock: Bool { session.synchronizationClock == CMClockGetHostTimeClock() }
 
+    /// The state of the macOS video effects on the camera that captures.
+    var effects: [String: Bool] {
+        guard let device else { return [:] }
+        return [
+            "centerStage": device.isCenterStageActive, "portrait": device.isPortraitEffectActive,
+            "studioLight": device.isStudioLightActive, "backgroundReplacement": device.isBackgroundReplacementActive,
+            "reactionInProgress": !device.reactionEffectsInProgress.isEmpty,
+        ]
+    }
+
+    /// Returns after the last frame callback.
     func stop() {
+        dispatchPrecondition(condition: .notOnQueue(queue))
         session.stopRunning()
         session.inputs.forEach(session.removeInput)
         session.outputs.forEach(session.removeOutput)
+        // No output can add a callback now, so this waits for the last one.
+        queue.sync {}
     }
 
     func captureOutput(_: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from _: AVCaptureConnection) {
         onFrame(sampleBuffer)
+    }
+
+    func captureOutput(_: AVCaptureOutput, didDrop sampleBuffer: CMSampleBuffer, from _: AVCaptureConnection) {
+        onDrop?(sampleBuffer)
     }
 }
 

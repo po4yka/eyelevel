@@ -4,7 +4,7 @@ Eyelevel is a personal macOS application that redirects the gaze of one person i
 
 ## Current state
 
-The repository contains documentation, the Python tool configuration, and the first part of the system prototype: a host application and a Camera Extension that publish camera frames through the Metal crop and composite, with the crop of the source as the generated image. [docs/specs/virtual-camera.md](docs/specs/virtual-camera.md) describes it. The only ML code is the export of untrained proxy graphs and a host mode that measures their calls: [docs/specs/proxy-graphs.md](docs/specs/proxy-graphs.md). There is no trained model.
+The repository contains documentation, the Python tool configuration, and the first part of the system prototype: a host application and a Camera Extension that publish camera frames through the Metal crop and composite, with the crop of the source as the generated image. [docs/specs/virtual-camera.md](docs/specs/virtual-camera.md) describes it. The only ML code is the export of untrained proxy graphs and a host mode that measures their calls: [docs/specs/proxy-graphs.md](docs/specs/proxy-graphs.md). There is no trained model. The first part of the recorder stores the frames of one camera without loss: [docs/specs/recorder.md](docs/specs/recorder.md).
 
 ## Swift checks
 
@@ -16,10 +16,11 @@ XcodeGen makes the Xcode project from `project.yml`. Git ignores `Eyelevel.xcode
 - Replace an active extension: increase `CURRENT_PROJECT_VERSION` in `project.yml`, build, install, select Activate in the host, then start the host again. A host process that saw the replacement does not find the new device.
 - Test: `open -n -W --stdout <log file> -a /Applications/Eyelevel.app --args --check neutral` with the host stream stopped, and the same command with `live` with the host stream started. The log file ends with `PASS` or `FAIL`.
 - Measure: `open -n -W --stdout <log file> -a /Applications/Eyelevel.app --args --measure <seconds>` with the host stream stopped. The log file gets the report. Use at least 60 seconds for one throughput window. Add `--proxies <repository>/models/proxy <compute units>` to put the proxy graphs into the frame path. For a measurement, build with `-configuration Release` and install from `Build/Products/Release`.
+- Record: `open -n -W --stdout <log file> -a /Applications/Eyelevel.app --args --record <repository>/data/recordings <seconds>`. A recording has the face of the user: run it only when the user tells you to. `--verify <stream directory>` runs the bit-exact test on a stream.
 - Extension log: `/usr/bin/log show --last 5m --info --predicate 'subsystem == "dev.po4yka.eyelevel.camera-extension"'`. In zsh, `log` without the path is a shell builtin.
 - Unit tests: `xcodebuild -project Eyelevel.xcodeproj -scheme Eyelevel -derivedDataPath .build/TestData -destination 'platform=macOS' test`. The tests are in `Tests/`.
-- Format: `xcrun swift-format format --in-place --recursive --parallel App Benchmarks Capture CameraExtension Render Runtime Shared Tests`. `.swift-format` holds the settings. swift-format comes with Xcode.
-- Lint: `xcrun swift-format lint --strict --recursive App Benchmarks Capture CameraExtension Render Runtime Shared Tests` and `swiftlint lint`. `.swiftlint.yml` holds the SwiftLint rules. Install SwiftLint with `brew install swiftlint`. The pre-commit hooks run both. A SwiftLint warning does not stop the commit; an error does.
+- Format: `xcrun swift-format format --in-place --recursive --parallel App Benchmarks Capture CameraExtension Recorder Render Runtime Shared Tests`. `.swift-format` holds the settings. swift-format comes with Xcode.
+- Lint: `xcrun swift-format lint --strict --recursive App Benchmarks Capture CameraExtension Recorder Render Runtime Shared Tests` and `swiftlint lint`. `.swiftlint.yml` holds the SwiftLint rules. Install SwiftLint with `brew install swiftlint`. The pre-commit hooks run both. A SwiftLint warning does not stop the commit; an error does.
 - The compiler treats Swift and Metal warnings as errors (`project.yml`).
 - Do not install a build that the test action made. The test action adds test entitlements to the extension, and an extension with them stops at launch in the sandbox setup. Thus the tests use a different derived data path. Before an install, `codesign -d --entitlements - <extension>` must show no `temporary-exception` key.
 

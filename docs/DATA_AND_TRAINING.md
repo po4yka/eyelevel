@@ -38,6 +38,8 @@ Raw 1080p frames in 8-bit 4:2:0 use approximately 93 MB for each second, which i
 | Hybrid: the face region without loss and the complete frame with a high-quality codec | Smaller. Only the face region is exact |
 | An external disk | Removes the limit. The write speed must be sufficient |
 
+The recorder has the first candidate: LZFSE on each plane ([specs/recorder.md](specs/recorder.md)). Its compression ratio and write speed are not measured, and the decision stays open.
+
 The bit-exact test compares the decoded data with the captured buffer. It applies to all data that is stored without loss: the complete frame for the first candidate, the face region for the hybrid. The recorder reports each dropped frame.
 
 ## 3. Recordings
