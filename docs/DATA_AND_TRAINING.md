@@ -309,13 +309,13 @@ Background: v1.5 §10.
 
 ## 12. Environments
 
-These versions are candidates from v1.5 §20.6. They are not tested lock files.
+These versions are candidates from v1.5 §20.6. They are not tested lock files, with one exception: the Core ML export environment is the project `Export/`, and `Export/uv.lock` is its lock file. coremltools 9.0 is tested by its authors with PyTorch up to 2.7.0. The proxy graphs of stage 0 export and run with these versions.
 
 | Environment | Versions | Necessary from |
 |---|---|---|
 | Test machine | macOS 27.2.1, Xcode 27.2, Swift 6.4 | Stage 0 |
 | Training | CPython 3.13.18, PyTorch 2.15.0 | Stage 1 |
-| Core ML export | CPython 3.13.18, PyTorch 2.7.0, coremltools 9.0 | Stage 1 |
+| Core ML export | CPython 3.13, PyTorch 2.7.0, coremltools 9.0 | Stage 0 |
 | Core AI export | CPython 3.13.18, PyTorch 2.13.0, coreai-torch 0.4.4, coreai-core 1.0.0 | Stage 6 |
 
 The candidates need three PyTorch versions. The Core ML export version is much older than the training version, and Core ML is the first backend. Thus two environments are necessary from stage 1. Rules:

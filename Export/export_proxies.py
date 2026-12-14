@@ -1,0 +1,126 @@
+"""Exports the proxy graphs to Core ML. Reports their size, operators, compute devices, and parity.
+
+Run from Export/: uv run python export_proxies.py. Git ignores the output directory, models/proxy/.
+"""
+
+import shutil
+from collections import Counter
+from pathlib import Path
+
+import coremltools as ct
+import numpy as np
+import torch
+from coremltools.models.compute_plan import MLComputePlan
+
+from proxy_graphs import ProxyDispatch, ProxyEstimator, ProxyGenerator, generator_inputs
+
+OUTPUT = Path(__file__).resolve().parent.parent / "models" / "proxy"
+GENERATOR_IO = (("source_rgb", "input_mask", "control", "state_in"), ("generated_rgb", "state_out"))
+GRAPHS: dict[str, tuple[type[torch.nn.Module], tuple[str, ...], tuple[str, ...]]] = {
+    "proxy_generator": (ProxyGenerator, *GENERATOR_IO),
+    "proxy_estimator": (ProxyEstimator, ("source_rgb",), ("values", "occlusion_mask")),
+    "proxy_dispatch": (ProxyDispatch, *GENERATOR_IO),
+}
+UNITS = (
+    ct.ComputeUnit.CPU_ONLY,
+    ct.ComputeUnit.CPU_AND_GPU,
+    ct.ComputeUnit.CPU_AND_NE,
+    ct.ComputeUnit.ALL,
+)
+
+
+def size(model: torch.nn.Module, inputs: tuple[torch.Tensor, ...]) -> tuple[int, int]:
+    """Parameters, and multiply-accumulate operations of the weight layers for one call."""
+    macs = 0
+
+    def count(layer: torch.nn.Conv2d | torch.nn.Linear, _: object, output: torch.Tensor) -> None:
+        nonlocal macs
+        macs += output.numel() * layer.weight[0].numel()
+
+    layers = [m for m in model.modules() if isinstance(m, torch.nn.Conv2d | torch.nn.Linear)]
+    hooks = [layer.register_forward_hook(count) for layer in layers]
+    with torch.no_grad():
+        model(*inputs)
+    for hook in hooks:
+        hook.remove()
+    return sum(p.numel() for p in model.parameters()), macs
+
+
+def convert(
+    model: torch.nn.Module, inputs: tuple[torch.Tensor, ...], names: tuple, path: Path
+) -> None:
+    traced = torch.jit.trace(model, inputs)
+    half = np.float16
+    package = ct.convert(
+        traced,
+        inputs=[
+            ct.TensorType(n, shape=t.shape, dtype=half)
+            for n, t in zip(names[0], inputs, strict=True)
+        ],
+        outputs=[ct.TensorType(n, dtype=half) for n in names[1]],
+        convert_to="mlprogram",
+        compute_precision=ct.precision.FLOAT16,
+        minimum_deployment_target=ct.target.macOS15,
+    )
+    assert isinstance(package, ct.models.MLModel)
+    package.save(str(path))
+
+
+def devices(compiled: str, unit: ct.ComputeUnit) -> Counter[str]:
+    """The compute device that Core ML prefers for each operation of the compiled graph."""
+    plan = MLComputePlan.load_from_path(compiled, compute_units=unit)
+    program = plan.model_structure.program
+    assert program is not None
+    usage: Counter[str] = Counter()
+    for operation in program.functions["main"].block.operations:
+        device = plan.get_compute_device_usage_for_mlprogram_operation(operation)
+        if device is not None:
+            name = type(device.preferred_compute_device).__name__
+            name = name.removeprefix("ML").removesuffix("ComputeDevice")
+            usage[f"{operation.operator_name} on {name}"] += 1
+    return usage
+
+
+def report(name: str, path: Path, model: torch.nn.Module, inputs: tuple[torch.Tensor, ...]) -> None:
+    _, input_names, output_names = GRAPHS[name]
+    with torch.no_grad():
+        expected = dict(zip(output_names, (t.numpy() for t in model(*inputs)), strict=True))
+    feed = {n: t.numpy().astype(np.float16) for n, t in zip(input_names, inputs, strict=True)}
+    for unit in UNITS:
+        compiled = ct.models.MLModel(str(path), compute_units=unit)
+        result = compiled.predict(feed)
+        parity = {n: float(np.abs(result[n] - e).max()) for n, e in expected.items()}
+        print(f"  {unit.name}: largest difference from PyTorch FP32 {parity}")
+        if "state_in" in feed:
+            # A second call with the same inputs gives the noise of the device.
+            again = compiled.predict(feed)
+            other = compiled.predict({**feed, "state_in": feed["state_in"] * 0.5})
+            for n in output_names:
+                noise = float(np.abs(again[n] - result[n]).max())
+                used = float(np.abs(other[n] - result[n]).max()) > 2 * noise
+                print(f"  {unit.name}: {n} depends on state_in: {used}")
+        usage = devices(compiled.get_compiled_model_path(), unit)
+        print(f"  {unit.name}: operations {dict(sorted(usage.items()))}")
+
+
+def main() -> None:
+    OUTPUT.mkdir(parents=True, exist_ok=True)
+    print(f"torch {torch.__version__}, coremltools {ct.__version__}")
+    for name, (graph, input_names, _) in GRAPHS.items():
+        torch.manual_seed(0)
+        model = graph().eval()
+        inputs = generator_inputs()[: len(input_names)]
+        path = OUTPUT / f"{name}.mlpackage"
+        parameters, macs = size(model, inputs)
+        print(f"{name}: {parameters} parameters, {macs / 1e9:.2f} GMAC, {path}")
+        convert(model, inputs, GRAPHS[name][1:], path)
+        report(name, path, model, inputs)
+        # The host loads a compiled model. The model object owns its compiled directory.
+        loaded = ct.models.MLModel(str(path))
+        target = path.with_suffix(".mlmodelc")
+        shutil.rmtree(target, ignore_errors=True)
+        shutil.copytree(loaded.get_compiled_model_path(), target)
+
+
+if __name__ == "__main__":
+    main()

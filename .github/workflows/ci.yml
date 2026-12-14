@@ -41,9 +41,9 @@ jobs:
         with:
           version: ${{ env.UV_VERSION }}
           enable-cache: true
-          cache-dependency-glob: Training/uv.lock
+          cache-dependency-glob: "*/uv.lock"
       - name: Install the Python tools
-        run: uv sync --project Training --locked
+        run: uv sync --project Training --locked && uv sync --project Export --locked
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/pre-commit
@@ -56,6 +56,9 @@ jobs:
       - name: Python tests
         if: hashFiles('Training/tests/**/test_*.py') != ''
         working-directory: Training
+        run: uv run pytest
+      - name: Export tests
+        working-directory: Export
         run: uv run pytest
 
   build-and-test:

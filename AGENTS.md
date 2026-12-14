@@ -4,7 +4,7 @@ Eyelevel is a personal macOS application that redirects the gaze of one person i
 
 ## Current state
 
-The repository contains documentation, the Python tool configuration, and the first part of the system prototype: a host application and a Camera Extension that publish camera frames through the Metal crop and composite, with the crop of the source as the generated image. [docs/specs/virtual-camera.md](docs/specs/virtual-camera.md) describes it. There is no ML code.
+The repository contains documentation, the Python tool configuration, and the first part of the system prototype: a host application and a Camera Extension that publish camera frames through the Metal crop and composite, with the crop of the source as the generated image. [docs/specs/virtual-camera.md](docs/specs/virtual-camera.md) describes it. The only ML code is the export of untrained proxy graphs and a host mode that measures their calls: [docs/specs/proxy-graphs.md](docs/specs/proxy-graphs.md). There is no trained model.
 
 ## Swift checks
 
@@ -31,6 +31,8 @@ The Python project is `Training/`: CPython 3.13, uv, Ruff, Pyright, pytest. `Tra
 - From `Training/`, lint and format with `uv run ruff check --fix` and `uv run ruff format`.
 - From `Training/`, type check with `uv run pyright`.
 - From `Training/`, test with `uv run pytest`. Tests go in `Training/tests/`; none are committed yet.
+- The Core ML export is a second project, `Export/`, with PyTorch and coremltools. Set up: `uv sync --project Export`. From `Export/`, test with `uv run pytest`, type check with `uv run pyright`, and export the proxy graphs with `uv run python export_proxies.py`. Its Ruff settings come from `Training/pyproject.toml`.
+- Measure the proxy graphs: `open -n -W --stdout <log file> -a /Applications/Eyelevel.app --args --measure-inference <repository>/models/proxy <seconds>`.
 - All hooks: `uv run --project Training pre-commit run --all-files`. The hooks remove notebook outputs and Colab metadata, because an output can contain a face image (invariant 9).
 - A notebook must have `metadata.language_info.name` set to `python`. Ruff skips a notebook without it, and a hook stops the commit.
 

@@ -10,6 +10,9 @@ enum Main {
         if let flag = CommandLine.arguments.firstIndex(of: "--measure") {
             SystemPathMeasurement.run(seconds: CommandLine.arguments.dropFirst(flag + 1).first ?? "")
         }
+        if let flag = CommandLine.arguments.firstIndex(of: "--measure-inference") {
+            InferenceMeasurement.run(arguments: Array(CommandLine.arguments.dropFirst(flag + 1)))
+        }
         EyelevelApp.main()
     }
 }

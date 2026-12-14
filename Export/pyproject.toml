@@ -1,0 +1,35 @@
+[project]
+name = "eyelevel-export"
+version = "0.0.0"
+description = "Core ML export of the Eyelevel graphs"
+requires-python = ">=3.13,<3.14"
+# coremltools 9.0 is tested with PyTorch up to 2.7.0 (coremltools/_deps/__init__.py). Change the two versions together.
+dependencies = [
+    "coremltools==9.0",
+    "torch==2.7.0",
+]
+
+[dependency-groups]
+dev = [
+    "pyright>=1.1.414",
+    "pytest>=9.2.0",
+]
+
+[tool.uv]
+default-groups = ["dev"]
+
+# The lint rules have one home.
+[tool.ruff]
+extend = "../Training/pyproject.toml"
+
+[tool.pyright]
+pythonVersion = "3.13"
+typeCheckingMode = "standard"
+venvPath = "."
+venv = ".venv"
+exclude = [".venv", "**/__pycache__"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = ["-ra", "--strict-markers", "--strict-config"]

@@ -157,7 +157,7 @@ private final class Recorder: NSObject, AVCaptureVideoDataOutputSampleBufferDele
 }
 
 /// The test conditions that REQUIREMENTS.md sections 3 and 3.1 tell to record.
-private struct Conditions {
+struct Conditions {
     let text: String
 
     init() {
@@ -183,7 +183,7 @@ private struct Conditions {
         }
         let footprint = result == KERN_SUCCESS ? "\(info.phys_footprint / 1_048_576) MiB" : "not read"
         text =
-            "thermal state \(thermal), power \(power), Low Power Mode \(ProcessInfo.processInfo.isLowPowerModeEnabled), load average of 1 minute \(String(format: "%.1f", load[0])), footprint of the measurement process, which is the host and the client, \(footprint)"
+            "thermal state \(thermal), power \(power), Low Power Mode \(ProcessInfo.processInfo.isLowPowerModeEnabled), load average of 1 minute \(String(format: "%.1f", load[0])), footprint of the measurement process \(footprint)"
     }
 
     /// The conditions that do not change in a run.

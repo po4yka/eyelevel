@@ -622,7 +622,7 @@ The profile, the session data, and the run records are separate from the model m
 
 ## 14. Planned modules
 
-Code exists for a first part of `App/`, `Runtime/`, `Capture/`, `Render/`, `CameraExtension/`, and `Benchmarks/` only. This list sets responsibilities, not a required number of libraries.
+Code exists for a first part of `App/`, `Runtime/`, `Capture/`, `Render/`, `CameraExtension/`, `Benchmarks/`, and `Export/` only. This list sets responsibilities, not a required number of libraries.
 
 | Module | Responsibility |
 |---|---|
@@ -638,7 +638,8 @@ Code exists for a first part of `App/`, `Runtime/`, `Capture/`, `Render/`, `Came
 | `Render/` | Metal normalized crop, color, masks, noise match, composite |
 | `Avatar/` | Metal render of the personal 3D model, for candidate C only |
 | `CameraExtension/` | CMIO provider, device, source, and sink |
-| `Training/` | Data tools, PyTorch training, teacher pairs, export |
+| `Training/` | Data tools, PyTorch training, teacher pairs |
+| `Export/` | Core ML export in its own environment, proxy graphs |
 | `Benchmarks/` | Capture replay, timings, quality matrix, reports |
 
 ## 15. Reference documents

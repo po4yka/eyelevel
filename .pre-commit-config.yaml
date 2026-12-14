@@ -39,6 +39,10 @@ repos:
       - id: uv-lock
         args: ["--project", "Training"]
         files: ^Training/(pyproject\.toml|uv\.lock)$
+      - id: uv-lock
+        name: uv-lock (Export)
+        args: ["--project", "Export"]
+        files: ^Export/(pyproject\.toml|uv\.lock)$
 
   # Also runs shellcheck on the run steps.
   - repo: https://github.com/rhysd/actionlint
@@ -68,6 +72,12 @@ repos:
         entry: uv run --project Training pyright --project Training
         language: system
         files: ^Training/.*\.pyi?$
+        pass_filenames: false
+      - id: pyright-export
+        name: pyright (Export)
+        entry: uv run --project Export pyright --project Export
+        language: system
+        files: ^Export/.*\.pyi?$
         pass_filenames: false
       - id: python-file-length
         name: python file length

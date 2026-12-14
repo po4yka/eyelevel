@@ -1,0 +1,53 @@
+# Proxy graphs
+
+This spec describes the current behavior of the proxy graphs: their Core ML export, and the host mode that measures their calls. The rules for an export are in [ARCHITECTURE.md](../ARCHITECTURE.md) section 9. This is work 0.2 of [ROADMAP.md](../ROADMAP.md).
+
+## Intent
+
+A proxy graph has the tensors and the operators of a planned network, and weights with no meaning. The proxies show which operators Core ML supports on each compute unit, and what an estimator call and a generator call cost on the machine, before a network is trained.
+
+## Invariants
+
+- The proxy generator has the tensor names and shapes of candidate A in contract v0.2 ([ARCHITECTURE.md](../ARCHITECTURE.md) section 8.2). All tensors are FP16 multiarrays. Thus `source_rgb` is not an image as in the contract.
+- Each output of the proxy generator depends on `state_in`, and `state_out` depends on the other inputs. Thus a compiler cannot remove the state branch.
+- The proxy graphs use these operators only: convolution, ReLU, max pool, a fixed nearest resize, concatenation, split, elementwise add and multiply for the modulation from the controls, tanh, sigmoid, mean, and linear. They have no attention and no dynamic shape ([ARCHITECTURE.md](../ARCHITECTURE.md) section 8.1).
+- The size of a proxy is a selection for the measurement. It is not a contract and not a limit for a trained network. The export report states the size.
+- The exported models go to `models/proxy/`, which Git ignores. Their outputs have no meaning.
+- The export environment is the project `Export/`. It is separate from `Training/`. Its versions are in [DATA_AND_TRAINING.md](../DATA_AND_TRAINING.md) section 12.
+
+## Not goals of this part
+
+- A contract for the control estimator. The outputs of the proxy estimator are placeholders: one vector and one mask in the crop.
+- Candidates B and C, an image input for `source_rgb`, and the residual output.
+- The proxies in the frame path of the host, a call client, a long run, and battery power. They are work 0.3 of the roadmap.
+- Parity on video sequences with resets and dropped frames. The export compares one fixed input.
+- The fixed cost of a call on the GPU and on the Neural Engine. Core ML puts the dispatch proxy on the CPU for each compute unit.
+- The Core AI and the Metal 4 ML backends.
+
+## Requirements
+
+### Requirement: the export gives the proxy models and a report
+
+`uv run python export_proxies.py` in `Export/` writes a package and a compiled model for the proxy generator, the proxy estimator, and the dispatch proxy. The dispatch proxy has the tensors of the generator and almost no calculation. For each model the report gives the count of parameters and of multiply-accumulate operations. For each model and each compute unit the report gives the largest difference of each output from PyTorch FP32, the device that Core ML prefers for each operation, and, for a graph with a state, a check that each output changes when `state_in` changes. The change must be larger than two times the difference between two calls with the same inputs.
+
+#### Scenario: the contract and the state branch in PyTorch
+
+- When the proxy generator or the dispatch proxy gets the fixed inputs
+- Then the outputs have the shapes of the contract, `generated_rgb` changes when `state_in` changes, and `state_out` changes when `state_in`, `source_rgb`, `input_mask`, or `control` changes
+- Test: `Export/tests/test_proxy_graphs.py`
+
+#### Scenario: the state branch in the compiled graph
+
+- When the export runs
+- Then the report shows `depends on state_in: True` for `generated_rgb` and for `state_out`, for each compute unit
+- Test: the run of the export on the machine. No unit test runs the converter
+
+### Requirement: the host measures the calls of the proxies
+
+The launch argument `--measure-inference <directory> <seconds>` starts the host without a window and without a camera. For each of the compute units `cpuOnly`, `cpuAndGPU`, `cpuAndNeuralEngine`, and `all`, the host loads the three compiled models and starts one frame each 1/30 s. A frame is one estimator call, then one generator call, then one call of the dispatch proxy. The `state_out` of a generator call is the `state_in` of the next one. The time of the estimator call and of the generator call includes the construction of its input provider. The dispatch proxy uses the provider of the generator. The report gives p50, p95, and the maximum of each call and of the first two calls together, the count of frames whose three calls are not complete at the next start, and the test conditions at the start and at the end of each compute unit. The measured values are in [ROADMAP.md](../ROADMAP.md) section 2.2.
+
+#### Scenario: a measurement of the four compute units
+
+- When the measurement runs with the directory of the compiled proxy models
+- Then the report has the times of each compute unit, and the process ends with status 0
+- Test: the run on the machine

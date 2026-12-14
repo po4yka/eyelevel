@@ -2,7 +2,7 @@
 
 This document lists the work stages, the open decisions, and the risks. Requirements are in [REQUIREMENTS.md](REQUIREMENTS.md). The design is in [ARCHITECTURE.md](ARCHITECTURE.md).
 
-**Status on 14 December 2026:** stage 0 is started. Work 0.1 is in progress: the signed Camera Extension activates, and a client receives the camera frames that the host publishes. The Metal crop and composite run with the crop of the source as the generated image. The scheduler holds one active frame and one pending frame, and each frame has a frame identity. The cost of the system path is measured with the built-in camera on mains power: section 2.2.
+**Status on 14 December 2026:** stage 0 is started. Work 0.1 is in progress: the signed Camera Extension activates, and a client receives the camera frames that the host publishes. The Metal crop and composite run with the crop of the source as the generated image. The scheduler holds one active frame and one pending frame, and each frame has a frame identity. The cost of the system path is measured with the built-in camera on mains power: section 2.2. Work 0.2 is done for candidate A: the proxy graphs export to Core ML, and their calls are measured outside the frame path: section 2.2.
 
 ## 1. Rule for stage order
 
@@ -79,6 +79,30 @@ Each number in this section is measured. The method is in [specs/virtual-camera.
 - The published frame age of [REQUIREMENTS.md](REQUIREMENTS.md) section 3 ends at the publication in the extension. That time is not measured. It is between the sink time and the client time, so the published frame age was between 52.58 ms and 57.76 ms at p95. The criterion was not met in this run, with no ML in the path. The capture path of the built-in camera used 42.87 ms at p50 before the host received the frame.
 - The capture time is not stable between runs. A run of the same length 8 minutes before, with thermal state fair at its start, had 120.21 ms at p50 for the capture timestamp to the capture callback, 1.44 ms at p50 for the frame preparation, and 6 of 8921 published frames that did not reach the client. The cause is not known. Work 0.11 measures the capture path of each camera and its capture modes.
 - Not measured: a machine with no other work, battery power, a call client, screen sharing, the other two cameras, a window of the test duration, and the added video delay.
+
+**Work 0.2, proxy graphs, 14 December 2026.** The method is in [specs/proxy-graphs.md](specs/proxy-graphs.md). Export with PyTorch 2.7.0 and coremltools 9.0, FP16, deployment target macOS 15. The size of each proxy is a selection for this measurement and not a contract.
+
+| Proxy | Parameters | Multiply-accumulate operations of the weight layers for one call |
+|---|---|---|
+| Generator, candidate A, contract v0.2 | 836 879 | 2.13 × 10⁹ |
+| Estimator, placeholder outputs | 300 865 | 0.43 × 10⁹ |
+
+- Operator coverage: Core ML prefers the Neural Engine for each of the 78 operations of the proxy generator and each of the 24 operations of the proxy estimator, with `cpuAndNeuralEngine` and with `all`. With `cpuAndGPU` it prefers the GPU for each operation of the generator and the CPU for each operation of the estimator. The operators are convolution, ReLU, max pool, nearest resize, concatenation, split, add, multiply, tanh, sigmoid, mean, and linear.
+- The state branch stays in the compiled graph: `generated_rgb` and `state_out` change when `state_in` changes, with each compute unit.
+- The largest difference from PyTorch FP32 on one fixed input. Generator, outputs in `[-1,1]`: 0.0052 with `cpuOnly`, 0.0003 with `cpuAndGPU`, and 0.0021 with `cpuAndNeuralEngine` and `all`. Estimator: 0.0004 or less with each compute unit. This is not the parity test of [ARCHITECTURE.md](ARCHITECTURE.md) section 9.
+
+Call times, measured in the host process with no camera and no render. Conditions: Mac14,10, macOS 27.2.1, application build 8, mains power, Low Power Mode off, thermal state nominal at the start and at the end of each compute unit, other work on the machine not controlled (load average of 1 minute 4.5 to 6.2). Each compute unit: 1800 frames at 30 frames per second after 5 s of warm-up. A frame is one estimator call, then one generator call, then one call of the dispatch proxy. A frame is late when its three calls are not complete at the start of the next frame. Each cell is p50 / p95 / maximum in ms.
+
+| Compute units | Estimator | Generator | The two calls | Late frames |
+|---|---|---|---|---|
+| `cpuOnly` | 3.06 / 4.18 / 18.32 | 9.72 / 14.14 / 27.43 | 13.13 / 17.18 / 43.64 | 2 |
+| `cpuAndGPU` | 3.76 / 6.64 / 9.39 | 6.19 / 8.61 / 26.79 | 10.48 / 14.66 / 35.43 | 2 |
+| `cpuAndNeuralEngine` | 1.30 / 1.76 / 8.01 | 2.68 / 3.03 / 4.77 | 3.97 / 4.79 / 10.73 | 0 |
+| `all` | 1.38 / 1.85 / 2.49 | 2.69 / 3.08 / 4.85 | 4.07 / 4.87 / 6.54 | 0 |
+
+- The dispatch proxy has the tensors of the generator and almost no calculation. Its call, in each frame directly after the generator call: 0.23 / 0.41 / 1.74 ms with `cpuOnly`, 0.56 / 0.94 / 4.05 ms with `cpuAndGPU`, 0.67 / 0.89 / 5.18 ms with `cpuAndNeuralEngine`, and 0.61 / 0.93 / 4.61 ms with `all`. The compute plan gives the CPU as the preferred device of the dispatch proxy for each compute unit. Thus these values are the fixed cost of a call on the CPU, and the cause of the difference between the compute units is not known. The fixed cost of a call on the GPU and on the Neural Engine is not measured. On the Neural Engine it is not more than the complete estimator call.
+- With `cpuAndNeuralEngine` and with `all`, the p95 of the two calls together is below the criterion that [REQUIREMENTS.md](REQUIREMENTS.md) section 3 gives for the generator alone, for proxies of this size. This is not a result for a trained network and not a result in the frame path.
+- Not measured: the proxies in the frame path with the camera and the render, a call client, a long run, thermal steady state, battery power, memory of the models, candidates B and C, and an image input. They are work 0.3.
 
 ## 3. Open decisions
 
