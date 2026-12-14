@@ -1,6 +1,6 @@
 # Recorder
 
-This spec describes the current behavior of the recorder: the storage of camera frames without loss, and the bit-exact test. The requirements are in [DATA_AND_TRAINING.md](../DATA_AND_TRAINING.md) section 2. This is the first part of work 0.9 of [ROADMAP.md](../ROADMAP.md).
+This spec describes the current behavior of the recorder: the storage of camera frames without loss, the bit-exact test, and the fixation targets on the screen. The requirements are in [DATA_AND_TRAINING.md](../DATA_AND_TRAINING.md) section 2. It covers a part of work 0.9 of [ROADMAP.md](../ROADMAP.md).
 
 ## Intent
 
@@ -18,7 +18,10 @@ The recordings for training need the exact pixels of the capture buffer and thei
 
 ## Not goals of this part
 
-- The fixation targets on the screen and their events. Thus a recording of this part has no gaze labels.
+- The selection of the frames that have a gaze label. The recorder stores the events. A later step applies the rules of [DATA_AND_TRAINING.md](../DATA_AND_TRAINING.md) section 3.1: the answer, the time window after the symbol appears, and the iris position.
+- The other recordings of [DATA_AND_TRAINING.md](../DATA_AND_TRAINING.md) section 3: fine targets, eyelid calibration, smooth pursuit, targets off the screen, and the change of the screen brightness.
+- The calibration of the display geometry. The target log has the size that the display reports, which is not a calibration.
+- The time when the display shows a change. A `shown`, `timeout`, or `ended` event has the time when the recorder asked for the change, and that delay is not measured. An `answered` event has the time of the key press that the system gives.
 - More than one camera at the same time, and the screen flash check. They are work 0.13 of the roadmap.
 - The selection of the camera, the capture format, and the capture resolution. The recorder uses the first camera and the capture configuration of the virtual camera path.
 - The selection of the storage format. LZFSE on each plane is the first candidate of open decision 5 of the roadmap. Its compression ratio and write speed are not measured.
@@ -36,6 +39,8 @@ A stream is one directory with two files.
 A `frame` has `index`, the presentation timestamp as `presentationValue` and `presentationTimescale`, `hostSeconds` (the host clock at the capture callback), `pixelFormat` (the four-character code as a number), `sha256`, `attachments` (the propagated attachments of the buffer as text, with the color keys), `effects` (the state of the macOS video effects on the camera), and `planes`. A plane has `width`, `height`, `bytesPerRow`, `offset` and `storedLength` in `frames.bin`, and `rawLength`. When `storedLength` is equal to `rawLength`, the plane has no compression.
 
 A `dropped` has the presentation timestamp and the `reason` that the capture session gives.
+
+A session with fixation targets has one more file in the directory above the streams, `targets.jsonl`. Its first line has `session`: the name of the display, its size in points, in pixels of the display mode, and in millimeters as the display reports it, the height in points of the camera housing at the top of the screen (`topInsetPoints`), the diameter of the symbol in points, and `captureTimestampsOnHostClock`. Each next line has `event`: `kind` (`shown`, `answered`, `timeout`, or `ended`), `hostSeconds`, the `target` with its `index`, its center `x` as a fraction of the screen width from the left, its center `y` as a fraction of the screen height below the camera housing, from the top, and its `orientation`, and for an answer the `answer`. An answer is correct when it is equal to the orientation. An `answered`, a `timeout`, and an `ended` event remove the symbol. `ended` is the end of the recording with a symbol on the screen. The last line of a complete log has `end` with the count of events.
 
 ## Requirements
 
@@ -67,9 +72,37 @@ The stream writer accepts the 8-bit and the 10-bit bi-planar YCbCr 4:2:0 formats
 - Then the writer gives an error
 - Test: `refusals` in `Tests/RecorderTests/FrameStreamTests.swift`
 
+### Requirement: the recorder shows fixation targets and stores their events
+
+With `--targets <count>` after the arguments of `--record`, a window on the complete screen that has the menu bar shows one symbol at a time on a gray background: a Landolt ring whose gap has one of four orientations. The user answers with the arrow keys. A key that the user holds is one answer, and an answer after the timeout is a timeout. An answer or a timeout removes the symbol, and the next symbol comes after a pause. The Escape key or a quit from the Dock ends the recording, and the result is that of a recording that ended at its time. No target is shown while the window is not the key window, and the recording fails when that state continues for a time that is a design value, because the answers go to a different application. The display does not sleep and the pointer is not visible during the recording. The recording ends after the last target or after `<seconds>`, the one that comes first. The positions are a grid with more positions near the center, in a random order, and each pass shows each position one time. The timeout, the pause, the grid, and the size of the symbol are design values in the code. The window shows no camera image.
+
+#### Scenario: a plan covers the grid
+
+- When a plan has more targets than the grid has positions
+- Then each pass has each position one time, the plan has each orientation, and the positions have their fixed values
+- Test: `plan` in `Tests/RecorderTests/FixationSessionTests.swift`
+
+#### Scenario: one target at a time
+
+- When the time passes and the user answers
+- Then the session shows a target only after the pause, an answer has an event with the answer and removes the symbol, an answer without a symbol has no event, a target without an answer gets a timeout event, a late answer is a timeout, and the end of the recording removes a symbol with an `ended` event
+- Test: `session` in `Tests/RecorderTests/FixationSessionTests.swift`
+
+#### Scenario: the target log is complete or gives an error
+
+- When a log is written and read, and then loses its end record or an event line
+- Then the first read gives the session and the events, each later read gives an error, and a second log in the directory is refused
+- Test: `log` in `Tests/RecorderTests/FixationSessionTests.swift`
+
+#### Scenario: targets on the screen
+
+- When the user runs a recording with targets
+- Then each symbol is visible at its position with the gap on the side of its orientation, each arrow key gives an answer, and the report has the counts of the targets and of the answers
+- Test: the run on the machine, on a command of the user. It is not run yet
+
 ### Requirement: the host records the first camera on a command
 
-The launch argument `--record <directory> <seconds>` starts the host without a window. It records the first camera to `<directory>/<start time>/<camera name>/`, then prints the count of frames and of dropped frames, the raw size and the stored size, the time to store one frame, and the result of the bit-exact test on the new stream. The launch argument `--verify <stream directory>` runs only the bit-exact test. The process ends with status 0 only when each frame passes, the stream structure has no fault, and the stream has a frame. A frame without an image buffer goes to the index as a dropped frame.
+The launch argument `--record <directory> <seconds>` starts the host without a window, or with the target window when `--targets` is given. It records the first camera to `<directory>/<start time>/<camera name>/`, then prints the count of frames and of dropped frames, the raw size and the stored size, the time to store one frame, and the result of the bit-exact test on the new stream. The launch argument `--verify <stream directory>` runs only the bit-exact test. When the session of the stream has a target log, the test reads it too. The process ends with status 0 only when each frame passes, the stream structure has no fault, the target log is complete or absent, and the stream has a frame. A frame without an image buffer goes to the index as a dropped frame.
 
 #### Scenario: a recording from the camera
 

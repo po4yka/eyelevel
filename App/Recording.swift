@@ -1,12 +1,19 @@
 @preconcurrency import AVFoundation
 import Foundation
 
-/// The launch modes of the recorder: `--record <directory> <seconds>` and `--verify <stream directory>`.
+/// The launch modes of the recorder: `--record <directory> <seconds> [--targets <count>]` and `--verify <stream directory>`.
 /// A recording has the face of the user. It runs only on this explicit command, and the directory must be one that Git ignores (DATA_AND_TRAINING.md section 1).
 enum Recording {
     static func record(arguments: [String]) -> Never {
         guard arguments.count >= 2, let seconds = Double(arguments[1]), seconds > 0 else {
-            print("usage: --record <directory> <seconds>")
+            print("usage: --record <directory> <seconds> [--targets <count>]")
+            exit(2)
+        }
+        let all = CommandLine.arguments
+        let targets = all.firstIndex(of: "--targets").map { Int(all.dropFirst($0 + 1).first ?? "") ?? 0 }
+        // A wrong count must not give a recording without targets.
+        if let targets, targets <= 0 {
+            print("usage: --targets <count>")
             exit(2)
         }
         let granted = DispatchSemaphore(value: 0)
@@ -21,11 +28,11 @@ enum Recording {
                 throw RecorderError.file("the directory must be an absolute path")
             }
             let name = Date().formatted(.iso8601.timeSeparator(.omitted).dateSeparator(.omitted))
-            let stream = URL(fileURLWithPath: arguments[0], isDirectory: true)
-                .appendingPathComponent(name).appendingPathComponent(
-                    String(camera.name.map { $0.isLetter || $0.isNumber || $0 == " " ? $0 : "-" }))
-            print(try record(camera, to: stream, seconds: seconds))
-            finish(stream)
+            let session = URL(fileURLWithPath: arguments[0], isDirectory: true).appendingPathComponent(name)
+            let run = try RecordingRun(camera: camera, session: session)
+            if let targets { FixationRecording.run(run, session: session, targets: targets, seconds: seconds) }
+            Thread.sleep(forTimeInterval: seconds)
+            end(run)
         } catch {
             print("FAIL: \(error.localizedDescription)")
             exit(1)
@@ -40,12 +47,42 @@ enum Recording {
         finish(URL(fileURLWithPath: path, isDirectory: true))
     }
 
+    /// Stops the recording, prints its report, runs the bit-exact test, and ends the process.
+    static func end(_ run: RecordingRun) -> Never {
+        do {
+            print(try run.stop())
+        } catch {
+            print("FAIL: \(error.localizedDescription)")
+            exit(1)
+        }
+        finish(run.stream)
+    }
+
+    /// The faults of the target log of the session of a stream. A session without targets has no log and no fault.
+    private static func targetFaults(_ stream: URL) -> [String] {
+        let session = stream.deletingLastPathComponent()
+        guard FileManager.default.fileExists(atPath: session.appendingPathComponent(TargetLog.file).path) else {
+            return []
+        }
+        do {
+            let events = try TargetLog.read(directory: session).events
+            func count(_ test: (TargetEvent) -> Bool) -> Int { events.filter(test).count }
+            print(
+                "targets: shown \(count { $0.kind == .shown }), correct answers \(count { $0.kind == .answered && $0.isCorrect }), "
+                    + "wrong answers \(count { $0.kind == .answered && !$0.isCorrect }), without an answer \(count { $0.kind == .timeout || $0.kind == .ended })"
+            )
+            return []
+        } catch {
+            return [error.localizedDescription]
+        }
+    }
+
     /// Runs the bit-exact test on a stream and ends the process.
     private static func finish(_ stream: URL) -> Never {
         do {
             let reader = try FrameStreamReader(directory: stream)
             let failed = reader.framesThatFailVerification()
-            let faults = reader.structureFaults()
+            let faults = reader.structureFaults() + targetFaults(stream)
             for fault in faults { print("stream fault: \(fault)") }
             print(
                 "bit-exact test: \(reader.frames.count) frames, \(failed.count) with a difference \(failed.prefix(10))")
@@ -56,14 +93,31 @@ enum Recording {
             exit(1)
         }
     }
+}
 
-    private static func record(_ camera: CameraChoice, to stream: URL, seconds: Double) throws -> String {
+/// One recording of one camera, from the start of the capture to its report. Only the main thread uses it.
+final class RecordingRun: @unchecked Sendable {
+    let stream: URL
+    private let camera: CameraChoice
+    private let sink: RecordingSink
+    private let capture: CameraCapture
+    private let start: Double
+
+    var usesHostClock: Bool { capture.usesHostClock }
+
+    init(camera: CameraChoice, session: URL) throws {
+        self.camera = camera
+        stream = session.appendingPathComponent(
+            String(camera.name.map { $0.isLetter || $0.isNumber || $0 == " " ? $0 : "-" }))
         let sink = try RecordingSink(directory: stream)
         let capture = CameraCapture(onFrame: { sink.frame($0) }, onDrop: { sink.drop($0) })
         sink.effects = { capture.effects }
         try capture.start(cameraID: camera.id)
-        let start = hostSeconds()
-        Thread.sleep(forTimeInterval: seconds)
+        (self.sink, self.capture, start) = (sink, capture, hostSeconds())
+    }
+
+    /// Stops the capture, closes the stream, and gives the report.
+    func stop() throws -> String {
         // `stop` returns after the last callback, so the sink has no other user from here.
         capture.stop()
         let elapsed = hostSeconds() - start

@@ -24,16 +24,8 @@ final class FrameStreamWriter {
 
     init(directory: URL) throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        // A recording is never written over, and only the user can read it.
-        func create(_ name: String) throws -> FileHandle {
-            let descriptor = open(directory.appendingPathComponent(name).path, O_WRONLY | O_CREAT | O_EXCL, 0o600)
-            guard descriptor >= 0 else {
-                throw RecorderError.file("cannot create \(name): the file exists or the directory refuses it")
-            }
-            return FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
-        }
-        index = try create(Self.indexFile)
-        data = try create(Self.framesFile)
+        index = try createRecordingFile(directory.appendingPathComponent(Self.indexFile))
+        data = try createRecordingFile(directory.appendingPathComponent(Self.framesFile))
         encoder.outputFormatting = .sortedKeys
     }
 

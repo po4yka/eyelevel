@@ -61,3 +61,12 @@ enum RecorderError: LocalizedError {
         }
     }
 }
+
+/// A recording is never written over, and only the user can read it.
+func createRecordingFile(_ url: URL) throws -> FileHandle {
+    let descriptor = open(url.path, O_WRONLY | O_CREAT | O_EXCL, 0o600)
+    guard descriptor >= 0 else {
+        throw RecorderError.file("cannot create \(url.lastPathComponent): \(String(cString: strerror(errno)))")
+    }
+    return FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+}

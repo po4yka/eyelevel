@@ -16,3 +16,4 @@ App/ProxyStage.swift docs/specs/proxy-graphs.md
 Recorder/ docs/specs/recorder.md
 Tests/RecorderTests/ docs/specs/recorder.md
 App/Recording.swift docs/specs/recorder.md
+App/FixationRecording.swift docs/specs/recorder.md
