@@ -27,7 +27,10 @@ final class ExtensionActivator: NSObject, OSSystemExtensionRequestDelegate, @unc
         Task { @MainActor in onStatus(status) }
     }
 
-    func request(_: OSSystemExtensionRequest, actionForReplacingExtension _: OSSystemExtensionProperties, withExtension _: OSSystemExtensionProperties) -> OSSystemExtensionRequest.ReplacementAction {
+    func request(
+        _: OSSystemExtensionRequest, actionForReplacingExtension _: OSSystemExtensionProperties,
+        withExtension _: OSSystemExtensionProperties
+    ) -> OSSystemExtensionRequest.ReplacementAction {
         .replace
     }
 

@@ -17,12 +17,15 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
 
     /// The physical cameras. The virtual camera of this project is not a capture input.
     static func cameras() -> [CameraChoice] {
-        AVCaptureDevice.DiscoverySession(deviceTypes: [.builtInWideAngleCamera, .external, .continuityCamera], mediaType: .video, position: .unspecified)
-            .devices
-            .filter { $0.uniqueID != VirtualCamera.deviceID.uuidString }
-            // The built-in camera is first, so that it is the default selection.
-            .sorted { $0.deviceType == .builtInWideAngleCamera && $1.deviceType != .builtInWideAngleCamera }
-            .map { CameraChoice(id: $0.uniqueID, name: $0.localizedName) }
+        AVCaptureDevice.DiscoverySession(
+            deviceTypes: [.builtInWideAngleCamera, .external, .continuityCamera], mediaType: .video,
+            position: .unspecified
+        )
+        .devices
+        .filter { $0.uniqueID != VirtualCamera.deviceID.uuidString }
+        // The built-in camera is first, so that it is the default selection.
+        .sorted { $0.deviceType == .builtInWideAngleCamera && $1.deviceType != .builtInWideAngleCamera }
+        .map { CameraChoice(id: $0.uniqueID, name: $0.localizedName) }
     }
 
     func start(cameraID: String) throws {

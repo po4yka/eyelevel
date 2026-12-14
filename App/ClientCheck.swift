@@ -19,12 +19,20 @@ enum ClientCheck {
         }
         let dimensions = device.formats.map { CMVideoFormatDescriptionGetDimensions($0.formatDescription) }
         let subtype = CMFormatDescriptionGetMediaSubType(device.activeFormat.formatDescription)
-        let rates = device.activeFormat.videoSupportedFrameRateRanges.map { [$0.minFrameDuration, $0.maxFrameDuration] }
-        guard subtype == VirtualCamera.pixelFormat, rates == [[VirtualCamera.frameDuration, VirtualCamera.frameDuration]] else {
+        let rates = device.activeFormat.videoSupportedFrameRateRanges.map {
+            [$0.minFrameDuration, $0.maxFrameDuration]
+        }
+        guard subtype == VirtualCamera.pixelFormat,
+            rates == [[VirtualCamera.frameDuration, VirtualCamera.frameDuration]]
+        else {
             fail("the device format has subtype \(subtype) and frame durations \(rates)")
         }
-        guard dimensions.count == 1, dimensions[0].width == VirtualCamera.width, dimensions[0].height == VirtualCamera.height else {
-            fail("the device formats are \(dimensions), expected one format of \(VirtualCamera.width) x \(VirtualCamera.height)")
+        guard dimensions.count == 1, dimensions[0].width == VirtualCamera.width,
+            dimensions[0].height == VirtualCamera.height
+        else {
+            fail(
+                "the device formats are \(dimensions), expected one format of \(VirtualCamera.width) x \(VirtualCamera.height)"
+            )
         }
 
         let session = AVCaptureSession()
@@ -44,7 +52,9 @@ enum ClientCheck {
         Thread.sleep(forTimeInterval: seconds)
         session.stopRunning()
 
-        let (frames, wrongFormat, neutral) = reader.lock.withLock { (reader.frames, reader.wrongFormat, reader.neutral) }
+        let (frames, wrongFormat, neutral) = reader.lock.withLock {
+            (reader.frames, reader.wrongFormat, reader.neutral)
+        }
         print("frames=\(frames) in \(seconds) s, wrongFormat=\(wrongFormat), neutral=\(neutral)")
         // 30 FPS for 3 s is 90 frames. The session start takes part of the time.
         guard frames >= 45 else { fail("too few frames") }
@@ -71,7 +81,8 @@ private final class Reader: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
 
     func captureOutput(_: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from _: AVCaptureConnection) {
         guard let buffer = sampleBuffer.imageBuffer else { return }
-        let formatOK = CVPixelBufferGetPixelFormatType(buffer) == VirtualCamera.pixelFormat
+        let formatOK =
+            CVPixelBufferGetPixelFormatType(buffer) == VirtualCamera.pixelFormat
             && CVPixelBufferGetWidth(buffer) == VirtualCamera.width
             && CVPixelBufferGetHeight(buffer) == VirtualCamera.height
         var isNeutral = false
@@ -82,7 +93,9 @@ private final class Reader: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
                 let pixels = luma.assumingMemoryBound(to: UInt8.self)
                 // The neutral frame has luma 16 in each pixel. A grid of samples is sufficient to tell it from camera video.
                 isNeutral = Swift.stride(from: 0, to: VirtualCamera.height, by: 40).allSatisfy { y in
-                    Swift.stride(from: 0, to: VirtualCamera.width, by: 40).allSatisfy { x in pixels[y * stride + x] == 16 }
+                    Swift.stride(from: 0, to: VirtualCamera.width, by: 40).allSatisfy { x in
+                        pixels[y * stride + x] == 16
+                    }
                 }
             }
             CVPixelBufferUnlockBaseAddress(buffer, .readOnly)

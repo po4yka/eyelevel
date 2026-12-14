@@ -11,14 +11,17 @@ final class SinkProducer: @unchecked Sendable {
 
     func start() throws {
         guard queue.withLockUnchecked({ $0 == nil }) else { return }
-        guard let device = Self.objects(of: CMIOObjectID(kCMIOObjectSystemObject), kCMIOHardwarePropertyDevices)
-            .first(where: { Self.string(of: $0, kCMIODevicePropertyDeviceUID) == VirtualCamera.deviceID.uuidString })
+        guard
+            let device = Self.objects(of: CMIOObjectID(kCMIOObjectSystemObject), kCMIOHardwarePropertyDevices)
+                .first(where: { Self.string(of: $0, kCMIODevicePropertyDeviceUID) == VirtualCamera.deviceID.uuidString }
+                )
         else {
             throw SinkError.deviceNotFound
         }
         // Direction 0 is an output stream: the host writes to it.
-        guard let stream = Self.objects(of: device, kCMIODevicePropertyStreams)
-            .first(where: { Self.number(of: $0, kCMIOStreamPropertyDirection) == 0 })
+        guard
+            let stream = Self.objects(of: device, kCMIODevicePropertyStreams)
+                .first(where: { Self.number(of: $0, kCMIOStreamPropertyDirection) == 0 })
         else {
             throw SinkError.sinkNotFound
         }
@@ -39,7 +42,12 @@ final class SinkProducer: @unchecked Sendable {
     }
 
     func stop() {
-        guard let stopped = queue.withLockUnchecked({ queue -> CMSimpleQueue? in defer { queue = nil }; return queue }) else { return }
+        guard
+            let stopped = queue.withLockUnchecked({ queue -> CMSimpleQueue? in
+                defer { queue = nil }
+                return queue
+            })
+        else { return }
         CMIODeviceStopStream(deviceID, streamID)
         // Each element holds one retain from `enqueue`. Release the frames that the extension did not read.
         while let element = CMSimpleQueueDequeue(stopped) {
@@ -85,7 +93,10 @@ final class SinkProducer: @unchecked Sendable {
         var address = address(selector)
         var value: UInt32 = 0
         var used: UInt32 = 0
-        guard CMIOObjectGetPropertyData(object, &address, 0, nil, UInt32(MemoryLayout<UInt32>.size), &used, &value) == noErr else { return nil }
+        guard
+            CMIOObjectGetPropertyData(object, &address, 0, nil, UInt32(MemoryLayout<UInt32>.size), &used, &value)
+                == noErr
+        else { return nil }
         return value
     }
 
@@ -94,7 +105,8 @@ final class SinkProducer: @unchecked Sendable {
         var value: Unmanaged<CFString>?
         var used: UInt32 = 0
         let status = withUnsafeMutablePointer(to: &value) {
-            CMIOObjectGetPropertyData(object, &address, 0, nil, UInt32(MemoryLayout<Unmanaged<CFString>?>.size), &used, $0)
+            CMIOObjectGetPropertyData(
+                object, &address, 0, nil, UInt32(MemoryLayout<Unmanaged<CFString>?>.size), &used, $0)
         }
         guard status == noErr, let value else { return nil }
         return value.takeRetainedValue() as String
@@ -110,7 +122,7 @@ enum SinkError: LocalizedError {
         switch self {
         case .deviceNotFound: "The virtual camera is not installed. Activate the extension first."
         case .sinkNotFound: "The virtual camera has no sink stream."
-        case let .status(call, status): "\(call) failed with status \(status)."
+        case .status(let call, let status): "\(call) failed with status \(status)."
         }
     }
 }

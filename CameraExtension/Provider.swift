@@ -1,6 +1,6 @@
 @preconcurrency import CoreMediaIO
-import IOKit.audio
 import Foundation
+import IOKit.audio
 import os
 
 private let log = Logger(subsystem: VirtualCamera.extensionBundleID, category: "extension")
@@ -32,7 +32,9 @@ final class ProviderSource: NSObject, CMIOExtensionProviderSource {
 
     var availableProperties: Set<CMIOExtensionProperty> { [.providerManufacturer] }
 
-    func providerProperties(forProperties properties: Set<CMIOExtensionProperty>) throws -> CMIOExtensionProviderProperties {
+    func providerProperties(forProperties properties: Set<CMIOExtensionProperty>) throws
+        -> CMIOExtensionProviderProperties
+    {
         let result = CMIOExtensionProviderProperties(dictionary: [:])
         if properties.contains(.providerManufacturer) {
             result.manufacturer = VirtualCamera.name
@@ -78,7 +80,8 @@ final class DeviceSource: NSObject, CMIOExtensionDeviceSource, @unchecked Sendab
         formatDescription = description!
         super.init()
 
-        device = CMIOExtensionDevice(localizedName: VirtualCamera.name, deviceID: VirtualCamera.deviceID, legacyDeviceID: nil, source: self)
+        device = CMIOExtensionDevice(
+            localizedName: VirtualCamera.name, deviceID: VirtualCamera.deviceID, legacyDeviceID: nil, source: self)
         let format = CMIOExtensionStreamFormat(
             formatDescription: formatDescription,
             maxFrameDuration: VirtualCamera.frameDuration,
@@ -113,7 +116,8 @@ final class DeviceSource: NSObject, CMIOExtensionDeviceSource, @unchecked Sendab
 
     var availableProperties: Set<CMIOExtensionProperty> { [.deviceTransportType, .deviceModel] }
 
-    func deviceProperties(forProperties properties: Set<CMIOExtensionProperty>) throws -> CMIOExtensionDeviceProperties {
+    func deviceProperties(forProperties properties: Set<CMIOExtensionProperty>) throws -> CMIOExtensionDeviceProperties
+    {
         let result = CMIOExtensionDeviceProperties(dictionary: [:])
         if properties.contains(.deviceTransportType) {
             result.transportType = kIOAudioDeviceTransportTypeVirtual
@@ -131,7 +135,9 @@ final class DeviceSource: NSObject, CMIOExtensionDeviceSource, @unchecked Sendab
     /// The sink accepts one producer.
     /// shortcut: the producer is not verified as the host. On macOS 27.2 `signingID` is "unknown" for each client, and the sandbox refuses a code signature lookup by pid (EPERM). Upgrade when a working identity check is found: docs/specs/virtual-camera.md.
     func authorize(_ client: CMIOExtensionClient, direction: CMIOExtensionStream.Direction) -> Bool {
-        log.info("Start request: direction \(direction.rawValue), pid \(client.pid), signingID \(client.signingID ?? "nil", privacy: .public)")
+        log.info(
+            "Start request: direction \(direction.rawValue), pid \(client.pid), signingID \(client.signingID ?? "nil", privacy: .public)"
+        )
         guard direction == .sink else { return true }
         return queue.sync {
             let accepted = producerID == nil || producerID == client.clientID
@@ -202,7 +208,9 @@ final class DeviceSource: NSObject, CMIOExtensionDeviceSource, @unchecked Sendab
                 guard let buffer else {
                     if let error { log.debug("Sink read: \(error.localizedDescription, privacy: .public)") }
                     // No buffer is ready. Ask again after a short time, so that an empty sink does not spin.
-                    queue.asyncAfter(deadline: .now() + .milliseconds(2)) { [self] in consume(from: client, generation: generation) }
+                    queue.asyncAfter(deadline: .now() + .milliseconds(2)) { [self] in
+                        consume(from: client, generation: generation)
+                    }
                     return
                 }
                 let now = hostTimeNanoseconds()
@@ -210,7 +218,8 @@ final class DeviceSource: NSObject, CMIOExtensionDeviceSource, @unchecked Sendab
                 if viewers > 0 {
                     sourceStream.send(buffer, discontinuity: [], hostTimeInNanoseconds: now)
                 }
-                sinkStream.notifyScheduledOutputChanged(CMIOExtensionScheduledOutput(sequenceNumber: sequenceNumber, hostTimeInNanoseconds: now))
+                sinkStream.notifyScheduledOutputChanged(
+                    CMIOExtensionScheduledOutput(sequenceNumber: sequenceNumber, hostTimeInNanoseconds: now))
                 consume(from: client, generation: generation)
             }
         }
@@ -228,7 +237,10 @@ final class DeviceSource: NSObject, CMIOExtensionDeviceSource, @unchecked Sendab
                 presentationTimeStamp: CMClockGetTime(CMClockGetHostTimeClock()),
                 decodeTimeStamp: .invalid
             )
-            guard let sample = try? CMSampleBuffer(imageBuffer: neutralBuffer, formatDescription: formatDescription, sampleTiming: timing) else { return }
+            guard
+                let sample = try? CMSampleBuffer(
+                    imageBuffer: neutralBuffer, formatDescription: formatDescription, sampleTiming: timing)
+            else { return }
             sourceStream.send(sample, discontinuity: [], hostTimeInNanoseconds: now)
         }
         timer.resume()
@@ -251,7 +263,9 @@ final class DeviceSource: NSObject, CMIOExtensionDeviceSource, @unchecked Sendab
         // Video range black: luma 16, chroma 128.
         for (plane, value) in [(0, Int32(16)), (1, Int32(128))] {
             guard let base = CVPixelBufferGetBaseAddressOfPlane(buffer, plane) else { return nil }
-            memset(base, value, CVPixelBufferGetBytesPerRowOfPlane(buffer, plane) * CVPixelBufferGetHeightOfPlane(buffer, plane))
+            memset(
+                base, value,
+                CVPixelBufferGetBytesPerRowOfPlane(buffer, plane) * CVPixelBufferGetHeightOfPlane(buffer, plane))
         }
         return buffer
     }
@@ -270,10 +284,12 @@ final class StreamSource: NSObject, CMIOExtensionStreamSource {
 
     var availableProperties: Set<CMIOExtensionProperty> {
         let common: Set<CMIOExtensionProperty> = [.streamActiveFormatIndex, .streamFrameDuration]
-        return direction == .sink ? common.union([.streamSinkBufferQueueSize, .streamSinkBuffersRequiredForStartup]) : common
+        return direction == .sink
+            ? common.union([.streamSinkBufferQueueSize, .streamSinkBuffersRequiredForStartup]) : common
     }
 
-    func streamProperties(forProperties properties: Set<CMIOExtensionProperty>) throws -> CMIOExtensionStreamProperties {
+    func streamProperties(forProperties properties: Set<CMIOExtensionProperty>) throws -> CMIOExtensionStreamProperties
+    {
         let result = CMIOExtensionStreamProperties(dictionary: [:])
         if properties.contains(.streamActiveFormatIndex) {
             result.activeFormatIndex = 0
@@ -296,7 +312,9 @@ final class StreamSource: NSObject, CMIOExtensionStreamSource {
         let otherFormat = streamProperties.activeFormatIndex.map { $0 != 0 } ?? false
         let otherDuration = streamProperties.frameDuration.map { $0 != VirtualCamera.frameDuration } ?? false
         if otherFormat || otherDuration {
-            throw NSError(domain: NSOSStatusErrorDomain, code: Int(kCMIOHardwareIllegalOperationError), userInfo: [NSLocalizedDescriptionKey: "The stream has one format and one frame duration"])
+            throw NSError(
+                domain: NSOSStatusErrorDomain, code: Int(kCMIOHardwareIllegalOperationError),
+                userInfo: [NSLocalizedDescriptionKey: "The stream has one format and one frame duration"])
         }
     }
 

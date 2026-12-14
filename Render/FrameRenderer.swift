@@ -17,8 +17,8 @@ enum RenderError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case let .metal(message): "Metal: \(message)"
-        case let .unsupportedColor(message): "The color of the frame is not supported: \(message)"
+        case .metal(let message): "Metal: \(message)"
+        case .unsupportedColor(let message): "The color of the frame is not supported: \(message)"
         case .invalidBox: "The composite bounding box is not even or is not inside the frame."
         }
     }
@@ -108,10 +108,13 @@ final class FrameRenderer: @unchecked Sendable {
         lumaPipeline = try pipeline("lumaFragment", .r8Unorm)
         chromaPipeline = try pipeline("chromaFragment", .rg8Unorm)
 
-        let cropDescriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: Self.generatedPixelFormat, width: Self.cropWidth, height: Self.cropHeight, mipmapped: false)
+        let cropDescriptor = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: Self.generatedPixelFormat, width: Self.cropWidth, height: Self.cropHeight, mipmapped: false)
         cropDescriptor.usage = [.renderTarget, .shaderRead]
         cropDescriptor.storageMode = .private
-        guard let cropTexture = device.makeTexture(descriptor: cropDescriptor) else { throw RenderError.metal("no crop texture") }
+        guard let cropTexture = device.makeTexture(descriptor: cropDescriptor) else {
+            throw RenderError.metal("no crop texture")
+        }
         self.cropTexture = cropTexture
     }
 
@@ -128,16 +131,24 @@ final class FrameRenderer: @unchecked Sendable {
         let height = CVPixelBufferGetHeight(source)
         // The shaders convert 8-bit video range. The range comes from the pixel format, so another format is not rendered.
         let format = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
-        guard CVPixelBufferGetPixelFormatType(source) == format else { throw RenderError.unsupportedColor("pixel format of the source") }
-        guard CVPixelBufferGetPixelFormatType(output) == format, CVPixelBufferGetWidth(output) == width, CVPixelBufferGetHeight(output) == height else {
+        guard CVPixelBufferGetPixelFormatType(source) == format else {
+            throw RenderError.unsupportedColor("pixel format of the source")
+        }
+        guard CVPixelBufferGetPixelFormatType(output) == format, CVPixelBufferGetWidth(output) == width,
+            CVPixelBufferGetHeight(output) == height
+        else {
             throw RenderError.metal("the output buffer does not agree with the source")
         }
-        if let generated, generated.width != box.width || generated.height != box.height || generated.pixelFormat != Self.generatedPixelFormat {
-            throw RenderError.metal("the generated image does not have the size of the box and the format \(Self.generatedPixelFormat)")
+        if let generated,
+            generated.width != box.width || generated.height != box.height
+                || generated.pixelFormat != Self.generatedPixelFormat
+        {
+            throw RenderError.metal(
+                "the generated image does not have the size of the box and the format \(Self.generatedPixelFormat)")
         }
         guard box.width == Self.cropWidth, box.height == Self.cropHeight,
-              box.x % 2 == 0, box.y % 2 == 0, box.x >= 0, box.y >= 0,
-              box.x + box.width <= width, box.y + box.height <= height
+            box.x % 2 == 0, box.y % 2 == 0, box.x >= 0, box.y >= 0,
+            box.x + box.width <= width, box.y + box.height <= height
         else { throw RenderError.invalidBox }
         let color = try FrameColor(buffer: source)
 
@@ -146,8 +157,9 @@ final class FrameRenderer: @unchecked Sendable {
         let outputLuma = try texture(output, plane: 0, format: .r8Unorm, usage: .renderTarget)
         let outputChroma = try texture(output, plane: 1, format: .rg8Unorm, usage: .renderTarget)
         guard let luma = CVMetalTextureGetTexture(sourceLuma), let chroma = CVMetalTextureGetTexture(sourceChroma),
-              let targetLuma = CVMetalTextureGetTexture(outputLuma), let targetChroma = CVMetalTextureGetTexture(outputChroma),
-              let commands = commandQueue.makeCommandBuffer(), let blit = commands.makeBlitCommandEncoder()
+            let targetLuma = CVMetalTextureGetTexture(outputLuma),
+            let targetChroma = CVMetalTextureGetTexture(outputChroma),
+            let commands = commandQueue.makeCommandBuffer(), let blit = commands.makeBlitCommandEncoder()
         else { throw RenderError.metal("no texture or command buffer") }
 
         // Outside the box: a copy of the planes without conversion.
@@ -163,15 +175,23 @@ final class FrameRenderer: @unchecked Sendable {
             transfer: color.transfer,
             feather: 16
         )
-        func draw(_ pipeline: MTLRenderPipelineState, to target: MTLTexture, load: MTLLoadAction, viewport: MTLViewport?, generated: MTLTexture?) throws {
+        func draw(
+            _ pipeline: MTLRenderPipelineState, to target: MTLTexture, load: MTLLoadAction, viewport: MTLViewport?,
+            generated: MTLTexture?
+        ) throws {
             let pass = MTLRenderPassDescriptor()
             pass.colorAttachments[0].texture = target
             pass.colorAttachments[0].loadAction = load
             pass.colorAttachments[0].storeAction = .store
-            guard let encoder = commands.makeRenderCommandEncoder(descriptor: pass) else { throw RenderError.metal("no render encoder") }
+            guard let encoder = commands.makeRenderCommandEncoder(descriptor: pass) else {
+                throw RenderError.metal("no render encoder")
+            }
             if let viewport {
                 encoder.setViewport(viewport)
-                encoder.setScissorRect(MTLScissorRect(x: Int(viewport.originX), y: Int(viewport.originY), width: Int(viewport.width), height: Int(viewport.height)))
+                encoder.setScissorRect(
+                    MTLScissorRect(
+                        x: Int(viewport.originX), y: Int(viewport.originY), width: Int(viewport.width),
+                        height: Int(viewport.height)))
             }
             encoder.setRenderPipelineState(pipeline)
             encoder.setFragmentTexture(luma, index: 0)
@@ -182,7 +202,9 @@ final class FrameRenderer: @unchecked Sendable {
             encoder.endEncoding()
         }
         func viewport(scale: Int) -> MTLViewport {
-            MTLViewport(originX: Double(box.x / scale), originY: Double(box.y / scale), width: Double(box.width / scale), height: Double(box.height / scale), znear: 0, zfar: 1)
+            MTLViewport(
+                originX: Double(box.x / scale), originY: Double(box.y / scale), width: Double(box.width / scale),
+                height: Double(box.height / scale), znear: 0, zfar: 1)
         }
         try draw(cropPipeline, to: cropTexture, load: .dontCare, viewport: nil, generated: nil)
         let image = generated ?? cropTexture
@@ -190,7 +212,9 @@ final class FrameRenderer: @unchecked Sendable {
         try draw(chromaPipeline, to: targetChroma, load: .load, viewport: viewport(scale: 2), generated: image)
 
         // The buffers and their textures must live until the GPU completes.
-        nonisolated(unsafe) let keepAlive: [Any] = [source, output, sourceLuma, sourceChroma, outputLuma, outputChroma, image]
+        nonisolated(unsafe) let keepAlive: [Any] = [
+            source, output, sourceLuma, sourceChroma, outputLuma, outputChroma, image,
+        ]
         commands.addCompletedHandler { commands in
             _ = keepAlive
             if let error = commands.error {
@@ -202,7 +226,9 @@ final class FrameRenderer: @unchecked Sendable {
         commands.commit()
     }
 
-    private func texture(_ buffer: CVPixelBuffer, plane: Int, format: MTLPixelFormat, usage: MTLTextureUsage) throws -> CVMetalTexture {
+    private func texture(_ buffer: CVPixelBuffer, plane: Int, format: MTLPixelFormat, usage: MTLTextureUsage) throws
+        -> CVMetalTexture
+    {
         var texture: CVMetalTexture?
         let status = CVMetalTextureCacheCreateTextureFromImage(
             kCFAllocatorDefault,
@@ -215,7 +241,9 @@ final class FrameRenderer: @unchecked Sendable {
             plane,
             &texture
         )
-        guard status == kCVReturnSuccess, let texture else { throw RenderError.metal("no texture for plane \(plane), status \(status)") }
+        guard status == kCVReturnSuccess, let texture else {
+            throw RenderError.metal("no texture for plane \(plane), status \(status)")
+        }
         return texture
     }
 }

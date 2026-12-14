@@ -63,3 +63,14 @@ repos:
         language: system
         files: ^Training/.*\.pyi?$
         pass_filenames: false
+      # Swift: swift-format comes with Xcode; SwiftLint comes from Homebrew.
+      - id: swift-format
+        name: swift-format lint
+        entry: xcrun swift-format lint --strict --parallel
+        language: system
+        types: [swift]
+      - id: swiftlint
+        name: swiftlint
+        entry: swiftlint lint --quiet --force-exclude
+        language: system
+        types: [swift]

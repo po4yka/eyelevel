@@ -1,0 +1,29 @@
+# SwiftLint checks code semantics. swift-format (.swift-format) owns the layout, so the layout rules that disagree with it are off.
+included:
+  - App
+  - CameraExtension
+  - Capture
+  - Render
+  - Shared
+  - Tests
+disabled_rules:
+  - line_length # swift-format wraps code; a comment paragraph is one line.
+  - trailing_comma # swift-format adds trailing commas.
+  - opening_brace
+  - todo # The project uses "shortcut:" and TODO(author) notes on purpose.
+opt_in_rules:
+  - force_unwrapping
+  - implicitly_unwrapped_optional
+  - empty_count
+  - first_where
+  - last_where
+  - contains_over_filter_count
+  - contains_over_first_not_nil
+  - discouraged_optional_boolean
+  - fatal_error_message
+  - unowned_variable_capture
+  - private_swiftui_state
+  - unused_parameter
+  - yoda_condition
+identifier_name:
+  min_length: 1 # Graphics code uses x, y, kr, kb.

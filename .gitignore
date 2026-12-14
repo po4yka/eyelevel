@@ -21,8 +21,27 @@ __pycache__/
 .build/
 DerivedData/
 xcuserdata/
+*.xcuserstate
 # XcodeGen makes the project from project.yml.
 *.xcodeproj/
+*.xcworkspace/
+.swiftpm/
+*.xcresult/
+*.xcarchive/
+*.dSYM/
+*.dSYM.zip
+*.hmap
+*.ipa
+# Instruments traces, GPU captures, and memory graphs can hold camera frames.
+*.trace/
+*.gputrace/
+*.memgraph
+# Signing material.
+*.p12
+*.cer
+*.mobileprovision
+*.provisionprofile
+.env
 
 # Python
 *.py[cod]

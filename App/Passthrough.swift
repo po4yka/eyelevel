@@ -46,14 +46,17 @@ final class Passthrough: @unchecked Sendable {
         let arrival = ContinuousClock.now
         let captureToHost = (CMClockGetTime(CMClockGetHostTimeClock()) - sampleBuffer.presentationTimeStamp).seconds
         guard let source = sampleBuffer.imageBuffer,
-              CVPixelBufferGetPixelFormatType(source) == VirtualCamera.pixelFormat,
-              CVPixelBufferGetWidth(source) == VirtualCamera.width,
-              CVPixelBufferGetHeight(source) == VirtualCamera.height,
-              let timing = try? sampleBuffer.sampleTimingInfo(at: 0)
+            CVPixelBufferGetPixelFormatType(source) == VirtualCamera.pixelFormat,
+            CVPixelBufferGetWidth(source) == VirtualCamera.width,
+            CVPixelBufferGetHeight(source) == VirtualCamera.height,
+            let timing = try? sampleBuffer.sampleTimingInfo(at: 0)
         else { return timings.count(.formatMismatch) }
 
         var created: CVPixelBuffer?
-        guard CVPixelBufferPoolCreatePixelBufferWithAuxAttributes(kCFAllocatorDefault, pool, poolLimit, &created) == kCVReturnSuccess, let output = created else {
+        guard
+            CVPixelBufferPoolCreatePixelBufferWithAuxAttributes(kCFAllocatorDefault, pool, poolLimit, &created)
+                == kCVReturnSuccess, let output = created
+        else {
             return timings.count(.poolFull)
         }
         // The output metadata must agree with its pixels: the pixels keep the color of the source, so the attachments are a copy.
@@ -65,10 +68,11 @@ final class Passthrough: @unchecked Sendable {
         nonisolated(unsafe) let published = output
         do {
             try renderer.render(source: source, output: output, box: box) { [timings, sink] result in
-                guard case let .success(gpuSeconds) = result else { return timings.count(.renderFailed) }
+                guard case .success(let gpuSeconds) = result else { return timings.count(.renderFailed) }
                 guard let format = try? CMVideoFormatDescription(imageBuffer: published),
-                      let sample = try? CMSampleBuffer(imageBuffer: published, formatDescription: format, sampleTiming: timing),
-                      sink.enqueue(sample)
+                    let sample = try? CMSampleBuffer(
+                        imageBuffer: published, formatDescription: format, sampleTiming: timing),
+                    sink.enqueue(sample)
                 else { return timings.count(.sinkFull) }
                 timings.record([
                     ("capture to host", captureToHost),
@@ -87,14 +91,19 @@ final class Passthrough: @unchecked Sendable {
     }
 
     private func logColorOnce(_ source: CVPixelBuffer) {
-        guard loggedColorError.withLock({ logged in defer { logged = true }; return !logged }) else { return }
+        guard
+            loggedColorError.withLock({ logged in
+                defer { logged = true }
+                return !logged
+            })
+        else { return }
         let attachments = CVBufferCopyAttachments(source, .shouldPropagate) as? [String: Any] ?? [:]
         log.error("Unsupported frame color. Attachments: \(String(describing: attachments), privacy: .public)")
     }
 }
 
-private extension Duration {
-    var seconds: Double {
+extension Duration {
+    fileprivate var seconds: Double {
         Double(components.seconds) + Double(components.attoseconds) * 1e-18
     }
 }

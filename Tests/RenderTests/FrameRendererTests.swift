@@ -15,7 +15,7 @@ struct FrameRendererTests {
         let output = try Self.makeBuffer(.empty)
         try await Self.render(renderer, source, output, generated: nil)
 
-        for plane in 0 ... 1 {
+        for plane in 0...1 {
             let difference = Self.difference(source, output, plane: plane)
             #expect(difference.outsideBox == 0, "plane \(plane): pixels outside the box changed")
             #expect(difference.borderRing == 0, "plane \(plane): pixels where the mask is 0 changed")
@@ -46,7 +46,7 @@ struct FrameRendererTests {
         let gray = try Self.makeGeneratedTexture(renderer.device, value: 0.5)
         try await Self.render(renderer, source, output, generated: gray)
 
-        for plane in 0 ... 1 {
+        for plane in 0...1 {
             let difference = Self.difference(source, output, plane: plane)
             #expect(difference.outsideBox == 0)
             #expect(difference.borderRing == 0)
@@ -56,7 +56,7 @@ struct FrameRendererTests {
         let center = (x: Self.box.x + Self.box.width / 2, y: Self.box.y + Self.box.height / 2)
         let luma = Self.pixel(output, plane: 0, x: center.x, y: center.y, channel: 0)
         #expect(abs(Int(luma) - 115) <= 1)
-        for channel in 0 ... 1 {
+        for channel in 0...1 {
             let chroma = Self.pixel(output, plane: 1, x: center.x / 2, y: center.y / 2, channel: channel)
             #expect(abs(Int(chroma) - 128) <= 1)
         }
@@ -94,11 +94,15 @@ struct FrameRendererTests {
 
     // MARK: Helpers
 
-    private static func render(_ renderer: FrameRenderer, _ source: CVPixelBuffer, _ output: CVPixelBuffer, generated: MTLTexture?) async throws {
+    private static func render(
+        _ renderer: FrameRenderer, _ source: CVPixelBuffer, _ output: CVPixelBuffer, generated: MTLTexture?
+    ) async throws {
         nonisolated(unsafe) let (source, output, generated) = (source, output, generated)
         _ = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Double, Error>) in
             do {
-                try renderer.render(source: source, output: output, box: box, generated: generated) { continuation.resume(with: $0) }
+                try renderer.render(source: source, output: output, box: box, generated: generated) {
+                    continuation.resume(with: $0)
+                }
             } catch {
                 continuation.resume(throwing: error)
             }
@@ -117,23 +121,28 @@ struct FrameRendererTests {
     private static func makeBuffer(_ content: Content, withColor: Bool = true) throws -> CVPixelBuffer {
         let attributes = VirtualCamera.pixelBufferAttributes
         var created: CVPixelBuffer?
-        CVPixelBufferCreate(kCFAllocatorDefault, width, height, VirtualCamera.pixelFormat, attributes as CFDictionary, &created)
+        CVPixelBufferCreate(
+            kCFAllocatorDefault, width, height, VirtualCamera.pixelFormat, attributes as CFDictionary, &created)
         let buffer = try #require(created)
         if withColor {
-            CVBufferSetAttachment(buffer, kCVImageBufferYCbCrMatrixKey, kCVImageBufferYCbCrMatrix_ITU_R_709_2, .shouldPropagate)
-            CVBufferSetAttachment(buffer, kCVImageBufferTransferFunctionKey, kCVImageBufferTransferFunction_ITU_R_709_2, .shouldPropagate)
-            CVBufferSetAttachment(buffer, kCVImageBufferColorPrimariesKey, kCVImageBufferColorPrimaries_ITU_R_709_2, .shouldPropagate)
+            CVBufferSetAttachment(
+                buffer, kCVImageBufferYCbCrMatrixKey, kCVImageBufferYCbCrMatrix_ITU_R_709_2, .shouldPropagate)
+            CVBufferSetAttachment(
+                buffer, kCVImageBufferTransferFunctionKey, kCVImageBufferTransferFunction_ITU_R_709_2, .shouldPropagate)
+            CVBufferSetAttachment(
+                buffer, kCVImageBufferColorPrimariesKey, kCVImageBufferColorPrimaries_ITU_R_709_2, .shouldPropagate)
         }
         if case .empty = content { return buffer }
-        var state: UInt64 = if case let .noise(seed) = content { seed } else { 0 }
+        var state: UInt64 = if case .noise(let seed) = content { seed } else { 0 }
         CVPixelBufferLockBaseAddress(buffer, [])
         defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
-        for plane in 0 ... 1 {
-            let base = try #require(CVPixelBufferGetBaseAddressOfPlane(buffer, plane)).assumingMemoryBound(to: UInt8.self)
+        for plane in 0...1 {
+            let base = try #require(CVPixelBufferGetBaseAddressOfPlane(buffer, plane)).assumingMemoryBound(
+                to: UInt8.self)
             let stride = CVPixelBufferGetBytesPerRowOfPlane(buffer, plane)
-            let range: UInt64 = plane == 0 ? 220 : 225 // Luma 16...235, chroma 16...240.
-            for y in 0 ..< CVPixelBufferGetHeightOfPlane(buffer, plane) {
-                for x in 0 ..< CVPixelBufferGetWidthOfPlane(buffer, plane) * (plane + 1) {
+            let range: UInt64 = plane == 0 ? 220 : 225  // Luma 16...235, chroma 16...240.
+            for y in 0..<CVPixelBufferGetHeightOfPlane(buffer, plane) {
+                for x in 0..<CVPixelBufferGetWidthOfPlane(buffer, plane) * (plane + 1) {
                     if case .black = content {
                         base[y * stride + x] = plane == 0 ? 16 : 128
                     } else {
@@ -147,10 +156,13 @@ struct FrameRendererTests {
     }
 
     private static func makeGeneratedTexture(_ device: MTLDevice, value: Float) throws -> MTLTexture {
-        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: FrameRenderer.generatedPixelFormat, width: box.width, height: box.height, mipmapped: false)
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: FrameRenderer.generatedPixelFormat, width: box.width, height: box.height, mipmapped: false)
         let texture = try #require(device.makeTexture(descriptor: descriptor))
         let pixels = [Float16](repeating: Float16(value), count: box.width * box.height * 4)
-        texture.replace(region: MTLRegionMake2D(0, 0, box.width, box.height), mipmapLevel: 0, withBytes: pixels, bytesPerRow: box.width * 8)
+        texture.replace(
+            region: MTLRegionMake2D(0, 0, box.width, box.height), mipmapLevel: 0, withBytes: pixels,
+            bytesPerRow: box.width * 8)
         return texture
     }
 
@@ -162,17 +174,24 @@ struct FrameRendererTests {
     }
 
     /// The largest absolute difference of a plane in three regions: outside the box, the ring of the box where the mask is 0, and the rest of the box.
-    private static func difference(_ a: CVPixelBuffer, _ b: CVPixelBuffer, plane: Int) -> (outsideBox: Int, borderRing: Int, insideBox: Int) {
-        let scale = plane + 1 // The chroma plane has half the size and two channels.
+    private static func difference(_ a: CVPixelBuffer, _ b: CVPixelBuffer, plane: Int) -> (
+        outsideBox: Int, borderRing: Int, insideBox: Int
+    ) {
+        let scale = plane + 1  // The chroma plane has half the size and two channels.
         var result = (outsideBox: 0, borderRing: 0, insideBox: 0)
-        for y in 0 ..< height / scale {
-            for x in 0 ..< width / scale {
+        for y in 0..<height / scale {
+            for x in 0..<width / scale {
                 let (lumaX, lumaY) = (x * scale, y * scale)
                 let inBox = lumaX >= box.x && lumaX < box.x + box.width && lumaY >= box.y && lumaY < box.y + box.height
                 // The mask is 0 for the two luma pixels, which is one chroma block, next to each edge of the box.
-                let inRing = inBox && (lumaX < box.x + 2 || lumaX >= box.x + box.width - 2 || lumaY < box.y + 2 || lumaY >= box.y + box.height - 2)
-                for channel in 0 ..< scale {
-                    let delta = abs(Int(pixel(a, plane: plane, x: x, y: y, channel: channel)) - Int(pixel(b, plane: plane, x: x, y: y, channel: channel)))
+                let inRing =
+                    inBox
+                    && (lumaX < box.x + 2 || lumaX >= box.x + box.width - 2 || lumaY < box.y + 2
+                        || lumaY >= box.y + box.height - 2)
+                for channel in 0..<scale {
+                    let delta = abs(
+                        Int(pixel(a, plane: plane, x: x, y: y, channel: channel))
+                            - Int(pixel(b, plane: plane, x: x, y: y, channel: channel)))
                     if !inBox {
                         result.outsideBox = max(result.outsideBox, delta)
                     } else if inRing {
