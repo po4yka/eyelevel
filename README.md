@@ -1,0 +1,43 @@
+# Eyelevel
+
+Eyelevel is a personal macOS application that redirects the gaze of one person in live video. During a video call, the eyes in the output video look at a selected gaze target, usually the camera, while the person looks at a different place. The result is published as a virtual camera.
+
+**Status:** design phase. The repository contains documentation only. There is no application code, no trained model, and no measurement on the target hardware. All numbers in the documentation are requirements or design values.
+
+## What the project must do
+
+- Keep the synthesized gaze on the gaze target for a wide range of real eye directions.
+- Accept any 3D point inside the supported range as the gaze target. The camera is the default target. The user selects presets in the UI.
+- Look natural. An observer must not be able to tell corrected video from video where the person really looks at the target.
+- Run locally at 1280 × 720 and 30 FPS on a base Apple M2 with 16 GB of memory, at the same time as a video call application.
+
+The project is for personal use by one person, without glasses, with the built-in camera of one MacBook. There is no public or commercial release.
+
+## How it works
+
+1. The host application captures frames from the physical camera.
+2. The control estimator supplies the head pose, the eye positions, the eyelid state, the source gaze, and occlusions.
+3. The gaze behavior module calculates a target direction for each eye from the active gaze target.
+4. A personal generator model synthesizes the region of the two eyes and eyelids.
+5. Metal composites the result into the same source frame.
+6. A Camera Extension publishes the frame to video call applications.
+
+The model is trained only on recordings of the user. The model weights do not change during a call.
+
+## Documentation
+
+| Document | Content |
+|---|---|
+| [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) | Requirements, numeric criteria, and acceptance tests. The only home for target numbers |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | System design, contracts, and fixed decisions |
+| [docs/DATA_AND_TRAINING.md](docs/DATA_AND_TRAINING.md) | Recordings, data splits, training, export, and environments |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | Work stages with exit conditions, open decisions, and risks |
+| [docs/GLOSSARY.md](docs/GLOSSARY.md) | Terms used in the documentation and the code |
+| [AGENTS.md](AGENTS.md) | Rules for coding agents that work in this repository |
+| [docs/reference/](docs/reference/) | Source research documents in Russian: architecture v1.5 and addendum v1.6 |
+
+The documents in `docs/reference/` are frozen background: longer explanations, the research references, and the version audit. Parts of them are cancelled. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) section 15 lists those parts. The other documents are the source of truth.
+
+## Privacy
+
+Face recordings, personal model weights, and calibration data stay on the local machine. They are not committed to this repository. See [docs/DATA_AND_TRAINING.md](docs/DATA_AND_TRAINING.md).

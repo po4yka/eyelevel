@@ -1,0 +1,22 @@
+# Face recordings, calibration, training runs, and model artifacts stay local.
+data/
+runs/
+models/
+*.mlpackage
+*.mlmodelc
+*.aimodel
+*.aimodelc
+*.pth
+*.pt
+*.safetensors
+*.mov
+*.mp4
+
+# Tools
+.DS_Store
+.omc/
+__pycache__/
+.venv/
+.build/
+DerivedData/
+xcuserdata/
