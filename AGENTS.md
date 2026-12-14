@@ -33,6 +33,10 @@ The Python project is `Training/`: CPython 3.13, uv, Ruff, Pyright, pytest. `Tra
 - All hooks: `uv run --project Training pre-commit run --all-files`. The hooks remove notebook outputs and Colab metadata, because an output can contain a face image (invariant 9).
 - A notebook must have `metadata.language_info.name` set to `python`. Ruff skips a notebook without it, and a hook stops the commit.
 
+## CI
+
+`.github/workflows/ci.yml` runs on each push to `main` and on each pull request, on the GitHub `xcode-27` image. One job runs all pre-commit hooks except `spec-map`, and pytest when `Training/tests/` has tests. The other job builds without signing and runs the unit tests. The workflow pins Xcode, SwiftLint, XcodeGen, and uv. When you update a local tool, update its version in the workflow too. There is no release workflow: a build for another Mac needs Developer ID signing and notarization.
+
 ## Size limits
 
 The linters limit the size of files, types, functions, parameter lists, and complexity, so that an agent can read and change one unit in one pass. The numbers are in `.swiftlint.yml`, `Training/pyproject.toml`, and `Scripts/check-file-length.sh`. A SwiftLint warning is the target, and an error is the hard limit. Ruff and the file length check have only the hard limit.
