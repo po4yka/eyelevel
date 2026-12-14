@@ -1,0 +1,203 @@
+@preconcurrency import AVFoundation
+import CoreGraphics
+import IOKit.ps
+
+/// Measures the cost of the system path for each frame: capture, frame preparation, sink, and transport to a client.
+/// One process is the producer and the client, so that all times are on one clock. Run: see AGENTS.md.
+/// shortcut: the first camera only, add a camera argument for work 0.11 of the roadmap.
+enum SystemPathMeasurement {
+    /// Seconds before the window starts. Frames of this time are not in the statistics.
+    private static let warmUp = 10.0
+    /// The throughput criterion uses windows of this length (REQUIREMENTS.md section 3).
+    private static let throughputWindow = 60.0
+
+    static func run(seconds text: String) -> Never {
+        guard let seconds = Double(text), seconds > 0 else {
+            print("usage: --measure <seconds>")
+            exit(2)
+        }
+        let granted = DispatchSemaphore(value: 0)
+        AVCaptureDevice.requestAccess(for: .video) { _ in granted.signal() }
+        granted.wait()
+        guard AVCaptureDevice.authorizationStatus(for: .video) == .authorized else {
+            print("FAIL: no camera permission")
+            exit(1)
+        }
+        do {
+            print(try measure(seconds: seconds))
+            exit(0)
+        } catch {
+            print("FAIL: \(error.localizedDescription)")
+            exit(1)
+        }
+    }
+
+    private static func measure(seconds: Double) throws -> String {
+        guard let camera = CameraCapture.cameras().first,
+            let virtual = AVCaptureDevice(uniqueID: VirtualCamera.deviceID.uuidString)
+        else { throw CaptureError.cameraNotFound }
+        let recorder = Recorder()
+        let sink = SinkProducer()
+        let passthrough = try Passthrough(sink: sink) { recorder.published($0) }
+        let capture = CameraCapture { passthrough.process($0) }
+        passthrough.advanceEpoch()
+        try sink.start()
+        try capture.start(cameraID: camera.id)
+
+        let client = AVCaptureSession()
+        let output = AVCaptureVideoDataOutput()
+        output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: VirtualCamera.pixelFormat]
+        output.setSampleBufferDelegate(recorder, queue: DispatchQueue(label: "measure.client"))
+        try client.addInput(AVCaptureDeviceInput(device: virtual))
+        client.addOutput(output)
+        client.startRunning()
+
+        Thread.sleep(forTimeInterval: warmUp)
+        let (start, before) = (hostSeconds(), Conditions())
+        Thread.sleep(forTimeInterval: seconds)
+        let (end, after) = (hostSeconds(), Conditions())
+        // The stages from the capture timestamp are valid only when that timestamp is on the host clock.
+        guard capture.usesHostClock else { throw CaptureError.cannotConfigure }
+        client.stopRunning()
+        capture.stop()
+        passthrough.advanceEpoch()
+        sink.stop()
+
+        return [
+            "MEASURED \(Date().formatted(.iso8601)), window \(seconds) s after \(warmUp) s of warm-up",
+            "camera: \(camera.name), \(VirtualCamera.width) x \(VirtualCamera.height), capture timestamps on the host clock",
+            Conditions.fixed, "start: \(before.text)", "end: \(after.text)",
+            recorder.report(start: start, end: end, window: throughputWindow),
+            "host outcomes of the complete run: "
+                + passthrough.timings.summary().outcomes.sorted { $0.key.rawValue < $1.key.rawValue }
+                .map { "\($0.key.rawValue) \($0.value)" }.joined(separator: ", "),
+        ].joined(separator: "\n")
+    }
+}
+
+func hostSeconds() -> Double {
+    CMClockGetTime(CMClockGetHostTimeClock()).seconds
+}
+
+/// The times of one published frame, in seconds of the host clock.
+struct PublishedFrame {
+    let timestamp: CMTime
+    /// The capture callback received the frame.
+    let arrival: Double
+    /// The GPU wrote the output buffer.
+    let prepared: Double
+    /// The sink accepted the frame.
+    let enqueued: Double
+    let gpuSeconds: Double
+}
+
+/// Collects the host times and the client times of each frame. The presentation timestamp links the two.
+private final class Recorder: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
+    private let lock = NSLock()
+    private var published: [Int64: PublishedFrame] = [:]
+    /// The first time that the client received each timestamp.
+    private var received: [Int64: Double] = [:]
+    private var repeated = 0
+
+    private static func key(_ timestamp: CMTime) -> Int64 { Int64((timestamp.seconds * 1e6).rounded()) }
+
+    func published(_ frame: PublishedFrame) {
+        lock.withLock { published[Self.key(frame.timestamp)] = frame }
+    }
+
+    func captureOutput(_: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from _: AVCaptureConnection) {
+        let now = hostSeconds()
+        let key = Self.key(sampleBuffer.presentationTimeStamp)
+        lock.withLock {
+            // A repeated old frame is not a new frame.
+            if received[key] == nil { received[key] = now } else { repeated += 1 }
+        }
+    }
+
+    func report(start: Double, end: Double, window: Double) -> String {
+        let (published, received, repeated) = lock.withLock { (self.published, self.received, self.repeated) }
+        let frames = published.filter { $0.value.arrival >= start && $0.value.arrival < end }
+        let matched = frames.compactMap { key, frame in received[key].map { (frame, $0) } }
+        let clientInWindow = received.filter { $0.value >= start && $0.value < end }
+        let unknown = clientInWindow.count { published[$0.key] == nil }
+        let receipts = matched.map(\.1)
+        let perWindow = FrameStatistics.framesPerWindow(receipts, start: start, end: end, window: window)
+        let gap = FrameStatistics.longestGap(receipts).map { String(format: "%.1f ms", $0 * 1000) } ?? "none"
+        return [
+            "frames: published by the host \(frames.count), received by the client with the same timestamp \(matched.count), client frames with an unknown timestamp \(unknown), repeated client frames in the complete run \(repeated)",
+            "new client frames in each \(Int(window)) s window: \(perWindow), longest gap between new client frames: \(gap)",
+            "stage, ms: p50 / p95 / max",
+            line("capture timestamp to capture callback", frames.values.map { $0.arrival - $0.timestamp.seconds }),
+            line(
+                "frame preparation: capture callback to finished output buffer",
+                frames.values.map { $0.prepared - $0.arrival }),
+            line("  of that, GPU", frames.values.map(\.gpuSeconds)),
+            line(
+                "sink: finished output buffer to accepted by the sink", frames.values.map { $0.enqueued - $0.prepared }),
+            line("capture timestamp to accepted by the sink", frames.values.map { $0.enqueued - $0.timestamp.seconds }),
+            line("transport: accepted by the sink to client callback", matched.map { $1 - $0.enqueued }),
+            line("complete: capture callback to client callback", matched.map { $1 - $0.arrival }),
+            line(
+                "frame age at the client: capture timestamp to client callback",
+                matched.map { $1 - $0.timestamp.seconds }),
+            "published frames that did not reach the client: \(frames.count - matched.count)",
+            // The join by timestamp is valid only when the client shows no frame that the host did not publish.
+            unknown == 0 && !matched.isEmpty
+                ? "PASS: each client frame has the timestamp of a published frame"
+                : "FAIL: the client frames do not agree with the published frames",
+        ].joined(separator: "\n")
+    }
+
+    private func line(_ name: String, _ seconds: [Double]) -> String {
+        guard let p50 = FrameStatistics.percentile(seconds, 0.5), let p95 = FrameStatistics.percentile(seconds, 0.95),
+            let max = seconds.max()
+        else { return "\(name): no frames" }
+        return String(format: "%@: %.2f / %.2f / %.2f", name, p50 * 1000, p95 * 1000, max * 1000)
+    }
+}
+
+/// The test conditions that REQUIREMENTS.md sections 3 and 3.1 tell to record.
+private struct Conditions {
+    let text: String
+
+    init() {
+        let thermal =
+            switch ProcessInfo.processInfo.thermalState {
+            case .nominal: "nominal"
+            case .fair: "fair"
+            case .serious: "serious"
+            case .critical: "critical"
+            @unknown default: "unknown"
+            }
+        let power = IOPSGetProvidingPowerSourceType(IOPSCopyPowerSourcesInfo().takeRetainedValue())
+            .takeUnretainedValue()
+        // Other work on the machine changes the result, so the report states the load.
+        var load = [Double](repeating: 0, count: 1)
+        getloadavg(&load, 1)
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
+        let result = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
+            }
+        }
+        let footprint = result == KERN_SUCCESS ? "\(info.phys_footprint / 1_048_576) MiB" : "not read"
+        text =
+            "thermal state \(thermal), power \(power), Low Power Mode \(ProcessInfo.processInfo.isLowPowerModeEnabled), load average of 1 minute \(String(format: "%.1f", load[0])), footprint of the measurement process, which is the host and the client, \(footprint)"
+    }
+
+    /// The conditions that do not change in a run.
+    static var fixed: String {
+        var size = 0
+        sysctlbyname("hw.model", nil, &size, nil, 0)
+        var model = [CChar](repeating: 0, count: size)
+        sysctlbyname("hw.model", &model, &size, nil, 0)
+        var displays = [CGDirectDisplayID](repeating: 0, count: 8)
+        var displayCount: UInt32 = 0
+        CGGetActiveDisplayList(8, &displays, &displayCount)
+        let sizes = displays.prefix(Int(displayCount)).map { "\(CGDisplayPixelsWide($0)) x \(CGDisplayPixelsHigh($0))" }
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "unknown"
+        return
+            "machine \((String(bytes: model.prefix { $0 != 0 }.map(UInt8.init(bitPattern:)), encoding: .utf8) ?? "unknown")), \(ProcessInfo.processInfo.operatingSystemVersionString), build \(build), displays \(sizes)"
+    }
+}

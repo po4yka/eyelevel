@@ -28,6 +28,8 @@ private struct CapturedFrame {
 /// The generated image is the crop of the source, so the published frame is the camera frame with rounding in the box.
 final class Passthrough: @unchecked Sendable {
     let timings = Timings()
+    /// For a measurement: the times of each published frame.
+    private let onPublished: (@Sendable (PublishedFrame) -> Void)?
     private let sink: SinkProducer
     private let renderer: FrameRenderer
     private let scheduler = FrameScheduler<CapturedFrame>()
@@ -44,8 +46,9 @@ final class Passthrough: @unchecked Sendable {
     private let log = Logger(subsystem: "dev.po4yka.eyelevel", category: "passthrough")
     private let loggedColorError = OSAllocatedUnfairLock(initialState: false)
 
-    init(sink: SinkProducer) throws {
+    init(sink: SinkProducer, onPublished: (@Sendable (PublishedFrame) -> Void)? = nil) throws {
         self.sink = sink
+        self.onPublished = onPublished
         renderer = try FrameRenderer()
         var pool: CVPixelBufferPool?
         CVPixelBufferPoolCreate(kCFAllocatorDefault, nil, VirtualCamera.pixelBufferAttributes as CFDictionary, &pool)
@@ -61,7 +64,7 @@ final class Passthrough: @unchecked Sendable {
     /// Runs on the capture queue. It gives the frame to the scheduler and returns. When no frame is active, it also encodes the GPU work.
     func process(_ sampleBuffer: CMSampleBuffer) {
         let arrival = ContinuousClock.now
-        let captureToHost = (CMClockGetTime(CMClockGetHostTimeClock()) - sampleBuffer.presentationTimeStamp).seconds
+        let captureToHost = hostSeconds() - sampleBuffer.presentationTimeStamp.seconds
         guard let source = sampleBuffer.imageBuffer,
             CVPixelBufferGetPixelFormatType(source) == VirtualCamera.pixelFormat,
             CVPixelBufferGetWidth(source) == VirtualCamera.width,
@@ -122,26 +125,35 @@ final class Passthrough: @unchecked Sendable {
 
     /// Runs on a Metal thread after the GPU wrote the output. The scheduler permits the publication only for the current epoch.
     private func finish(_ frame: ScheduledFrame<CapturedFrame>, output: CVPixelBuffer, result: Result<Double, Error>) {
+        let prepared = hostSeconds()
         var outcome: FrameOutcome = if case .failure = result { .renderFailed } else { .stale }
-        let completion = scheduler.complete(frame.identity) { outcome = publish(frame.payload, output, result) }
+        let completion = scheduler.complete(frame.identity) {
+            outcome = publish(frame.payload, output, result, prepared: prepared)
+        }
         timings.count(outcome)
         run(completion.next)
     }
 
-    private func publish(_ frame: CapturedFrame, _ output: CVPixelBuffer, _ result: Result<Double, Error>)
-        -> FrameOutcome
-    {
+    private func publish(
+        _ frame: CapturedFrame, _ output: CVPixelBuffer, _ result: Result<Double, Error>, prepared: Double
+    ) -> FrameOutcome {
         guard case .success(let gpuSeconds) = result else { return .renderFailed }
         guard let format = try? CMVideoFormatDescription(imageBuffer: output),
             let sample = try? CMSampleBuffer(
                 imageBuffer: output, formatDescription: format, sampleTiming: frame.timing),
             sink.enqueue(sample)
         else { return .sinkFull }
+        let enqueued = hostSeconds()
         timings.record([
             ("capture to host", frame.captureToHost),
             ("GPU", gpuSeconds),
             ("host total", (ContinuousClock.now - frame.arrival).seconds),
         ])
+        let timestamp = frame.timing.presentationTimeStamp
+        onPublished?(
+            PublishedFrame(
+                timestamp: timestamp, arrival: timestamp.seconds + frame.captureToHost, prepared: prepared,
+                enqueued: enqueued, gpuSeconds: gpuSeconds))
         return .published
     }
 

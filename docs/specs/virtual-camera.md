@@ -30,7 +30,9 @@ A call client selects the camera "Eyelevel" and receives the video that the host
 - A change of epoch for a change of format, model, or profile. These changes do not exist.
 - The handshake and the ledger of `frameID` of [ARCHITECTURE.md](../ARCHITECTURE.md) section 10.1.
 - The stop of the physical camera when there is no client.
-- Measurements. The host shows stage times, but no number of this part is a measurement of the project.
+- Measurements with a call client, on battery power, for the test duration of [REQUIREMENTS.md](../REQUIREMENTS.md) section 3, and with a camera other than the first one. The added video delay of section 3.2 is work 0.5 of the roadmap.
+- The stage times in the window of the host. They are not a measurement.
+- The time of the publication in the extension. The measurement gives the time at a client, which is later.
 
 ## Requirements
 
@@ -152,6 +154,23 @@ These scenarios run without a camera. The tests are in `Tests/RuntimeTests/Frame
 - When the active frame completes and no frame is pending
 - Then the next frame starts at once
 - Test: `idle`
+
+### Requirement: the host measures the system path
+
+The launch argument `--measure <seconds>` starts the host without a window. One process is the producer and a client of the virtual camera. The run fails when the capture timestamps are not on the host clock, so all times of a report are on one clock. The presentation timestamp links the times of the host and of the client for each frame. The report states the test conditions and the thermal state at the start and at the end of the window. The measured values are in [ROADMAP.md](../ROADMAP.md) section 2.2.
+
+#### Scenario: a measurement window
+
+- When the measurement runs with the built-in camera
+- Then the report gives p50, p95, and the maximum of each stage, the new client frames in each window of 60 seconds, the longest gap, and the count of published frames that did not reach the client
+- The report is valid only when no client frame has a timestamp that the host did not publish. The report then shows `PASS`
+- Test: the run on the machine
+
+#### Scenario: the statistics
+
+- When the statistics get a list of values or of frame times
+- Then the percentile is the nearest rank, frames are counted in complete windows only, and a repeated frame is not a new frame
+- Test: `Tests/BenchmarksTests/FrameStatisticsTests.swift`. The count of repeated frames has no unit test
 
 ### Requirement: one producer
 

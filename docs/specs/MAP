@@ -8,3 +8,5 @@ Render/ docs/specs/virtual-camera.md
 Tests/RenderTests/ docs/specs/virtual-camera.md
 Runtime/ docs/specs/virtual-camera.md
 Tests/RuntimeTests/ docs/specs/virtual-camera.md
+Benchmarks/ docs/specs/virtual-camera.md
+Tests/BenchmarksTests/ docs/specs/virtual-camera.md

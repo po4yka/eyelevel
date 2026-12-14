@@ -55,6 +55,9 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         session.startRunning()
     }
 
+    /// The capture timestamps are on the host clock. A measurement compares them with host times.
+    var usesHostClock: Bool { session.synchronizationClock == CMClockGetHostTimeClock() }
+
     func stop() {
         session.stopRunning()
         session.inputs.forEach(session.removeInput)

@@ -2,7 +2,7 @@
 
 This document lists the work stages, the open decisions, and the risks. Requirements are in [REQUIREMENTS.md](REQUIREMENTS.md). The design is in [ARCHITECTURE.md](ARCHITECTURE.md).
 
-**Status on 14 December 2026:** stage 0 is started. Work 0.1 is in progress: the signed Camera Extension activates, and a client receives the camera frames that the host publishes. The Metal crop and composite run with the crop of the source as the generated image. The scheduler holds one active frame and one pending frame, and each frame has a frame identity. The measurements of work 0.1 are not done.
+**Status on 14 December 2026:** stage 0 is started. Work 0.1 is in progress: the signed Camera Extension activates, and a client receives the camera frames that the host publishes. The Metal crop and composite run with the crop of the source as the generated image. The scheduler holds one active frame and one pending frame, and each frame has a frame identity. The cost of the system path is measured with the built-in camera on mains power: section 2.2.
 
 ## 1. Rule for stage order
 
@@ -56,6 +56,29 @@ Background: v1.5 §14.1, experiments E0-A to E0-E. Experiment E0-F is cancelled.
 The Aspectus project publishes measurements of a similar system path on an M3 machine (v1.5 §16.6, reference R28). Read them before stage 0. They are not measurements of this project.
 
 If the measured system path leaves a generator budget that is much smaller than the design budget, stop and decide with the user: a smaller generator, a lower frame rate, or a different pipeline structure. Do not start stage 1 training with a budget that is known to be wrong.
+
+### 2.2. Stage 0 measured results
+
+Each number in this section is measured. The method is in [specs/virtual-camera.md](specs/virtual-camera.md), requirement "the host measures the system path".
+
+**Work 0.1, system path without ML, 14 December 2026.** Conditions: Mac14,10, macOS 27.2.1, application build 8, FaceTime HD Camera, 1280 × 720, mains power, Low Power Mode off, one display, no call client. The client is the measurement process itself. Window: 300 s after 10 s of warm-up. Thermal state: nominal at the start and at the end. Other work ran on the machine and was not controlled: the load average of 1 minute was 6.9 at the start and 4.8 at the end. The host published 8997 frames in the window, and each of them reached the client one time.
+
+| Stage | p50, ms | p95, ms | Maximum, ms |
+|---|---|---|---|
+| Capture timestamp to capture callback | 42.87 | 50.88 | 82.91 |
+| Frame preparation: capture callback to finished output buffer | 1.38 | 2.25 | 5.59 |
+| Of the frame preparation, GPU time of the crop and the composite | 0.15 | 0.39 | 2.58 |
+| Finished output buffer to accepted by the sink | 0.06 | 0.12 | 0.48 |
+| Capture timestamp to accepted by the sink | 44.40 | 52.58 | 84.60 |
+| Transport: accepted by the sink to client callback | 3.67 | 6.40 | 29.73 |
+| Complete: capture callback to client callback | 5.20 | 8.33 | 31.18 |
+| Frame age at the client: capture timestamp to client callback | 48.36 | 57.76 | 90.62 |
+
+- New client frames in each window of 60 s: 1800, 1799, 1799, 1799, 1800. The longest gap between new frames was 68.9 ms.
+- The footprint of the measurement process, which is the host and the client together, was 293 MiB at the start of the window and 255 MiB at the end. The memory of the host alone and of the extension is not measured.
+- The published frame age of [REQUIREMENTS.md](REQUIREMENTS.md) section 3 ends at the publication in the extension. That time is not measured. It is between the sink time and the client time, so the published frame age was between 52.58 ms and 57.76 ms at p95. The criterion was not met in this run, with no ML in the path. The capture path of the built-in camera used 42.87 ms at p50 before the host received the frame.
+- The capture time is not stable between runs. A run of the same length 8 minutes before, with thermal state fair at its start, had 120.21 ms at p50 for the capture timestamp to the capture callback, 1.44 ms at p50 for the frame preparation, and 6 of 8921 published frames that did not reach the client. The cause is not known. Work 0.11 measures the capture path of each camera and its capture modes.
+- Not measured: a machine with no other work, battery power, a call client, screen sharing, the other two cameras, a window of the test duration, and the added video delay.
 
 ## 3. Open decisions
 

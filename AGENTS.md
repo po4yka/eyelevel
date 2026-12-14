@@ -15,10 +15,11 @@ XcodeGen makes the Xcode project from `project.yml`. Git ignores `Eyelevel.xcode
 - Install: copy `.build/DerivedData/Build/Products/Debug/Eyelevel.app` to `/Applications`. macOS activates a system extension only from there. The user approves the extension in System Settings.
 - Replace an active extension: increase `CURRENT_PROJECT_VERSION` in `project.yml`, build, install, select Activate in the host, then start the host again. A host process that saw the replacement does not find the new device.
 - Test: `open -n -W --stdout <log file> -a /Applications/Eyelevel.app --args --check neutral` with the host stream stopped, and the same command with `live` with the host stream started. The log file ends with `PASS` or `FAIL`.
+- Measure: `open -n -W --stdout <log file> -a /Applications/Eyelevel.app --args --measure <seconds>` with the host stream stopped. The log file gets the report. Use at least 60 seconds for one throughput window.
 - Extension log: `/usr/bin/log show --last 5m --info --predicate 'subsystem == "dev.po4yka.eyelevel.camera-extension"'`. In zsh, `log` without the path is a shell builtin.
 - Unit tests: `xcodebuild -project Eyelevel.xcodeproj -scheme Eyelevel -derivedDataPath .build/TestData -destination 'platform=macOS' test`. The tests are in `Tests/`.
-- Format: `xcrun swift-format format --in-place --recursive --parallel App Capture CameraExtension Render Runtime Shared Tests`. `.swift-format` holds the settings. swift-format comes with Xcode.
-- Lint: `xcrun swift-format lint --strict --recursive App Capture CameraExtension Render Runtime Shared Tests` and `swiftlint lint`. `.swiftlint.yml` holds the SwiftLint rules. Install SwiftLint with `brew install swiftlint`. The pre-commit hooks run both. A SwiftLint warning does not stop the commit; an error does.
+- Format: `xcrun swift-format format --in-place --recursive --parallel App Benchmarks Capture CameraExtension Render Runtime Shared Tests`. `.swift-format` holds the settings. swift-format comes with Xcode.
+- Lint: `xcrun swift-format lint --strict --recursive App Benchmarks Capture CameraExtension Render Runtime Shared Tests` and `swiftlint lint`. `.swiftlint.yml` holds the SwiftLint rules. Install SwiftLint with `brew install swiftlint`. The pre-commit hooks run both. A SwiftLint warning does not stop the commit; an error does.
 - The compiler treats Swift and Metal warnings as errors (`project.yml`).
 - Do not install a build that the test action made. The test action adds test entitlements to the extension, and an extension with them stops at launch in the sandbox setup. Thus the tests use a different derived data path. Before an install, `codesign -d --entitlements - <extension>` must show no `temporary-exception` key.
 
