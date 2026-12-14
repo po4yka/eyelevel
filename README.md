@@ -33,6 +33,8 @@ The model is trained only on recordings of the user. The model weights do not ch
 | [docs/DATA_AND_TRAINING.md](docs/DATA_AND_TRAINING.md) | Recordings, data splits, training, export, and environments |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Work stages with exit conditions, open decisions, and risks |
 | [docs/GLOSSARY.md](docs/GLOSSARY.md) | Terms used in the documentation and the code |
+| [docs/decisions/](docs/decisions/) | Decision records: decisions with a tradeoff that is not obvious |
+| `docs/specs/` | Living specs: the current behavior of each capability. A spec is added with the first code of its capability |
 | [AGENTS.md](AGENTS.md) | Rules for coding agents that work in this repository |
 | [docs/reference/](docs/reference/) | Source research documents in Russian: architecture v1.5 and addendum v1.6 |
 

@@ -28,9 +28,26 @@ Each fact has one home. Change the fact in its home and refer to it from other d
 | Recordings, splits, training, export, environments | [docs/DATA_AND_TRAINING.md](docs/DATA_AND_TRAINING.md) |
 | Stages, open decisions, risks | [docs/ROADMAP.md](docs/ROADMAP.md) |
 | Terms | [docs/GLOSSARY.md](docs/GLOSSARY.md) |
+| Current behavior of one capability, with acceptance scenarios | `docs/specs/<capability>.md`, made with the first code of that capability |
+| Decisions with a tradeoff that is not obvious, and their reasons | [docs/decisions/](docs/decisions/) |
 | Detailed source research, in Russian, frozen | [docs/reference/](docs/reference/) |
 
 Do not edit the files in `docs/reference/`. They are background, not a source of truth. Parts of them are cancelled: read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) section 15 first. Do not take a contract or a number from them. If a necessary fact is only there, move it to its home document. If the code disagrees with a document, tell the user and correct the wrong one.
+
+## Development approach
+
+The project uses living specs and no spec framework. [docs/decisions/0001-living-specs-without-a-framework.md](docs/decisions/0001-living-specs-without-a-framework.md) gives the reasons. This section gives constraints. It does not give a procedure: plan the work yourself.
+
+- Before you change the behavior of a capability, read `docs/specs/<capability>.md`. If the behavior changes, change the spec in the same commit.
+- When you add the first code of a capability, add its spec in the same change. Do not write a spec for a capability that has no code.
+- A spec states the intent, the invariants, the things that are not goals, and Requirements with Scenarios. Each Scenario is an acceptance criterion that names its test. A spec refers to the numbers in [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) and does not copy them.
+- Do not change a spec to agree with an implementation that is wrong. If the code and the spec disagree, find which one is wrong. Tell the user when a commit changes code, its test, and its spec together.
+- When the behavior does not change, add the commit trailer `Spec-Impact: none`.
+- When you add the first spec, add the map from code paths to spec files and the pre-commit hook that compares them. They do not exist yet.
+- Record a decision with a tradeoff that is not obvious in `docs/decisions/NNNN-title.md`: context, decision, consequences. Do not record an obvious choice. Do not change a recorded tradeoff without the agreement of the user.
+- A plan is temporary. Keep it in plan mode or in `.plans/`, which Git ignores. Do not commit a plan.
+- Only for an autonomous run of several hours or more: keep `.work/<task>/progress.md` in Git, with the goal, the criteria for done, the decisions, and the dead ends. Delete it in the change that completes the task.
+- There are no task statuses and no archive step.
 
 ## Invariants
 
@@ -54,9 +71,9 @@ These rules protect correctness, privacy, and honest results. Do not break them 
 - Train the generator only on controls from the control estimator that the application uses.
 - Follow the stage order in [docs/ROADMAP.md](docs/ROADMAP.md). Do not build a later level before the earlier level shows a measured failure.
 - When a decision in [docs/ROADMAP.md](docs/ROADMAP.md) section 3 blocks the work, ask the user. Do not select an answer silently.
-- When you close an open decision, move it to [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) section 2 in the same change.
+- When you close an open decision, move it to [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) section 2 in the same change. If the tradeoff is not obvious, add a decision record too.
 - When you change a contract, a number, or a term, update its home document in the same change.
-- Do not create progress reports, ledgers, or status documents. The roadmap and the Git history are the record.
+- Do not create progress reports, ledgers, or status documents. The roadmap and the Git history are the record. The temporary `.work/<task>/progress.md` of a long autonomous run is the only exception.
 
 ## Writing rules
 
