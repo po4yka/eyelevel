@@ -14,7 +14,7 @@ A call client selects the camera "Eyelevel" and receives the video that the host
 - When the host sends no frames, clients get a neutral frame. The extension does not repeat the last frame of the host.
 - Work is bounded. The sink holds one frame. The scheduler of the host holds one active frame and one pending frame. A new frame replaces the pending frame, and the replaced frame is counted. The output buffers of the host come from a pool with a limit. A frame that cannot get a buffer or a place in the sink is dropped and counted. The capture callback gives the frame to the scheduler and does not wait for the GPU work.
 - Each frame gets a frame identity when the scheduler receives it: `sessionID`, `epoch`, and a monotonic `frameID`. The output of a frame is published only when the scheduler confirms that the frame with this identity is the active frame and that its epoch is the current epoch.
-- Each start and each stop of the camera increases the epoch. A frame of an old epoch is not published and is counted as `stale`. It stays the active frame until its GPU work completes.
+- Each start and each stop of the camera increases the epoch. Each sleep and each wake of the system increases it too. A frame of an old epoch is not published and is counted as `stale`. It stays the active frame until its GPU work completes.
 - The host publishes a frame only after the GPU wrote its output buffer.
 - The planes outside the composite bounding box are a copy without conversion. In the box, the composite adds only the change of the blend to the source values. Thus a pixel where the mask is 0 keeps its exact value.
 - The color of a frame comes from its attachments. The range comes from the pixel format. Outside bypass, a frame without a supported pixel format, matrix, transfer function, and primaries is dropped and counted. There is no default.
@@ -228,6 +228,17 @@ REQ-18 of [REQUIREMENTS.md](../REQUIREMENTS.md) and [ARCHITECTURE.md](../ARCHITE
 - When the producer process exits without a stop
 - Then clients get the neutral frame, and the sink accepts a new producer
 - Test: the run on the machine. On 14 December 2026 a `--measure` process was stopped with `kill -9` while it published. Then client check `neutral` had the result PASS, and a new `--measure` had the result PASS
+
+### Requirement: the stream continues after sleep and wake
+
+The host gets the power messages of IOKit on its own queue, with no run loop. It increases the epoch when the system starts to sleep and when the system has power again. Thus a frame that was in work or pending before the sleep is not published after the wake. The host answers the sleep messages at once and does not delay the sleep. The capture session of the system stops its frames at the sleep request and starts them again after the wake, with no start by the host. While the host publishes no frame, clients get the neutral frame, as with an absent host. The reset of a temporal state at a wake is not built: there is no temporal state.
+
+#### Scenario: sleep during a measurement
+
+- Given a measurement of 120 s
+- When the system sleeps after 30 s of the window and the user wakes it
+- Then the log of the host has a line for the sleep and a line for the wake, the host publishes camera frames again after the wake, each published frame reaches the client of the measurement, and each client frame between the sleep request and the wake is a published frame or a neutral frame
+- Test: the run on the machine with `pmset sleepnow`. Measured in one run on 14 December 2026: the system was asleep for 2 minutes and 10 s after one dark wake of 10 s, the log had the two lines, and the host published 1366 frames in the 60 s window after the wake. The report has the result FAIL, as designed: it counts the neutral frames as client frames with an unknown timestamp. Not shown by the run: that each such frame was neutral, the time from the wake to the first camera frame, and a frame that the epoch change stopped. No frame was in work at the sleep, so each host outcome was `published`
 
 ### Requirement: the clients do not change the work of the host
 

@@ -55,6 +55,8 @@ final class Passthrough: @unchecked Sendable {
     )
     private let log = Logger(subsystem: "dev.po4yka.eyelevel", category: "passthrough")
     private let loggedColorError = OSAllocatedUnfairLock(initialState: false)
+    /// A frame from before a sleep must not be published after the wake.
+    private var power: PowerEvents?
 
     init(
         sink: SinkProducer, bypass: BypassSwitch = BypassSwitch(),
@@ -73,9 +75,10 @@ final class Passthrough: @unchecked Sendable {
         CVPixelBufferPoolCreate(kCFAllocatorDefault, nil, VirtualCamera.pixelBufferAttributes as CFDictionary, &pool)
         guard let pool else { throw RenderError.metal("no output buffer pool") }
         self.pool = pool
+        power = PowerEvents { [weak self] in self?.advanceEpoch() }
     }
 
-    /// Call at each start and stop of the camera. A frame that is in work or pending at that time is not published.
+    /// Call at each start and stop of the camera. It also runs at each sleep and wake of the system. A frame that is in work or pending at that time is not published.
     func advanceEpoch() {
         if scheduler.advanceEpoch() { timings.count(.stale) }
     }
