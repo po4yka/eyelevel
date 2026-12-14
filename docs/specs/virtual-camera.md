@@ -220,11 +220,29 @@ REQ-18 of [REQUIREMENTS.md](../REQUIREMENTS.md) and [ARCHITECTURE.md](../ARCHITE
 #### Scenario: a second producer
 
 - When one client is the producer and a different client starts the sink stream
-- Then the extension rejects the start
-- Test: none yet
+- Then the extension rejects the start, and the first producer publishes without a change
+- Test: the run on the machine: a second `--measure` while a first one runs. On 14 December 2026 the second run ended with the status -4 of `CMIODeviceStartStream`, the extension log had the rejection, and the first run had the result PASS
 
 #### Scenario: the producer exits
 
 - When the producer process exits without a stop
-- Then the sink accepts a new producer
-- Test: manual. The host was stopped with `kill -9` while it published on 14 December 2026. A new host started, then client check `live`
+- Then clients get the neutral frame, and the sink accepts a new producer
+- Test: the run on the machine. On 14 December 2026 a `--measure` process was stopped with `kill -9` while it published. Then client check `neutral` had the result PASS, and a new `--measure` had the result PASS
+
+### Requirement: the clients do not change the work of the host
+
+REQ-12 of [REQUIREMENTS.md](../REQUIREMENTS.md). The host publishes each frame one time to the sink, and the extension sends it to each client. The host does not know the number of clients. A client that reads slowly loses frames itself: it does not delay the host or a different client. The client check `slow` is such a client: it holds each frame for 0.2 s.
+
+#### Scenario: two clients
+
+- Given a measurement, which is the producer and one client
+- When a second process reads the camera with client check `live`
+- Then both have the result PASS, each published frame reaches the client of the measurement, and each outcome of the host is `published`
+- Test: the run on the machine. Measured on 14 December 2026
+
+#### Scenario: a slow consumer
+
+- Given a measurement
+- When one process reads with client check `slow` and a different process reads with client check `live`
+- Then all three have the result PASS, and each published frame reaches the client of the measurement
+- Test: the run on the machine. Measured on 14 December 2026. The clients were processes of this project, not call clients
