@@ -9,7 +9,7 @@ Eyelevel is a personal macOS application that redirects the gaze of one person i
 - Keep the synthesized gaze on the gaze target for a wide range of real eye directions.
 - Accept any 3D point inside the supported range as the gaze target. The camera is the default target. The user selects presets in the UI.
 - Look natural. An observer must not be able to tell corrected video from video where the person really looks at the target.
-- Run locally at 1280 × 720 and 30 FPS on a base Apple M2 with 16 GB of memory, at the same time as a video call application.
+- Run locally at 1280 × 720 and 30 FPS on an Apple M2 Pro with 32 GB of memory, at the same time as a video call application.
 
 The project is for personal use by one person, without glasses. It supports three cameras: the built-in camera of the MacBook, an iPhone through Continuity Camera, and an Insta360 Link 2 Pro. There is no public or commercial release.
 

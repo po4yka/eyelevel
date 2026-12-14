@@ -10,7 +10,7 @@ All numbers are requirements or design values. None is measured. A reference suc
 |---|---|
 | User | One person. The project is personal and is not distributed |
 | Glasses | The user does not wear glasses on calls |
-| Hardware | Apple M2, 16 GB unified memory. Reference machine: MacBook Air M2 with an 8-core GPU, which has no fan |
+| Hardware | Apple M2 Pro, 32 GB unified memory. Reference machine: MacBook Pro 16-inch (Mac14,10) with a 12-core CPU and a 19-core GPU, which has fans |
 | Supported cameras | The built-in camera of the reference machine. An iPhone through Continuity Camera. An Insta360 Link 2 Pro through USB. The first version supports all three |
 | Devices for data capture | iPhone 18 Pro Max with a TrueDepth camera and a LiDAR scanner. They are used for recordings and scans only |
 | Output | 1280 × 720, 30 FPS, SDR, published as a virtual camera |
