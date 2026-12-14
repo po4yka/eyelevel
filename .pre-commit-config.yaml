@@ -40,6 +40,12 @@ repos:
         args: ["--project", "Training"]
         files: ^Training/(pyproject\.toml|uv\.lock)$
 
+  # Also runs shellcheck on the run steps.
+  - repo: https://github.com/rhysd/actionlint
+    rev: v1.7.12
+    hooks:
+      - id: actionlint
+
   - repo: local
     hooks:
       # A warning only: it never stops the commit.
