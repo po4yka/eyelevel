@@ -8,6 +8,8 @@ enum FrameOutcome: String, CaseIterable {
     case published
     /// Published as the source frame without correction.
     case bypassed
+    /// Published as the source frame because Center Stage is active (REQ-18). The frame is not applicable for correction.
+    case blocked
     case formatMismatch
     case colorUnsupported
     /// A newer frame took the place of this pending frame.
@@ -107,7 +109,7 @@ final class Passthrough: @unchecked Sendable {
         let began = ContinuousClock.now
         let source = frame.payload.source
         // In bypass a frame has no GPU work and no inference: the source buffer is the published frame.
-        if bypass.isOn { return complete(frame, output: source, result: .success(0)) }
+        if bypass.cause != nil { return complete(frame, output: source, result: .success(0)) }
         do {
             guard let output = makeOutput(like: source) else {
                 timings.count(.poolFull)
@@ -195,7 +197,8 @@ final class Passthrough: @unchecked Sendable {
     ) -> FrameOutcome {
         guard case .success(let gpuSeconds) = result else { return .renderFailed }
         // The hard cut of REQ-14: a frame that was in work when the bypass started is published as its source too.
-        let bypassed = bypass.isOn || output === frame.source
+        let cause = bypass.cause
+        let bypassed = cause != nil || output === frame.source
         let buffer = bypassed ? frame.source : output
         guard let format = try? CMVideoFormatDescription(imageBuffer: buffer),
             let sample = try? CMSampleBuffer(
@@ -213,7 +216,8 @@ final class Passthrough: @unchecked Sendable {
             PublishedFrame(
                 timestamp: timestamp, arrival: timestamp.seconds + frame.captureToHost, prepared: times.prepared,
                 enqueued: enqueued, gpuSeconds: gpuSeconds, proxy: times.proxy))
-        return bypassed ? .bypassed : .published
+        // shortcut: a frame that started with a cause that ended before this point counts as bypassed, pass the cause of the start when the report needs each frame exact.
+        return cause == .centerStage ? .blocked : bypassed ? .bypassed : .published
     }
 
     private func logColorOnce(_ source: CVPixelBuffer) {

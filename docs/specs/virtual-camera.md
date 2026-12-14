@@ -19,7 +19,7 @@ A call client selects the camera "Eyelevel" and receives the video that the host
 - The planes outside the composite bounding box are a copy without conversion. In the box, the composite adds only the change of the blend to the source values. Thus a pixel where the mask is 0 keeps its exact value.
 - The color of a frame comes from its attachments. The range comes from the pixel format. Outside bypass, a frame without a supported pixel format, matrix, transfer function, and primaries is dropped and counted. There is no default.
 - The virtual camera is not a capture input of the host.
-- In bypass the published frame is the buffer of the capture, not a copy and not a render. It keeps its own attachments, and the host does not examine its color. The frame path reads the bypass state when it starts a frame and again when it publishes it. Thus a frame that was in work when the bypass started is published as its source too, and a frame that started in bypass stays the source. In bypass the client holds buffers of the capture session, not of the output pool with its limit.
+- In bypass the published frame is the buffer of the capture, not a copy and not a render. It keeps its own attachments, and the host does not examine its color. The bypass has two causes: the user, and Center Stage on the camera. The frame path reads the bypass state when it starts a frame and again when it publishes it. Thus a frame that was in work when the bypass started is published as its source too, and a frame that started in bypass stays the source. In bypass the client holds buffers of the capture session, not of the output pool with its limit.
 
 ## Not goals of this part
 
@@ -190,6 +190,30 @@ REQ-14 of [REQUIREMENTS.md](../REQUIREMENTS.md). The host registers one shortcut
 - When a different application has the keyboard focus, the host has no Accessibility and no Input Monitoring permission, and the user presses the shortcut
 - Then the host starts the bypass, and its log has a line for the shortcut
 - Test: the run on the machine with the keys of the user. Measured on 14 December 2026: the registration gave the status 0, and the log of the host has one line for each of three key presses of the user. The log does not record which application was in front. The host did not ask for the two permissions; their state in System Settings was not read
+
+### Requirement: Center Stage stops the correction
+
+REQ-18 of [REQUIREMENTS.md](../REQUIREMENTS.md) and [ARCHITECTURE.md](../ARCHITECTURE.md) section 5.9. The host reads the state of the macOS video effects on the camera after the start of the capture and at each change that the system reports. The properties are those of `AVCaptureDevice`: Center Stage, Portrait, Studio Light, background replacement, and a reaction in progress, with Edge Light as a class property. The SDK headers give all of them as key-value observable, but not Studio Light, and the host does not observe the class property of Edge Light: a change of only one of those two can be seen only at the next change of a different effect or at the next start. The host reads the state before the capture session runs, so the first frame sees it, and the block ends when the capture stops. While Center Stage is active, the host publishes the source frame as in bypass and counts the frame as `blocked`, not as `bypassed`. The window shows the active effects and, for Center Stage, the cause. The block ends when Center Stage ends. The report of a measurement gives the active effects at the end of the window. The warning for an effect state that is different from the training recordings is not built: there are no training recordings.
+
+#### Scenario: the causes of a bypass
+
+- Given a bypass of the user
+- When Center Stage starts and then ends
+- Then the cause is Center Stage while it is active, and the bypass of the user stays after it
+- Test: `BypassSwitchTests.causes`
+
+#### Scenario: no effect is active
+
+- When a measurement runs on the built-in camera with no video effect turned on
+- Then the report says that no effect is active, and each frame has the outcome `published`
+- Test: the run on the machine. Measured on 14 December 2026
+
+#### Scenario: Center Stage is active
+
+- Given the stream from a camera with a format that supports Center Stage
+- When the user turns on Center Stage in the video menu of macOS
+- Then the frames have the outcome `blocked`, and the window shows the cause
+- Test: the run on the machine with a camera that supports Center Stage. Not run. On 14 December 2026 `isCenterStageSupported` of each format was read without a capture: no format of the built-in camera of the reference machine supports Center Stage, and each format of one connected external camera supports it
 
 ### Requirement: one producer
 

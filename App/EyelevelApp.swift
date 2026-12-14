@@ -43,7 +43,9 @@ final class AppModel {
     var isRunning = false
     var summary = TimingSummary()
     /// Bypass: the host publishes the source frame without correction.
-    var isBypassed = false { didSet { bypass.set(isBypassed) } }
+    var isBypassed = false { didSet { bypass.set(.user, isBypassed) } }
+    /// The state of the macOS video effects on the camera of the stream.
+    var effects: [String: Bool] = [:]
     var shortcutStatus = "Not registered"
 
     @ObservationIgnored private lazy var activator = ExtensionActivator { [weak self] in self?.extensionStatus = $0 }
@@ -78,6 +80,11 @@ final class AppModel {
             let passthrough = try passthrough ?? Passthrough(sink: sink, bypass: bypass)
             let capture = capture ?? CameraCapture { passthrough.process($0) }
             (self.passthrough, self.capture) = (passthrough, capture)
+            capture.onEffects = { [bypass, weak self] effects in
+                // On the thread of the callback, so that the next frame sees the block.
+                bypass.set(.centerStage, effects["centerStage"] == true)
+                Task { @MainActor in self?.effects = effects }
+            }
             // Before the sink starts: a frame from before this start must not reach the new stream.
             passthrough.advanceEpoch()
             try sink.start()
@@ -112,6 +119,12 @@ struct ContentView: View {
             // The window is not active when the shortcut comes, and macOS draws the switch of such a window without color.
             LabeledContent("State", value: model.isBypassed ? "On" : "Off")
             LabeledContent("Shortcut to start the bypass", value: model.shortcutStatus)
+            LabeledContent("Active video effects of macOS", value: CameraCapture.names(of: model.effects))
+            if model.effects["centerStage"] == true {
+                Text(
+                    "No correction: Center Stage is active. It changes the camera geometry. Stop it in the video menu of macOS."
+                )
+            }
         }
     }
 

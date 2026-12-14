@@ -1,12 +1,23 @@
 import os
 
-/// The bypass state. The frame path reads it at each publication, and each thread can set it.
+/// Why the host publishes the source frame without correction.
+enum BypassCause: Sendable {
+    /// The switch in the window or the bypass shortcut (REQ-14).
+    case user
+    /// Center Stage is active on the camera: it changes the camera geometry (REQ-18).
+    case centerStage
+}
+
+/// The bypass state. The window and the camera callbacks write it, and the frame path reads it.
 final class BypassSwitch: Sendable {
-    private let state = OSAllocatedUnfairLock(initialState: false)
+    private let state = OSAllocatedUnfairLock(initialState: Set<BypassCause>())
 
-    var isOn: Bool { state.withLock { $0 } }
+    /// Center Stage is first: with it the frame is not applicable for correction, so the frame is not a bypass of the user in the report.
+    var cause: BypassCause? {
+        state.withLock { $0.contains(.centerStage) ? .centerStage : $0.first }
+    }
 
-    func set(_ isOn: Bool) {
-        state.withLock { $0 = isOn }
+    func set(_ cause: BypassCause, _ isOn: Bool) {
+        state.withLock { if isOn { $0.insert(cause) } else { $0.remove(cause) } }
     }
 }

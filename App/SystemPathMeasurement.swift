@@ -41,7 +41,7 @@ enum SystemPathMeasurement {
     /// The argument `--bypass` starts the run in bypass.
     private static let bypass: BypassSwitch = {
         let bypass = BypassSwitch()
-        bypass.set(CommandLine.arguments.contains("--bypass"))
+        bypass.set(.user, CommandLine.arguments.contains("--bypass"))
         return bypass
     }()
 
@@ -64,6 +64,18 @@ enum SystemPathMeasurement {
         return thermal
     }
 
+    /// The client of the virtual camera that the measurement reads.
+    private static func startClient(of virtual: AVCaptureDevice, for recorder: Recorder) throws -> AVCaptureSession {
+        let client = AVCaptureSession()
+        let output = AVCaptureVideoDataOutput()
+        output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: VirtualCamera.pixelFormat]
+        output.setSampleBufferDelegate(recorder, queue: DispatchQueue(label: "measure.client"))
+        try client.addInput(AVCaptureDeviceInput(device: virtual))
+        client.addOutput(output)
+        client.startRunning()
+        return client
+    }
+
     private static func measure(seconds: Double) throws -> String {
         guard let camera = CameraCapture.cameras().first,
             let virtual = AVCaptureDevice(uniqueID: VirtualCamera.deviceID.uuidString)
@@ -74,17 +86,12 @@ enum SystemPathMeasurement {
             recorder.published($0)
         }
         let capture = CameraCapture { passthrough.process($0) }
+        capture.onEffects = { bypass.set(.centerStage, $0["centerStage"] == true) }
         passthrough.advanceEpoch()
         try sink.start()
         try capture.start(cameraID: camera.id)
 
-        let client = AVCaptureSession()
-        let output = AVCaptureVideoDataOutput()
-        output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: VirtualCamera.pixelFormat]
-        output.setSampleBufferDelegate(recorder, queue: DispatchQueue(label: "measure.client"))
-        try client.addInput(AVCaptureDeviceInput(device: virtual))
-        client.addOutput(output)
-        client.startRunning()
+        let client = try startClient(of: virtual, for: recorder)
 
         Thread.sleep(forTimeInterval: warmUp)
         let (start, before) = (hostSeconds(), Conditions())
@@ -92,6 +99,7 @@ enum SystemPathMeasurement {
         let (end, after) = (hostSeconds(), Conditions())
         // The stages from the capture timestamp are valid only when that timestamp is on the host clock.
         guard capture.usesHostClock else { throw CaptureError.cannotConfigure }
+        let effects = CameraCapture.names(of: capture.effects)
         client.stopRunning()
         capture.stop()
         passthrough.advanceEpoch()
@@ -100,7 +108,8 @@ enum SystemPathMeasurement {
         return [
             "MEASURED \(Date().formatted(.iso8601)), window \(seconds) s after \(warmUp) s of warm-up",
             "camera: \(camera.name), \(VirtualCamera.width) x \(VirtualCamera.height), capture timestamps on the host clock",
-            "proxy graphs in the frame path: \(proxies.map { "compute units \($0.name)" } ?? "none"), bypass: \(bypass.isOn)",
+            "proxy graphs in the frame path: \(proxies.map { "compute units \($0.name)" } ?? "none"), bypass: \(CommandLine.arguments.contains("--bypass"))",
+            "video effects of macOS at the end of the window: \(effects)",
             Conditions.fixed, "start: \(before.text)", "end: \(after.text)",
             "thermal state at the start, after each minute, and at the end: \(FrameStatistics.runs(thermal))",
             recorder.report(start: start, end: end, window: throughputWindow),

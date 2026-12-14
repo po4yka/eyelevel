@@ -12,6 +12,10 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     private let onFrame: @Sendable (CMSampleBuffer) -> Void
     private let onDrop: (@Sendable (CMSampleBuffer) -> Void)?
     private var device: AVCaptureDevice?
+    private var observations: [NSKeyValueObservation] = []
+
+    /// Gets the state of the video effects after the start and at each change, on a thread of the system. Set it before `start`.
+    var onEffects: (@Sendable ([String: Bool]) -> Void)?
 
     /// `onDrop` gets each frame that the session did not give to `onFrame`, on the capture queue.
     init(
@@ -39,7 +43,6 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
             throw CaptureError.cameraNotFound
         }
         let input = try AVCaptureDeviceInput(device: device)
-        self.device = device
         let output = AVCaptureVideoDataOutput()
         output.alwaysDiscardsLateVideoFrames = true
         output.videoSettings = [
@@ -59,30 +62,64 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         session.addInput(input)
         session.addOutput(output)
         session.commitConfiguration()
+        self.device = device
+        // Before the session runs, so that the first frame sees the state. The handlers use no mutable state of this object: an observation can call one while `stop` runs.
+        let handler = onEffects
+        // The headers of the SDK give these properties as key-value observable. They do not say that for Studio Light, and Edge Light is a class property that this code does not observe.
+        observations = [
+            Self.watch(\.isCenterStageActive, on: device, handler),
+            Self.watch(\.isPortraitEffectActive, on: device, handler),
+            Self.watch(\.isStudioLightActive, on: device, handler),
+            Self.watch(\.isBackgroundReplacementActive, on: device, handler),
+            Self.watch(\.reactionEffectsInProgress, on: device, handler),
+        ]
+        handler?(Self.effects(of: device))
         session.startRunning()
+    }
+
+    private static func watch<Value>(
+        _ keyPath: KeyPath<AVCaptureDevice, Value>, on device: AVCaptureDevice,
+        _ handler: (@Sendable ([String: Bool]) -> Void)?
+    ) -> NSKeyValueObservation {
+        device.observe(keyPath) { device, _ in handler?(effects(of: device)) }
     }
 
     /// The capture timestamps are on the host clock. A measurement compares them with host times.
     var usesHostClock: Bool { session.synchronizationClock == CMClockGetHostTimeClock() }
 
     /// The state of the macOS video effects on the camera that captures.
-    var effects: [String: Bool] {
-        guard let device else { return [:] }
-        return [
+    var effects: [String: Bool] { device.map(Self.effects) ?? [:] }
+
+    private static func effects(of device: AVCaptureDevice) -> [String: Bool] {
+        [
             "centerStage": device.isCenterStageActive, "portrait": device.isPortraitEffectActive,
             "studioLight": device.isStudioLightActive, "backgroundReplacement": device.isBackgroundReplacementActive,
             "reactionInProgress": !device.reactionEffectsInProgress.isEmpty,
+            // Edge Light is a light on the screen, not a change of the video by the system.
+            "edgeLight": AVCaptureDevice.isEdgeLightActive,
         ]
+    }
+
+    /// The names of the active effects, for the window and for a report.
+    static func names(of effects: [String: Bool]) -> String {
+        let active = effects.filter(\.value).keys.sorted()
+        return active.isEmpty ? "none" : active.joined(separator: ", ")
     }
 
     /// Returns after the last frame callback.
     func stop() {
         dispatchPrecondition(condition: .notOnQueue(queue))
+        for observation in observations { observation.invalidate() }
+        observations = []
         session.stopRunning()
         session.inputs.forEach(session.removeInput)
         session.outputs.forEach(session.removeOutput)
         // No output can add a callback now, so this waits for the last one.
         queue.sync {}
+        // No camera captures now: a block from its Center Stage must not stay.
+        // shortcut: an observation that is in its handler during this call can report the old state after this line, add a generation count when a run shows it.
+        device = nil
+        onEffects?([:])
     }
 
     func captureOutput(_: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from _: AVCaptureConnection) {
