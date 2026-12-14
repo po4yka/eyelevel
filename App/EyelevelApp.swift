@@ -7,6 +7,9 @@ enum Main {
         if let flag = CommandLine.arguments.firstIndex(of: "--check") {
             ClientCheck.run(expectation: CommandLine.arguments.dropFirst(flag + 1).first ?? "")
         }
+        if let flag = CommandLine.arguments.firstIndex(of: "--pattern") {
+            PatternRun.run(seconds: CommandLine.arguments.dropFirst(flag + 1).first ?? "")
+        }
         if let flag = CommandLine.arguments.firstIndex(of: "--measure") {
             SystemPathMeasurement.run(seconds: CommandLine.arguments.dropFirst(flag + 1).first ?? "")
         }

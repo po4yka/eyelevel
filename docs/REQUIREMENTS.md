@@ -43,7 +43,7 @@ Out of scope for the first version:
 | REQ-09 | Opaque objects in front of the eyes are preserved. The system does not draw an open eye on top of a hand |
 | REQ-10 | Each soft transition is a handover in a natural blink or a target trajectory: enable, disable, a change of gaze behavior mode, a change of gaze target, and an exit from the target envelope. The system does not cross-fade RGB between real and synthesized eyes. A hard cut is permitted only for the cases of REQ-14 and REQ-17 |
 | REQ-11 | All processing is local. The model weights are frozen during a call. The system does not record or send frames automatically |
-| REQ-12 | The result is available as a system virtual camera. One source frame is processed one time for any number of client applications |
+| REQ-12 | The result is available as a system virtual camera. One source frame is processed one time for any number of client applications. The target clients are Zoom, FaceTime, and Google Meet in Chrome |
 | REQ-13 | There are no unbounded queues and no accumulated delay. The eyes of one frame are never composited into a different frame |
 | REQ-14 | A global keyboard shortcut switches to bypass in the next published frame, as a hard cut. It works while a different application has the keyboard focus. It does not need the Accessibility or Input Monitoring permission |
 | REQ-15 | The system meets the performance criteria of section 3 on the reference machine |

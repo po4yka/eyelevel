@@ -4,22 +4,43 @@
 /// Run: see AGENTS.md. It runs in a second process of the host, because that process has the camera permission of the host.
 enum ClientCheck {
     static func run(expectation: String) -> Never {
-        guard ["neutral", "live", "slow"].contains(expectation) else {
-            print("usage: --check neutral|live|slow")
+        guard ["neutral", "live", "slow", "pattern"].contains(expectation) else {
+            print("usage: --check neutral|live|slow|pattern")
             exit(2)
         }
-        let granted = DispatchSemaphore(value: 0)
-        AVCaptureDevice.requestAccess(for: .video) { _ in granted.signal() }
-        granted.wait()
-        guard AVCaptureDevice.authorizationStatus(for: .video) == .authorized else {
-            fail("no camera permission")
-        }
+        guard CameraCapture.waitForAccess() else { fail("no camera permission") }
         let device = profileDevice()
 
-        let session = AVCaptureSession()
         // A slow consumer: each callback holds the delivery queue for 6 frame periods, for a longer run.
         let isSlow = expectation == "slow"
         let reader = Reader(delay: isSlow ? 0.2 : 0)
+        let seconds = isSlow ? 10.0 : 3.0
+        read(device, with: reader, seconds: seconds)
+
+        let (frames, wrongFormat, neutral, notPattern) = reader.lock.withLock {
+            (reader.frames, reader.wrongFormat, reader.neutral, reader.notPattern)
+        }
+        print(
+            "frames=\(frames) in \(seconds) s, wrongFormat=\(wrongFormat), neutral=\(neutral), notPattern=\(notPattern)"
+        )
+        // 30 FPS for 3 s is 90 frames. The session start takes part of the time. A slow consumer gets at most 5 frames in each second.
+        guard frames >= (isSlow ? 10 : 45) else { fail("too few frames") }
+        guard wrongFormat == 0 else { fail("frames with a wrong format") }
+        let isExpected =
+            switch expectation {
+            case "slow": neutral == 0 && frames <= 55
+            case "neutral": neutral == frames
+            // Each frame has the exact values of the test pattern in the pixel format of the device.
+            case "pattern": notPattern == 0
+            default: neutral == 0
+            }
+        guard isExpected else { fail("the frames are not those of \(expectation)") }
+        print("PASS: \(expectation)")
+        exit(0)
+    }
+
+    private static func read(_ device: AVCaptureDevice, with reader: Reader, seconds: Double) {
+        let session = AVCaptureSession()
         let output = AVCaptureVideoDataOutput()
         // AVFoundation converts frames to its own default format. The pixel format of the device is checked above, on the device format.
         output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: VirtualCamera.pixelFormat]
@@ -31,25 +52,8 @@ enum ClientCheck {
         }
         session.addOutput(output)
         session.startRunning()
-        let seconds = isSlow ? 10.0 : 3.0
         Thread.sleep(forTimeInterval: seconds)
         session.stopRunning()
-
-        let (frames, wrongFormat, neutral) = reader.lock.withLock {
-            (reader.frames, reader.wrongFormat, reader.neutral)
-        }
-        print("frames=\(frames) in \(seconds) s, wrongFormat=\(wrongFormat), neutral=\(neutral)")
-        // 30 FPS for 3 s is 90 frames. The session start takes part of the time. A slow consumer gets at most 5 frames in each second.
-        guard frames >= (isSlow ? 10 : 45) else { fail("too few frames") }
-        guard wrongFormat == 0 else { fail("frames with a wrong format") }
-        switch expectation {
-        case "slow":
-            guard neutral == 0, frames <= 55 else { fail("expected live frames at the rate of the slow consumer") }
-        case "neutral": guard neutral == frames else { fail("expected only neutral frames") }
-        default: guard neutral == 0 else { fail("expected only live frames") }
-        }
-        print("PASS: \(expectation)")
-        exit(0)
     }
 
     /// The virtual camera, after the check of its formats against the source profile.
@@ -88,6 +92,8 @@ private final class Reader: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
     var frames = 0
     var wrongFormat = 0
     var neutral = 0
+    /// Frames that do not have the test pattern.
+    var notPattern = 0
     private let delay: TimeInterval
 
     init(delay: TimeInterval) { self.delay = delay }
@@ -113,11 +119,13 @@ private final class Reader: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
             }
             CVPixelBufferUnlockBaseAddress(buffer, .readOnly)
         }
+        let isPattern = TestPattern.wrongBars(in: buffer) == 0
         Thread.sleep(forTimeInterval: delay)
         lock.withLock {
             frames += 1
             if !formatOK { wrongFormat += 1 }
             if isNeutral { neutral += 1 }
+            if !isPattern { notPattern += 1 }
         }
     }
 }

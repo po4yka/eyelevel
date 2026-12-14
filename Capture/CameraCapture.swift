@@ -25,6 +25,14 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         self.onDrop = onDrop
     }
 
+    /// Asks for the camera permission and waits for the answer. For a mode without a window.
+    static func waitForAccess() -> Bool {
+        let granted = DispatchSemaphore(value: 0)
+        AVCaptureDevice.requestAccess(for: .video) { _ in granted.signal() }
+        granted.wait()
+        return AVCaptureDevice.authorizationStatus(for: .video) == .authorized
+    }
+
     /// The physical cameras. The virtual camera of this project is not a capture input.
     static func cameras() -> [CameraChoice] {
         AVCaptureDevice.DiscoverySession(

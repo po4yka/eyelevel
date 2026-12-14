@@ -59,6 +59,8 @@ Use each term with one meaning only. Add a term here before you use it in a seco
 | Epoch | A counter that increases when the camera, format, model, or profile changes. Results from an old epoch are discarded |
 | Coverage | The fraction of applicable frames for which a new, valid corrected result is published |
 | Bypass | Publication of the source frame without correction |
+| Target client | A call client in which the virtual camera must work. REQ-12 of [REQUIREMENTS.md](REQUIREMENTS.md) lists the target clients |
+| Test pattern | A frame of eight color bars with known values that the host publishes in place of camera video. It tests an output pixel format with no face in the frame |
 | Session | One continuous recording. Data splits use complete sessions |
 | Host | The main application process: capture, tracking, inference, and compositing |
 | Extension | The Camera Extension process that publishes the virtual camera |

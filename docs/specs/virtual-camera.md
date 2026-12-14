@@ -215,6 +215,23 @@ REQ-18 of [REQUIREMENTS.md](../REQUIREMENTS.md) and [ARCHITECTURE.md](../ARCHITE
 - Then the frames have the outcome `blocked`, and the window shows the cause
 - Test: the run on the machine with a camera that supports Center Stage. Not run. On 14 December 2026 `isCenterStageSupported` of each format was read without a capture: no format of the built-in camera of the reference machine supports Center Stage, and each format of one connected external camera supports it
 
+### Requirement: the test pattern reaches a client without a change
+
+The launch argument `--pattern <seconds>` starts the host without a window and without a camera. It publishes the test pattern in the pixel format of the source profile, with the Rec. 709 attachments. The pattern has eight bars: white, yellow, cyan, green, magenta, red, blue, and black. The pattern formats are the candidates of open decision 3 of the roadmap: `420v`, `420f`, and BGRA. Client check `pattern` reads the frames in the pixel format of the device and compares the center of each bar with the pattern. A screen capture of a target client that shows the pattern has no face, so it can be compared with the bars.
+
+#### Scenario: the values of the pattern
+
+- When the pattern makes a buffer in each candidate format
+- Then white, red, and black have the Rec. 709 values of the range, and a changed pixel in a bar is found
+- Test: `TestPatternTests.values`, `TestPatternTests.buffer`
+
+#### Scenario: a client of this project reads the pattern
+
+- Given the host publishes the pattern
+- When client check `pattern` reads the camera
+- Then each frame has the exact values of the pattern
+- Test: the run on the machine. Measured on 14 December 2026 for `420v` with the committed extension, and for `420f` and BGRA with temporary builds of the extension that are not committed. Each of the three runs had the result PASS. Not run: a target client
+
 ### Requirement: one producer
 
 #### Scenario: a second producer
