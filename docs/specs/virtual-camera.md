@@ -17,8 +17,9 @@ A call client selects the camera "Eyelevel" and receives the video that the host
 - Each start and each stop of the camera increases the epoch. A frame of an old epoch is not published and is counted as `stale`. It stays the active frame until its GPU work completes.
 - The host publishes a frame only after the GPU wrote its output buffer.
 - The planes outside the composite bounding box are a copy without conversion. In the box, the composite adds only the change of the blend to the source values. Thus a pixel where the mask is 0 keeps its exact value.
-- The color of a frame comes from its attachments. The range comes from the pixel format. A frame without a supported pixel format, matrix, transfer function, and primaries is dropped and counted. There is no default.
+- The color of a frame comes from its attachments. The range comes from the pixel format. Outside bypass, a frame without a supported pixel format, matrix, transfer function, and primaries is dropped and counted. There is no default.
 - The virtual camera is not a capture input of the host.
+- In bypass the published frame is the buffer of the capture, not a copy and not a render. It keeps its own attachments, and the host does not examine its color. The frame path reads the bypass state when it starts a frame and again when it publishes it. Thus a frame that was in work when the bypass started is published as its source too, and a frame that started in bypass stays the source. In bypass the client holds buffers of the capture session, not of the output pool with its limit.
 
 ## Not goals of this part
 
@@ -31,6 +32,8 @@ A call client selects the camera "Eyelevel" and receives the video that the host
 - The handshake and the ledger of `frameID` of [ARCHITECTURE.md](../ARCHITECTURE.md) section 10.1.
 - The stop of the physical camera when there is no client.
 - Measurements with a call client, on battery power, for the test duration of [REQUIREMENTS.md](../REQUIREMENTS.md) section 3, and with a camera other than the first one. The added video delay of section 3.2 is work 0.5 of the roadmap.
+- The end of a bypass as a soft transition (REQ-10). The pipeline has no correction yet, so the switch in the window ends a bypass in the next frame.
+- A shortcut that the user selects. The shortcut is a design value in the code.
 - The stage times in the window of the host. They are not a measurement.
 - The time of the publication in the extension. The measurement gives the time at a client, which is later.
 
@@ -157,7 +160,7 @@ These scenarios run without a camera. The tests are in `Tests/RuntimeTests/Frame
 
 ### Requirement: the host measures the system path
 
-The launch argument `--measure <seconds>` starts the host without a window. One process is the producer and a client of the virtual camera. The run fails when the capture timestamps are not on the host clock, so all times of a report are on one clock. The presentation timestamp links the times of the host and of the client for each frame. The report states the test conditions at the start and at the end of the window, and the thermal state after each minute and at the end. The arguments `--proxies <directory> <compute units>` put the proxy graphs into the frame path: [proxy-graphs.md](proxy-graphs.md). The measured values are in [ROADMAP.md](../ROADMAP.md) section 2.2.
+The launch argument `--measure <seconds>` starts the host without a window. One process is the producer and a client of the virtual camera. The run fails when the capture timestamps are not on the host clock, so all times of a report are on one clock. The presentation timestamp links the times of the host and of the client for each frame. The report states the test conditions at the start and at the end of the window, and the thermal state after each minute and at the end. The arguments `--proxies <directory> <compute units>` put the proxy graphs into the frame path: [proxy-graphs.md](proxy-graphs.md). The argument `--bypass` starts the run in bypass. The measured values are in [ROADMAP.md](../ROADMAP.md) section 2.2.
 
 #### Scenario: a measurement window
 
@@ -171,6 +174,22 @@ The launch argument `--measure <seconds>` starts the host without a window. One 
 - When the statistics get a list of values or of frame times
 - Then the percentile is the nearest rank, frames are counted in complete windows only, and a repeated frame is not a new frame
 - Test: `Tests/BenchmarksTests/FrameStatisticsTests.swift`. The count of repeated frames has no unit test
+
+### Requirement: a global shortcut starts the bypass
+
+REQ-14 of [REQUIREMENTS.md](../REQUIREMENTS.md). The host registers one shortcut with the Carbon hot key API, which is the fixed mechanism of [ARCHITECTURE.md](../ARCHITECTURE.md) sections 2 and 10.2. The shortcut starts the bypass and does not end it. The window of the host shows the shortcut, or the status of the system when the registration fails, and has a switch for the bypass. The host counts each frame that it publishes in bypass as `bypassed`. The argument `--bypass` starts a measurement in bypass.
+
+#### Scenario: frames in bypass
+
+- When a measurement runs with `--bypass`
+- Then each frame of the host has the outcome `bypassed`, the GPU time is 0, and each client frame has the timestamp of a published frame
+- Test: the run on the machine
+
+#### Scenario: the shortcut with a different application in front
+
+- When a different application has the keyboard focus, the host has no Accessibility and no Input Monitoring permission, and the user presses the shortcut
+- Then the host starts the bypass, and its log has a line for the shortcut
+- Test: the run on the machine with the keys of the user. Measured on 14 December 2026: the registration gave the status 0, and the log of the host has one line for each of three key presses of the user. The log does not record which application was in front. The host did not ask for the two permissions; their state in System Settings was not read
 
 ### Requirement: one producer
 

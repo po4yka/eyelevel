@@ -38,6 +38,13 @@ enum SystemPathMeasurement {
         }
     }
 
+    /// The argument `--bypass` starts the run in bypass.
+    private static let bypass: BypassSwitch = {
+        let bypass = BypassSwitch()
+        bypass.set(CommandLine.arguments.contains("--bypass"))
+        return bypass
+    }()
+
     /// The arguments `--proxies <directory> <compute units>` put the proxy graphs into the frame path.
     private static var proxies: (name: String, models: (directory: URL, units: MLComputeUnits))? {
         let arguments = CommandLine.arguments
@@ -63,7 +70,9 @@ enum SystemPathMeasurement {
         else { throw CaptureError.cameraNotFound }
         let recorder = Recorder()
         let sink = SinkProducer()
-        let passthrough = try Passthrough(sink: sink, proxies: proxies?.models) { recorder.published($0) }
+        let passthrough = try Passthrough(sink: sink, bypass: bypass, proxies: proxies?.models) {
+            recorder.published($0)
+        }
         let capture = CameraCapture { passthrough.process($0) }
         passthrough.advanceEpoch()
         try sink.start()
@@ -91,7 +100,7 @@ enum SystemPathMeasurement {
         return [
             "MEASURED \(Date().formatted(.iso8601)), window \(seconds) s after \(warmUp) s of warm-up",
             "camera: \(camera.name), \(VirtualCamera.width) x \(VirtualCamera.height), capture timestamps on the host clock",
-            "proxy graphs in the frame path: \(proxies.map { "compute units \($0.name)" } ?? "none")",
+            "proxy graphs in the frame path: \(proxies.map { "compute units \($0.name)" } ?? "none"), bypass: \(bypass.isOn)",
             Conditions.fixed, "start: \(before.text)", "end: \(after.text)",
             "thermal state at the start, after each minute, and at the end: \(FrameStatistics.runs(thermal))",
             recorder.report(start: start, end: end, window: throughputWindow),

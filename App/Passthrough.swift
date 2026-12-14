@@ -6,6 +6,8 @@ import os
 
 enum FrameOutcome: String, CaseIterable {
     case published
+    /// Published as the source frame without correction.
+    case bypassed
     case formatMismatch
     case colorUnsupported
     /// A newer frame took the place of this pending frame.
@@ -33,6 +35,7 @@ final class Passthrough: @unchecked Sendable {
     private let onPublished: (@Sendable (PublishedFrame) -> Void)?
     private let sink: SinkProducer
     private let renderer: FrameRenderer
+    private let bypass: BypassSwitch
     /// With it, the generated image is the output of the proxy generator. Without it, it is the crop of the source.
     private let proxies: ProxyStage?
     /// The frame waits for this work, so it has the priority of the video path.
@@ -52,10 +55,12 @@ final class Passthrough: @unchecked Sendable {
     private let loggedColorError = OSAllocatedUnfairLock(initialState: false)
 
     init(
-        sink: SinkProducer, proxies: (directory: URL, units: MLComputeUnits)? = nil,
+        sink: SinkProducer, bypass: BypassSwitch = BypassSwitch(),
+        proxies: (directory: URL, units: MLComputeUnits)? = nil,
         onPublished: (@Sendable (PublishedFrame) -> Void)? = nil
     ) throws {
         self.sink = sink
+        self.bypass = bypass
         self.onPublished = onPublished
         let renderer = try FrameRenderer()
         self.renderer = renderer
@@ -96,11 +101,13 @@ final class Passthrough: @unchecked Sendable {
         while let frame = next { next = start(frame) }
     }
 
-    /// Returns the next frame when this frame failed before the GPU work. Otherwise `finish` runs when the GPU work completes, or when a step of the proxy path fails.
+    /// Returns the next frame when this frame failed before the GPU work or was published in bypass. Otherwise `finish` runs when the GPU work completes, or when a step of the proxy path fails.
     /// `finish` can start the next frame on a Metal thread while this call returns. That is safe: the renderer uses no shared state after it commits the GPU work.
     private func start(_ frame: ScheduledFrame<CapturedFrame>) -> ScheduledFrame<CapturedFrame>? {
         let began = ContinuousClock.now
         let source = frame.payload.source
+        // In bypass a frame has no GPU work and no inference: the source buffer is the published frame.
+        if bypass.isOn { return complete(frame, output: source, result: .success(0)) }
         do {
             guard let output = makeOutput(like: source) else {
                 timings.count(.poolFull)
@@ -165,13 +172,21 @@ final class Passthrough: @unchecked Sendable {
         _ frame: ScheduledFrame<CapturedFrame>, output: CVPixelBuffer, result: Result<Double, Error>,
         proxy: ProxyStage.Times? = nil
     ) {
+        run(complete(frame, output: output, result: result, proxy: proxy))
+    }
+
+    /// Publishes the frame when the scheduler permits it, counts its outcome, and returns the next frame.
+    private func complete(
+        _ frame: ScheduledFrame<CapturedFrame>, output: CVPixelBuffer, result: Result<Double, Error>,
+        proxy: ProxyStage.Times? = nil
+    ) -> ScheduledFrame<CapturedFrame>? {
         let prepared = hostSeconds()
         var outcome: FrameOutcome = if case .failure = result { .renderFailed } else { .stale }
         let completion = scheduler.complete(frame.identity) {
             outcome = publish(frame.payload, output, result, times: (prepared, proxy))
         }
         timings.count(outcome)
-        run(completion.next)
+        return completion.next
     }
 
     private func publish(
@@ -179,9 +194,12 @@ final class Passthrough: @unchecked Sendable {
         times: (prepared: Double, proxy: ProxyStage.Times?)
     ) -> FrameOutcome {
         guard case .success(let gpuSeconds) = result else { return .renderFailed }
-        guard let format = try? CMVideoFormatDescription(imageBuffer: output),
+        // The hard cut of REQ-14: a frame that was in work when the bypass started is published as its source too.
+        let bypassed = bypass.isOn || output === frame.source
+        let buffer = bypassed ? frame.source : output
+        guard let format = try? CMVideoFormatDescription(imageBuffer: buffer),
             let sample = try? CMSampleBuffer(
-                imageBuffer: output, formatDescription: format, sampleTiming: frame.timing),
+                imageBuffer: buffer, formatDescription: format, sampleTiming: frame.timing),
             sink.enqueue(sample)
         else { return .sinkFull }
         let enqueued = hostSeconds()
@@ -195,7 +213,7 @@ final class Passthrough: @unchecked Sendable {
             PublishedFrame(
                 timestamp: timestamp, arrival: timestamp.seconds + frame.captureToHost, prepared: times.prepared,
                 enqueued: enqueued, gpuSeconds: gpuSeconds, proxy: times.proxy))
-        return .published
+        return bypassed ? .bypassed : .published
     }
 
     private func logColorOnce(_ source: CVPixelBuffer) {

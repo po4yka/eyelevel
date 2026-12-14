@@ -56,6 +56,7 @@ The host process contains capture, the control estimator, gaze behavior, inferen
 | Glasses | Not supported in the first version. The user does not wear glasses |
 | Runtime quality | Deterministic checks first. A learned quality estimator runs in shadow mode later |
 | Weights during a call | Frozen. No online training |
+| Bypass shortcut | One global shortcut that the host registers with the Carbon hot key API. It uses no Accessibility and no Input Monitoring permission. Section 10.2 |
 
 ## 3. Frame flow
 
@@ -568,7 +569,7 @@ Background: v1.5 §11.1.
 | System extension approval | The user approves the activation in System Settings |
 | Accessibility, Input Monitoring, Screen Recording, microphone | Not used |
 
-The bypass shortcut must work without the Accessibility and Input Monitoring permissions while a different application has the focus. The candidate mechanism is the Carbon hot key API. Stage 0 verifies that it works on the test OS. If it does not, the fallback is a menu bar item, and REQ-14 is changed with the agreement of the user.
+The bypass shortcut must work without the Accessibility and Input Monitoring permissions while a different application has the focus. The mechanism is the Carbon hot key API. Work 0.8 of [ROADMAP.md](ROADMAP.md) ran it on the reference machine: the host received the key presses of the user. A conflict with the shortcut of a different application is not tested. If the system refuses the registration, the host shows the status, and the switch in its window starts the bypass.
 
 Background: v1.5 §11.2.
 
