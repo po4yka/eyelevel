@@ -34,13 +34,15 @@ The host process contains capture, the control estimator, gaze behavior, inferen
 
 | Area | Decision |
 |---|---|
-| Model | Personal generator, trained only on recordings of the user with the target camera. The identity is stored in the weights |
-| Formulation | Candidate A (inpainting) is the baseline. Candidate B (sees the source eyes) competes with it on the same data |
+| Model | Personal generator, trained only on recordings of the user with the supported cameras. The identity is stored in the weights |
+| Camera independence | Three layers: the normalized crop, training for the image differences between cameras, and a device profile for each camera. The generator does not receive the identity of the camera. Section 5.10 |
+| Runtime input | RGB frames only. Depth is used only for recordings and scans |
+| Formulation | Candidates A (inpainting), B (sees the source eyes), and C (render, then refine) are compared on the same data with the same criteria. Candidate A is the first one that is built, because it needs no 3D model |
 | Gaze target | Any 3D point in camera coordinates. The model receives a target direction for each eye |
 | Gaze axis | All gaze vectors use the visual axis. Section 5.1 |
 | Gaze behavior | Natural mode is the default. Strict mode is for measurements |
 | Handover | A soft transition to or from bypass waits for a natural blink. After the maximum wait, the handover has open eyes with a trajectory. A hard cut is only for the bypass shortcut, invalid frames, and overload |
-| Training pairs | A personal 3D teacher renders exact pairs. There is no synthetic Blender corpus. [DATA_AND_TRAINING.md](DATA_AND_TRAINING.md) lists the fallback paths |
+| Training pairs | A personal 3D model renders exact pairs as the teacher. The same model is the avatar of candidate C. There is no synthetic Blender corpus. [DATA_AND_TRAINING.md](DATA_AND_TRAINING.md) lists the fallback paths |
 | Control estimator | One shared network with several heads and one inference call for each frame. The same estimator weights supply controls in training and at runtime |
 | Temporal state | The `state_in` and `state_out` tensors are in the contract from the start. Training with state starts after the first working generator |
 | Network size | The largest model that meets the generator budget. There is no fixed parameter limit |
@@ -50,7 +52,7 @@ The host process contains capture, the control estimator, gaze behavior, inferen
 | Training stack | PyTorch on MPS or on a rented GPU |
 | Backends | Core ML is the first backend. Core AI and Metal 4 ML are compared with it on the trained model |
 | System path first | A system prototype measures the real cost of capture, Metal, and CMIO before the ML work. [ROADMAP.md](ROADMAP.md) stage 0 |
-| Models at runtime | One generator checkpoint. There is no second, lighter model |
+| Models at runtime | One generator checkpoint for all supported cameras. There is no second, lighter model |
 | Glasses | Not supported in the first version. The user does not wear glasses |
 | Runtime quality | Deterministic checks first. A learned quality estimator runs in shadow mode later |
 | Weights during a call | Frozen. No online training |
@@ -211,17 +213,39 @@ The target envelope limits the eye-in-head angle of the target direction. Outsid
 
 The supported envelope cannot be larger than the range of gaze directions in the training data.
 
-### 5.7. Crop and mirroring
+### 5.7. Normalized crop and mirroring
 
-One transform normalizes the binocular crop. The crop is fixed to stable parts of the face. It does not follow the iris. The preview can be mirrored. The model geometry and the published frame are not mirrored. Background: v1.5 §6.3.
+The binocular crop is not a rectangle of the frame. It is the image of a virtual camera. This is the normalization method of the gaze estimation literature (Zhang, Sugano, and Bulling, 2018, as cited in the project discussion; the reference is not checked).
 
-### 5.8. Profile
+- The virtual camera has fixed intrinsics `K_n` and a fixed distance to the point between the two eye rotation centers. It points at that point. Its roll follows the head, so that the line between the eyes is horizontal.
+- The warp from the frame of the physical camera `K_c` is a homography: `W = K_n * S * R * inverse(K_c)`, where `R` rotates the physical camera to the virtual camera and `S` scales the distance.
+- The lens distortion of the physical camera is removed in the same resampling step. This is mandatory for a wide lens.
+- All gaze vectors, head rotations, and target directions in the controls are in the coordinates of the virtual camera.
+- The composite uses the inverse warp. The resampling limit of the requirements applies to the two warps together.
 
-The profile stores the personal settings: the camera calibration, the display calibrations and arrangements, the personal head model, the eyelid calibration, the target offset, the saved gaze targets, and the gaze behavior parameters. It has a version. It contains no images and no model weights. A change of the profile increases `epoch` and resets the temporal state.
+The generator sees the same geometry for each camera, each distance, and each position in the frame. The crop is fixed to stable parts of the face. It does not follow the iris. The pose that sets the warp is the predicted pose of section 7.2.
+
+The preview can be mirrored. The model geometry and the published frame are not mirrored. Background: v1.5 §6.3.
+
+### 5.8. Profile and device profile
+
+The profile stores the personal settings: the personal head model, the eyelid calibration, the target offset, the saved gaze targets, and the gaze behavior parameters. It does not depend on the camera.
+
+A device profile stores the data of one camera in one mode:
+
+| Field | Content |
+|---|---|
+| Camera and mode | The camera identifier, the capture format, and the zoom setting |
+| Camera calibration | Intrinsics and the distortion model for that mode |
+| Arrangements | The position of each display and saved point relative to that camera |
+| Noise profile | The measured noise of that camera, for the noise match of section 8.4 |
+| Effect settings | The state of the video effects and camera functions that the recordings used |
+
+The profile and the device profiles have versions. They contain no images and no model weights. A change of the profile, of the camera, or of the device profile increases `epoch` and resets the temporal state.
 
 ### 5.9. macOS video effects
 
-macOS can apply Portrait, Studio Light, Edge Light, Center Stage, a background, and Reactions to camera video. The user turns them on in the system video menu. An application cannot refuse them. The exception is a format of 1920 × 1440 or more, and the built-in camera of the reference machine is a 1080p camera. Thus the project cannot avoid the effects with a capture format. The rules are:
+macOS can apply Portrait, Studio Light, Edge Light, Center Stage, a background, and Reactions to camera video. The user turns them on in the system video menu. An application cannot refuse them. The exception is a format of 1920 × 1440 or more. The built-in camera of the reference machine is a 1080p camera, so for that camera the project cannot avoid the effects with a capture format. The other supported cameras have larger formats. Stage 0 checks what each camera permits. The rules are:
 
 - The host reads the state of the effects at the start of a session and when it changes. Stage 0 verifies the API.
 - Center Stage crops and zooms the frame dynamically. No calibration is valid for it. When Center Stage is active, the system does not correct and shows the cause in the UI (REQ-18).
@@ -229,6 +253,26 @@ macOS can apply Portrait, Studio Light, Edge Light, Center Stage, a background, 
 - The system can apply effects again to the 720p output of the virtual camera. Stage 0 tests this with each client.
 
 Background: v1.6 §22.6.
+
+### 5.10. Supported cameras
+
+| Camera | Connection | Geometry relative to the display | Special conditions |
+|---|---|---|---|
+| Built-in camera | Internal | Rigid for the built-in display | Section 5.4 |
+| iPhone | Continuity Camera | An arrangement. The iPhone is on a mount | Supplies RGB only. Center Stage must be off |
+| Insta360 Link 2 Pro | USB, as a UVC camera | An arrangement. The camera is on an external display | Wide lens. Gimbal. Digital zoom |
+
+These statements come from the project discussion and are not verified: Continuity Camera supplies no depth to the Mac, iOS has no system virtual camera, and the effects of the Insta360 camera are applied only in its own virtual camera. Stage 0 verifies each one that the design uses.
+
+Rules:
+
+- The host captures the raw stream of the physical camera. It does not use the virtual camera of a camera maker.
+- Camera functions that change the image geometry are off: Center Stage, automatic framing, and digital zoom outside the mode of the device profile. If the host cannot set or read such a function, the user confirms the setting at the start of a session.
+- The gimbal tracking of the Insta360 camera is off by default. A gimbal rotation changes the position of the camera relative to the display, so each arrangement becomes invalid (REQ-21). The camera target does not depend on an arrangement and stays valid. The intrinsics do not change with a gimbal rotation.
+- Support for a moving gimbal is an open decision. The candidates are: read the pan and tilt angles from the camera, if the camera reports them, or estimate the rotation from the background, which is related between frames by `H = K * R * inverse(K)` because the gimbal rotates the camera almost around its center.
+- An arrangement of a camera that is not built in comes from a calibration. Candidates are a calibration with a mirror, and a calibration in which the user looks at points on the display and the source gaze estimate supplies the rays. The second method is limited by the accuracy of the estimate.
+
+The cameras have different image processing, noise, compression, sharpness, and eye size in pixels. [DATA_AND_TRAINING.md](DATA_AND_TRAINING.md) section 6.7 describes the training for these differences.
 
 ## 6. Gaze behavior
 
@@ -371,12 +415,23 @@ The system corrects one face: the user (REQ-16).
 
 | Candidate | Input image | Property |
 |---|---|---|
-| A | Binocular crop with the edit region masked, plus the mask | Trains by self-supervision on frames with a known gaze. Does not see the source eyes |
+| A | Binocular crop with the edit region masked, plus the mask | Trains by self-supervision on frames with a known gaze. Does not see the source eyes. Needs no 3D model |
 | B | Binocular crop with the source eyes visible | Keeps real highlights, light, and eyelids. Needs exact pairs |
+| C | Binocular crop with the source eyes visible, plus a render of the eye region from the avatar | The avatar supplies the geometry for the target direction and the head pose. A refiner network transfers the light, the texture, and the noise of the live frame |
 
-The network is an encoder–decoder with skip connections, convolutions, simple activations, a fixed resize, and elementwise modulation from the controls. Heavy attention and dynamic shapes are not used. The basic decoder block must pass parity on each compute unit before long training. See section 9.
+The three candidates are compared with the same criteria. Candidate A is built first, because candidates B and C need the personal 3D model.
+
+The network of each candidate is an encoder–decoder with skip connections, convolutions, simple activations, a fixed resize, and elementwise modulation from the controls. Heavy attention and dynamic shapes are not used. The basic decoder block must pass parity on each compute unit before long training. See section 9.
 
 Known limit of candidate A: it does not see the corneal highlights of the source frame, and the light features are three scalars. Three scalars cannot describe the position of light sources or a change of the screen brightness. Candidate A will thus render averaged highlights from the training data. The highlight criterion of the requirements is a main criterion in the comparison of the candidates.
+
+Known limits of candidate C:
+
+- The avatar is rendered for each frame in Metal, inside the generator budget together with the refiner. It is not confirmed that a model of this class renders in that time on the reference machine. Stage 0 measures a proxy.
+- The avatar has the light of its training recordings. The refiner must correct it, or a seam is visible.
+- The avatar runs at runtime only as a renderer with fixed parameters. Fitting never runs during a call.
+
+An open option for candidates B and C is an output that is a residual on the live crop, not a complete image. A residual keeps the noise and the texture of the live frame.
 
 ### 8.2. Contract v0.2 (draft)
 
@@ -384,13 +439,14 @@ This contract is a draft. The first training run fixes it. Logical tensors use N
 
 | Name | Shape and type | Candidate | Purpose |
 |---|---|---|---|
-| `source_rgb` | RGB image, 256 × 128 | A and B | The binocular crop. For candidate A the pixels in the input mask are set to zero after normalization |
+| `source_rgb` | RGB image, 256 × 128 | All | The binocular crop. For candidate A the pixels in the input mask are set to zero after normalization |
 | `input_mask` | FP16 `[1,1,128,256]` | A | Binary. 1 where the pixels of `source_rgb` are removed |
-| `control` | FP16 `[1,32,1,1]` | A and B | Geometry, eyelids, occlusion, light, and time |
-| `state_in` | FP16 `[1,16,16,32]` | A and B | Temporal state |
-| `generated_rgb` | FP16 `[1,3,128,256]` | A and B | Synthesized image in `[-1,1]` |
-| `alpha` | FP16 `[1,1,128,256]` | B | Proposed mask in `[0,1]` |
-| `state_out` | FP16 `[1,16,16,32]` | A and B | Next temporal state |
+| `render_rgb` | FP16 `[1,3,128,256]` | C | The avatar render of the eye region for the target direction, in the normalized crop |
+| `control` | FP16 `[1,32,1,1]` | All | Geometry, eyelids, occlusion, light, and time |
+| `state_in` | FP16 `[1,16,16,32]` | All | Temporal state |
+| `generated_rgb` | FP16 `[1,3,128,256]` | All | Synthesized image in `[-1,1]` |
+| `alpha` | FP16 `[1,1,128,256]` | B and C | Proposed mask in `[0,1]` |
+| `state_out` | FP16 `[1,16,16,32]` | All | Next temporal state |
 
 The `appearance` input and the `reliability` output of v1.5 contract v0.1 are removed. The input size is an open decision.
 
@@ -455,11 +511,13 @@ The source of `alpha` is different for the two candidates:
 | Candidate | `alpha` | Reason |
 |---|---|---|
 | A | Constant 1. The composite mask is the soft `periocular_mask` and the occlusion mask only | The network does not see the masked pixels, so all of them must be replaced. A learned alpha has no ground truth in single-frame training, and a loss after the composite would be zero for `alpha = 0` |
-| B | A network output | Supervised with the changed region between the two images of an exact pair |
+| B and C | A network output | Supervised with the changed region between the two images of an exact pair |
 
-For candidate A, the reconstruction loss is calculated on `generated_rgb` before the composite, in the masked region and in a border ring around it. For candidate B, the loss region and its denominator come from the pair labels, not from predicted alpha.
+For candidate A, the reconstruction loss is calculated on `generated_rgb` before the composite, in the masked region and in a border ring around it. For candidates B and C, the loss region and its denominator come from the pair labels, not from predicted alpha.
 
 Background: v1.5 §7.4.
+
+**Noise match.** A generated eye region is cleaner than a noisy frame around it, and an observer sees the difference. After generation, the composite adds noise that agrees with the local noise of the frame. The noise profile of the device profile supplies the start values. The method is an open decision. A residual output decreases this problem for candidates B and C.
 
 ### 8.5. Temporal state
 
@@ -522,7 +580,7 @@ Background: v1.5 §11.2.
 | Tracking | The geometry updates. Source frames are available |
 | Correcting | New corrected frames are published |
 | Waiting for handover | A soft transition waits for a blink. The previous state continues |
-| Blocked | A condition prevents correction: Center Stage is active, the gaze target is outside the target envelope, or the arrangement is not confirmed. The UI shows the cause. Source frames are published |
+| Blocked | A condition prevents correction: Center Stage is active, the camera has no valid device profile, the gaze target is outside the target envelope, or the arrangement is not confirmed or is invalid after a gimbal motion. The UI shows the cause. Source frames are published |
 | Load warning | Frames are still on time, but the deadline margin is small or the thermal state is high. The system makes a soft transition to bypass and shows the state. There is no lighter model |
 | Overloaded | Deadlines are missed repeatedly, or the gap between new frames is more than its limit. Hard cut to bypass. The system does not wait for a blink |
 | Lost tracking | Generation stops until observation returns. Hard cut |
@@ -533,7 +591,7 @@ Before the system goes to Load warning, it decreases the preview rate and the ra
 
 ## 12. Runtime quality checks
 
-The first version uses deterministic checks: frame identity, deadline, format, tracking validity, occlusion, the selection of the user, the effect state, and the target envelope. A model score cannot permit a contract violation.
+The first version uses deterministic checks: frame identity, deadline, format, tracking validity, occlusion, the selection of the user, the effect state, the device profile, and the target envelope. A model score cannot permit a contract violation.
 
 A learned quality estimator is added later in shadow mode, when generator errors exist to train it. Its scores do not control publication until an independent test shows a benefit. It never decreases the edit region or a test denominator.
 
@@ -548,6 +606,7 @@ control_schema_version, control_estimator_revision, estimator_sha256
 input_names_shapes_dtypes, output_names_shapes_dtypes
 color_space, normalization, crop_transform_convention
 pixel_range, transfer_primaries_matrix, chroma_siting
+normalized_camera_intrinsics, normalized_distance, supported_cameras
 camera_axes, head_axes, gaze_vector_direction, gaze_axis_definition
 vision_api_family, vision_revision, landmark_mapping_version
 edit_region_version, occlusion_contract_version
@@ -569,14 +628,15 @@ No code exists. This list sets responsibilities, not a required number of librar
 |---|---|
 | `App/` | UI, menu bar item, shortcuts, target presets, permissions, profile capture, lifecycle |
 | `Runtime/` | Scheduler, epoch, frame ownership, recovery |
-| `Capture/` | Camera session, buffers, clocks, effect state |
+| `Capture/` | Camera selection, camera session, buffers, clocks, effect state, gimbal state |
 | `Recorder/` | Lossless recording of frames, metadata, and fixation targets. A separate offline tool adds the Vision results |
 | `Tracking/` | Vision adapter, control estimator, selection of the user |
-| `Geometry/` | Coordinate frames, personal head model, calibrations, gaze target conversion |
+| `Geometry/` | Coordinate frames, personal head model, device profiles, normalization, gaze target conversion |
 | `GazeBehavior/` | Modes, residual motion, aversions, target trajectories, handover |
 | `ModelContract/` | Versions, tensor names, preprocessing, coordinate rules |
 | `Inference/` | Backend adapter: load, warm-up, prediction, temporal state |
-| `Render/` | Metal crop, color, masks, composite |
+| `Render/` | Metal normalized crop, color, masks, noise match, composite |
+| `Avatar/` | Metal render of the personal 3D model, for candidate C only |
 | `CameraExtension/` | CMIO provider, device, source, and sink |
 | `Training/` | Data tools, PyTorch training, teacher pairs, export |
 | `Benchmarks/` | Capture replay, timings, quality matrix, reports |

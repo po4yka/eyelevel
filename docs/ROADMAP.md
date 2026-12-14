@@ -17,20 +17,20 @@ The system path is measured before the ML work. The ML work takes months. If the
 | No. | Stage | Work | Exit condition |
 |---|---|---|---|
 | 0 | System prototype | Section 2.1 | The cost of the system path is measured on the reference machine in a one-hour test with a call. The generator budget and the estimator budget are set from the measurement |
-| 1 | Data, control estimator, and offline baseline | Make the stage 1 recordings and the personal calibration of [DATA_AND_TRAINING.md](DATA_AND_TRAINING.md) section 3. Log the gaze distribution during calls. Train the control estimator. Build the evaluator and measure its error and its jitter on held-out fixations. Then train candidate A for the camera target. Do the first checks, including the eyelid shortcut check | On held-out days the output is the user, looks at the camera target, keeps blinks, and has open eyes for a downward source gaze, in the screen range of 5–25°. For each threshold of the direction accuracy, it is known if the evaluator can confirm it |
+| 1 | Data, control estimator, and offline baseline | Build the rig. Make the stage 1 recordings with the three supported cameras, the device profiles, the head scan, and the personal calibration of [DATA_AND_TRAINING.md](DATA_AND_TRAINING.md) section 3. Log the gaze distribution during calls. Train the control estimator. Build the evaluator and measure its error and its jitter on held-out fixations. Then train candidate A for the camera target. Do the first checks, including the eyelid shortcut check | On held-out days the output is the user, looks at the camera target, keeps blinks, and has open eyes for a downward source gaze, in the screen range of 5–25°. For each threshold of the direction accuracy, it is known if the evaluator can confirm it |
 | 2 | Gaze targets and gaze behavior | Make the stage 2 recordings. Train candidate A with the fixation target recordings. Build the gaze behavior module and run it offline on recorded clips, with target trajectories and the two kinds of handover | The output looks at screen and saved targets. Natural mode, soft transitions, and the handover pass a review on replayed clips. The handover jump is measured |
-| 3 | Pairs | Build the teacher from the webcam recordings. If it fails its checks, use the fallback paths of [DATA_AND_TRAINING.md](DATA_AND_TRAINING.md) section 6.4 in their order | The pairs pass the checks for identity, blinks, eyelids, and geometry. Or fallback path 3 is selected with the agreement of the user |
-| 4 | Architecture comparison | Compare candidates A and B. Cover large angles, corneal highlights with a change of the screen brightness, and occlusions | One candidate is selected on held-out sessions |
+| 3 | 3D model and pairs | Build the personal 3D model from the rig recordings, the head scan, and the native iPhone depth recordings. It is the teacher and the avatar of candidate C. If it fails its checks, use the fallback paths of [DATA_AND_TRAINING.md](DATA_AND_TRAINING.md) section 6.5 in their order | The pairs pass the checks for identity, blinks, eyelids, and geometry. Or fallback path 3 is selected with the agreement of the user |
+| 4 | Architecture comparison | Compare candidates A, B, and C with each supported camera. Run the held-out camera test. Cover large angles, noise and sharpness, corneal highlights with a change of the screen brightness, and occlusions | One candidate is selected on held-out sessions |
 | 5 | Temporal training and size | Train with temporal state. Select the network width for the budget of stage 0. Distill if necessary | No flicker. Blinks are not worse |
 | 6 | Export and backends | Export to Core ML, Core AI, and Metal 4 ML. Measure on the reference machine with parity for each compute unit | The generator meets its budget in thermal steady state |
-| 7 | Application | Replace the proxies of the stage 0 prototype with the real estimator, gaze behavior, and generator. Add target presets, arrangement confirmation, the selection of the user, and the deterministic quality checks | The one-hour performance test passes under the test conditions of the requirements |
-| 8 | Acceptance | Run the accuracy, quality, and naturalness tests on held-out sessions and in real calls | The definition of done in [REQUIREMENTS.md](REQUIREMENTS.md) section 7 |
+| 7 | Application | Replace the proxies of the stage 0 prototype with the real estimator, gaze behavior, and generator. Add camera selection, device profiles, target presets, arrangement calibration and confirmation, the selection of the user, and the deterministic quality checks | The one-hour performance test passes under the test conditions of the requirements |
+| 8 | Acceptance | Run the accuracy, quality, and naturalness tests on held-out sessions and in real calls, with each supported camera | The definition of done in [REQUIREMENTS.md](REQUIREMENTS.md) section 7 |
 
-Stages 1 and 2 do not depend on stage 3. If stage 3 ends with fallback path 3, stage 4 has no comparison, and candidate A continues.
+Stages 1 and 2 do not depend on stage 3. Candidate C needs the 3D model, and candidate B needs pairs. If stage 3 ends with fallback path 2, stage 4 compares candidates A and B. If it ends with fallback path 3, stage 4 has no comparison, and candidate A continues.
 
-The earlier estimate for the work was two to three months. It was made before the requirements for arbitrary gaze targets and mandatory natural mode, and before stage 0 was added. The work is not estimated again.
+The earlier estimate for the work was two to three months. It was made before the requirements for arbitrary gaze targets, mandatory natural mode, and three supported cameras, and before stage 0 was added. The work is not estimated again.
 
-After the first version: glasses, gaze targets that move in time, a learned quality estimator, and the separate research project for head pose change.
+After the first version: glasses, a camera without a device profile, a native iPhone application, gaze targets that move in time, a learned quality estimator, and the separate research project for head pose change.
 
 ### 2.1. Stage 0 work
 
@@ -48,6 +48,10 @@ Background: v1.5 §14.1, experiments E0-A to E0-E. Experiment E0-F is cancelled.
 | 0.8 | The global bypass shortcut without the Accessibility and Input Monitoring permissions | REQ-14 is possible or needs a change |
 | 0.9 | The recorder of [DATA_AND_TRAINING.md](DATA_AND_TRAINING.md) section 2, with the bit-exact test | Stage 1 can make recordings |
 | 0.10 | Eye region size in pixels at each capture format | The capture resolution is selected |
+| 0.11 | Capture from each supported camera: the formats, the capture cost, the delay of Continuity Camera, and the raw UVC stream of the Insta360 camera | The capture mode of each camera is selected. The cost of each capture path is known |
+| 0.12 | For each camera: which functions the host can set and read. Center Stage, automatic framing, zoom, and the pan and tilt angles of the gimbal | The rules of the architecture for camera functions are possible or need a change |
+| 0.13 | The three cameras recorded at the same time by the recorder, with the screen flash check | The rig recording works without dropped frames |
+| 0.14 | A proxy render for candidate C: a model of the expected size, rendered in Metal for the eye region | The render time is known. Candidate C is possible inside the generator budget or it is not |
 
 The Aspectus project publishes measurements of a similar system path on an M3 machine (v1.5 §16.6, reference R28). Read them before stage 0. They are not measurements of this project.
 
@@ -70,14 +74,21 @@ If the measured system path leaves a generator budget that is much smaller than 
 | 11 | Can training and the Core ML export use one PyTorch version? | The current converter documentation | Stage 1 |
 | 12 | The limit of the target envelope | The fixation recordings and a visual check of large angles | Stage 2 |
 | 13 | Is the 45–60° redirection group mandatory? At this angle with a free head, a person usually turns the head | The gaze distribution log of stage 1 | Stage 3 |
-| 14 | The procedure for a fast arrangement calibration, and the method to measure targets off the screen | A trial with an external display | Stage 2 |
+| 14 | The procedure for an arrangement calibration of each camera, and the method to measure targets off the screen. Candidates: a mirror, fixation points with the source gaze estimate, a LiDAR room scan with markers | A trial with the Insta360 camera on an external display | Stage 2 |
 | 15 | The parameters of natural mode, the rule for gaze aversions, and the default target offset | Blind comparison on recorded clips | Stage 7 |
 | 16 | The moment of a handover with open eyes: in a saccade of the user, or at the smallest difference between the source gaze and the target direction | The jump measured on replayed clips, then blind comparison | Stage 7 |
-| 17 | Which teacher code is usable under its terms? Can it be built from one webcam? | A read of the code and terms before a GPU is rented. Then the checks of stage 3 | Stage 3 |
+| 17 | Which teacher code is usable under its terms? Can the 3D model be built from the rig recordings? | A read of the code and terms before a GPU is rented. Then the checks of stage 3 | Stage 3 |
 | 18 | The check that the tracked face is the user | The second person recordings | Stage 7 |
 | 19 | The numbers of the blind comparison test and of the long clip test | A decision of the user | Stage 8 holdout test |
 | 20 | The layout of the UI for target presets and modes | A design with the user | Stage 7 |
 | 21 | The inference backend | The measurements of stage 6 | Stage 7 |
+| 22 | The capture mode of each supported camera: format, zoom, and frame rate | Work 0.11 and 0.10 | Stage 1 recordings |
+| 23 | Support for a moving Insta360 gimbal, or tracking always off | Work 0.12 | Stage 7 |
+| 24 | The intrinsics and the distance of the virtual camera of the normalized crop | Eye region size of each camera, work 0.10 | Stage 1 training |
+| 25 | The method of the noise match | Review of composites on the noisiest camera | Stage 4 |
+| 26 | Complete image or residual as the output of candidates B and C | A comparison in stage 4 | Stage 4 |
+| 27 | One generator for all cameras, or a checkpoint for each camera | The held-out camera test and the results for each camera | Stage 5 |
+| 28 | The use of a second phone for native depth recordings at the same time as the rig | A trial session | Stage 1 recordings |
 
 Record each closed decision in [ARCHITECTURE.md](ARCHITECTURE.md) section 2 and remove it from this table.
 
@@ -108,7 +119,7 @@ Record each closed decision in [ARCHITECTURE.md](ARCHITECTURE.md) section 2 and 
 | The occlusion head works only on sharp composited hands | Real occlusion recordings | Augmentations, more objects, real masks |
 | The overloaded pipeline waits for a blink | Gap between new frames | Hard cut for repeated missed deadlines |
 | The evaluator cannot confirm a threshold | Evaluator error on held-out fixations | Report as "not confirmable by instrument". Use the observer tests |
-| The teacher from one webcam fails | The checks of stage 3 | Fallback paths |
+| The personal 3D model fails its checks | The checks of stage 3 | Fallback paths |
 | Teacher frames look artificial | Blind comparison | Do not use teacher frames as the only source of a group |
 | Natural mode looks artificial or periodic | Long clips and the blind comparison test | Tune residual motion and aversions on replayed clips |
 | The source eye motion signal is noisy and adds jitter | Jitter in natural mode on fixation clips | Filter the signal, lower the residual motion gain |
@@ -124,3 +135,13 @@ Record each closed decision in [ARCHITECTURE.md](ARCHITECTURE.md) section 2 and 
 | The personal model memorizes one light or one session | New sessions and days in the test | More sessions, the prior of the training document |
 | Strong correction turns off silently | Metrics by redirection angle group, bypass counters | Count as a failure. Correct the data and the loss |
 | Old eyes are composited into a new frame | Frame identity assertions and replay | Strict link of each result to its source buffer |
+| The generator works on one camera and fails on a different camera | Results for each camera, held-out camera test | Normalized crop, image augmentations, more data of the weak camera |
+| The eyes are cleaner or sharper than the frame around them | Review on the noisiest camera | Noise match, residual output |
+| Wrong intrinsics or distortion of a camera mode | Reprojection residual of the pattern, error of screen targets | Calibrate each mode. Block modes that have no device profile |
+| The gimbal moves and an arrangement is wrong | Gimbal state, background motion | Tracking off, block arrangement presets |
+| A camera function changes the framing without a signal to the host | Work 0.12 | Confirmation by the user at the start of a session |
+| The avatar of candidate C does not render inside the budget | Work 0.14 | Smaller model, or remove candidate C from the comparison |
+| The refiner of candidate C ignores the render | Pairs, eyelid shortcut check | Loss on pairs, weaker live input |
+| The rig streams are not aligned in time | Screen flash check | Correct the timestamps, record again |
+| The three-camera data is larger than the storage | Disk use of a trial session | Lossless compression, external disk, hybrid format |
+| Continuity Camera adds delay or drops frames | Work 0.11 | A wired connection, a separate performance result for that camera |

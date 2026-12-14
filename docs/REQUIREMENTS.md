@@ -11,13 +11,17 @@ All numbers are requirements or design values. None is measured. A reference suc
 | User | One person. The project is personal and is not distributed |
 | Glasses | The user does not wear glasses on calls |
 | Hardware | Apple M2, 16 GB unified memory. Reference machine: MacBook Air M2 with an 8-core GPU, which has no fan |
-| Camera | The built-in camera of the reference machine |
+| Supported cameras | The built-in camera of the reference machine. An iPhone through Continuity Camera. An Insta360 Link 2 Pro through USB. The first version supports all three |
+| Devices for data capture | iPhone 18 Pro Max with a TrueDepth camera and a LiDAR scanner. They are used for recordings and scans only |
 | Output | 1280 × 720, 30 FPS, SDR, published as a virtual camera |
 | Load | The system runs at the same time as a video call application |
 
 Out of scope for the first version:
 
 - Glasses, lens reflections, and opaque frames.
+- A native iPhone application. An iPhone is used only as a camera of the Mac.
+- A camera that has no device profile. An estimate of the intrinsics of an unknown camera is not supported.
+- Depth data at runtime. Each supported camera supplies only RGB frames to the Mac.
 - A mode that changes the head pose. It is a separate research project.
 - Gaze targets that move in time, for example a target that follows a window or the pointer.
 - More than one corrected face, HDR, 1080p output, and 60 FPS.
@@ -45,7 +49,10 @@ Out of scope for the first version:
 | REQ-15 | The system meets the performance criteria of section 3 on the reference machine |
 | REQ-16 | The system corrects only the user. A different person in the frame never receives the synthesized eyes, and the track never moves to a different person |
 | REQ-17 | An invalid frame, a tracking loss, a contract violation, or repeated missed deadlines cause a hard cut to bypass or to a neutral state. The system does not publish a result that it cannot verify |
-| REQ-18 | When a macOS video effect changes the camera geometry, for example Center Stage, the system does not correct. It shows the cause in the UI |
+| REQ-18 | When a video effect or a camera function changes the camera geometry, for example Center Stage or a digital zoom that has no device profile, the system does not correct. It shows the cause in the UI |
+| REQ-19 | The system works with each supported camera. One generator checkpoint serves all supported cameras. The generator does not receive the identity of the camera |
+| REQ-20 | The user selects the physical camera in the UI. A change of camera is a hard cut with a new epoch. Each camera has a device profile. Without a valid device profile the system does not correct |
+| REQ-21 | When the gimbal of a camera moves, presets that depend on an arrangement are blocked. The camera target stays available, because it does not depend on the position of a display |
 
 When the gaze target is outside the target envelope, the system makes a soft transition to bypass and shows the state in the UI.
 
@@ -84,6 +91,7 @@ A client reads frames at the frame period of 33.3 ms. A frame that is late for o
 
 Source: v1.5 §3.4.
 
+- Run the mandatory test with each supported camera. The capture path of each camera has a different cost.
 - Run the mandatory test on mains power and on battery power, with Low Power Mode off.
 - Low Power Mode is a separate profile. The criteria of this section are not promised for it.
 - Run the test with a two-way video call. Then run a separate scenario with screen sharing.
@@ -113,7 +121,7 @@ The direction error of an eye is the angle between its output direction and its 
 
 ### 4.1. Where and how to measure
 
-In a 720p frame, 1° of eye rotation moves the iris center approximately 0.4–0.5 px (v1.6 §22.2, a calculation). The jitter threshold is approximately 0.2 px. A video codec removes detail of this size. Thus the instrument measurement and the perception test use different images:
+In a 720p frame, 1° of eye rotation moves the iris center approximately 0.4–0.5 px (v1.6 §22.2, a calculation for a laptop camera). The value is different for each supported camera and each distance. The jitter threshold is approximately 0.2 px. A video codec removes detail of this size. Thus the instrument measurement and the perception test use different images:
 
 | Measurement | Image | Instrument |
 |---|---|---|
@@ -155,6 +163,7 @@ Source: v1.5 §13.1 and §13.2.
 | Wrong person | Zero frames with synthesized eyes on a person who is not the user |
 | Temporal stability | No doubled iris, no jumping border, no repeated flicker |
 | Corneal highlights | The position and the shape of the highlights agree between the two eyes, move with the head pose, and change with the light of the scene |
+| Noise and sharpness | The noise, the sharpness, and the compression artifacts of the edit region agree with the pixels around it, for each supported camera. Observers judge this. Eyes that are cleaner than the frame around them are a failure |
 
 Rules for strong groups:
 
@@ -172,6 +181,7 @@ The test matrix crosses these conditions:
 - Two eyes visible, one eye visible, and partial occlusion by a hand.
 - Blink, downward gaze, and squint.
 - Light, including a change of the screen brightness, distance, and motion.
+- Supported camera. Each mandatory group is tested with each camera.
 
 The denominator of each metric comes from independent labels that are fixed before the test. It does not come from the confidence of the model. Do not remove difficult cases after you see the results.
 
@@ -193,6 +203,7 @@ The numbers in this table are design values. Fix them before the holdout test.
 | Matching | Real and corrected clips come from comparable sessions, light, clothes, and head poses |
 | Count | At least 40 clips for each observer: 20 real and 20 corrected, in random order |
 | Sessions | The clips come from at least 6 sessions on at least 3 days |
+| Cameras | The test runs separately for each supported camera, with the counts of this table for each camera |
 | Content | Clips with gaze targets other than the camera target, and clips with soft enable and soft disable transitions |
 | Observers | At least two persons who did not take part in the recordings. The user is not an observer |
 | Task | For each clip, answer "real" or "corrected" |
@@ -220,7 +231,7 @@ Experiments select the final values.
 
 ## 7. Definition of done
 
-The project is complete when one build with one model checkpoint passes all of these at the same time:
+The project is complete when one build with one model checkpoint passes all of these at the same time, with each supported camera:
 
 1. The performance criteria of section 3 in a one-hour test with a video call, under the conditions of section 3.1.
 2. The direction accuracy of section 4 and the quality criteria of section 5 on held-out sessions.

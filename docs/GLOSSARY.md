@@ -21,10 +21,10 @@ Use each term with one meaning only. Add a term here before you use it in a seco
 | Angle kappa | The personal angle between the optical axis of an eyeball and its visual axis |
 | Eye rotation center | The point inside the eyeball around which the eye rotates. It is the origin of the gaze vectors of that eye |
 | Personal head model | The 3D positions of the stable face landmarks of the user, the eye rotation centers, and the angle kappa of each eye |
-| Arrangement | The measured positions of external displays and saved points relative to the camera. It becomes invalid when the lid angle or the MacBook position changes |
+| Arrangement | The measured positions of displays and saved points relative to one camera. It becomes invalid when the camera or the display moves, for example a lid angle change or a gimbal rotation |
 | Blink closure | The eyelid control of the generator: the closure of an eye relative to its fully open state at the same vertical gaze angle and head pitch. 0 is open and 1 is closed |
 | Eyelid calibration | The eyelid opening of the fully open eye as a function of the vertical gaze angle and of the head pitch |
-| Profile | The stored personal settings: camera and display calibrations, arrangements, personal head model, eyelid calibration, target offset, saved gaze targets, and gaze behavior parameters. It contains no images and no model weights |
+| Profile | The stored personal settings: personal head model, eyelid calibration, target offset, saved gaze targets, and gaze behavior parameters. It does not depend on the camera. It contains no images and no model weights |
 | Redirection angle | The angle between the source gaze and the target direction of one eye |
 | Eye-in-head angle | The angle of an eye direction relative to the head. It is different from the redirection angle and from the head pose |
 | Strong group | A set of test segments with a large redirection angle. Each strong group has its own acceptance threshold |
@@ -33,7 +33,11 @@ Use each term with one meaning only. Add a term here before you use it in a seco
 | Residual motion | A small part of the real eye motion that natural mode adds to the target direction |
 | Gaze aversion | A short period in which the output gaze leaves the gaze target, as in normal conversation |
 | Target trajectory | The path of the target direction in time during a soft transition |
-| Binocular crop | The normalized image region that contains the two eyes and the eyelids. It is the model input |
+| Binocular crop | The image of the two eyes and the eyelids in the virtual camera of the normalized crop. It is the model input |
+| Normalized crop | The warp of the frame into a virtual camera with fixed intrinsics and a fixed distance to the eyes. It makes the model input independent of the physical camera |
+| Supported camera | A physical camera that the first version must work with: the built-in camera, an iPhone through Continuity Camera, and an Insta360 Link 2 Pro |
+| Device profile | The stored data of one camera in one mode: calibration, arrangements, noise profile, and effect settings |
+| Rig | The rigid mount that holds the supported cameras at one display for recordings at the same time |
 | Edit region | The maximum image region that the system can change: eyes, the necessary part of the eyelids, and a small border |
 | External occlusion | An opaque object in front of an eye, for example a hand. An eyelid is not an external occlusion |
 | Controls | The vector of geometry, eyelid, occlusion, light, and time values that conditions the generator |
@@ -45,7 +49,10 @@ Use each term with one meaning only. Add a term here before you use it in a seco
 | Input mask | The binary mask of the pixels that are removed from the input of candidate A. It covers the complete edit region except external occlusions |
 | Candidate B | The generator variant that receives the binocular crop with the source eyes visible |
 | Pair | A source frame and a target frame with the same identity, camera, head pose, and light, and a different gaze |
-| Teacher | An offline personal 3D head model that renders exact pairs. It does not run during a call |
+| Personal 3D model | A head model of the user with explicit eye rotation. It is built offline |
+| Teacher | The personal 3D model in its offline use: it renders exact pairs |
+| Avatar | The personal 3D model in its runtime use: candidate C renders it for each frame |
+| Candidate C | The generator variant that receives the binocular crop and a render of the avatar, and refines the render (render, then refine) |
 | Temporal state | A small tensor that carries information from past frames into the generator |
 | Frame identity | The tuple `sessionID`, `epoch`, `frameID` that links all results to one source frame |
 | Epoch | A counter that increases when the camera, format, model, or profile changes. Results from an old epoch are discarded |
