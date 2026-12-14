@@ -2,7 +2,7 @@
 
 This document lists the work stages, the open decisions, and the risks. Requirements are in [REQUIREMENTS.md](REQUIREMENTS.md). The design is in [ARCHITECTURE.md](ARCHITECTURE.md).
 
-**Status on 14 December 2026:** no stage is started. The repository contains documentation only.
+**Status on 14 December 2026:** stage 0 is started. Work 0.1 is in progress: the signed Camera Extension activates, and a client receives the camera frames that the host publishes. The Metal crop and composite, and the measurements of work 0.1, are not done.
 
 ## 1. Rule for stage order
 
@@ -89,6 +89,7 @@ If the measured system path leaves a generator budget that is much smaller than 
 | 26 | Complete image or residual as the output of candidates B and C | A comparison in stage 4 | Stage 4 |
 | 27 | One generator for all cameras, or a checkpoint for each camera | The held-out camera test and the results for each camera | Stage 5 |
 | 28 | The use of a second phone for native depth recordings at the same time as the rig | A trial session | Stage 1 recordings |
+| 29 | The check that the sink producer is the host. [specs/virtual-camera.md](specs/virtual-camera.md) gives the two methods that do not work | A method that works in the sandbox of the extension on the test OS, tested with a Developer ID signature too | Stage 7 |
 
 Record each closed decision in [ARCHITECTURE.md](ARCHITECTURE.md) section 2 and remove it from this table.
 

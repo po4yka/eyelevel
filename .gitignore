@@ -21,6 +21,8 @@ __pycache__/
 .build/
 DerivedData/
 xcuserdata/
+# XcodeGen makes the project from project.yml.
+*.xcodeproj/
 
 # Python
 *.py[cod]

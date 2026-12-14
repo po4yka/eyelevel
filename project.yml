@@ -1,0 +1,40 @@
+name: Eyelevel
+options:
+  bundleIdPrefix: dev.po4yka
+  deploymentTarget:
+    macOS: "27.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    DEVELOPMENT_TEAM: JDL276HP8G
+    CODE_SIGN_STYLE: Automatic
+    ENABLE_HARDENED_RUNTIME: YES
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "5"
+    GENERATE_INFOPLIST_FILE: YES
+targets:
+  Eyelevel:
+    type: application
+    platform: macOS
+    sources: [App, Capture, Shared]
+    dependencies:
+      - target: CameraExtension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.po4yka.eyelevel
+        CODE_SIGN_ENTITLEMENTS: App/Eyelevel.entitlements
+        INFOPLIST_KEY_NSCameraUsageDescription: Eyelevel reads the camera to publish the video as a virtual camera.
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.video
+  CameraExtension:
+    type: system-extension
+    platform: macOS
+    sources: [CameraExtension, Shared]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.po4yka.eyelevel.camera-extension
+        # A system extension bundle must have the name of its bundle identifier.
+        PRODUCT_NAME: $(PRODUCT_BUNDLE_IDENTIFIER)
+        CODE_SIGN_ENTITLEMENTS: CameraExtension/CameraExtension.entitlements
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: CameraExtension/Info.plist

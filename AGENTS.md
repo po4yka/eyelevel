@@ -4,7 +4,19 @@ Eyelevel is a personal macOS application that redirects the gaze of one person i
 
 ## Current state
 
-The repository contains documentation and the Python tool configuration. There is no code yet. When the first build or test command for Swift exists, add it to this file in the same change.
+The repository contains documentation, the Python tool configuration, and the first part of the system prototype: a host application and a Camera Extension that publish camera frames without a change. [docs/specs/virtual-camera.md](docs/specs/virtual-camera.md) describes it. There is no ML code.
+
+## Swift checks
+
+XcodeGen makes the Xcode project from `project.yml`. Git ignores `Eyelevel.xcodeproj`. Signing is automatic with the team in `project.yml`.
+
+- Generate the project: `xcodegen generate`.
+- Build: `xcodebuild -project Eyelevel.xcodeproj -scheme Eyelevel -derivedDataPath .build/DerivedData -allowProvisioningUpdates build`.
+- Install: copy `.build/DerivedData/Build/Products/Debug/Eyelevel.app` to `/Applications`. macOS activates a system extension only from there. The user approves the extension in System Settings.
+- Replace an active extension: increase `CURRENT_PROJECT_VERSION` in `project.yml`, build, install, select Activate in the host, then start the host again. A host process that saw the replacement does not find the new device.
+- Test: `open -n -W --stdout <log file> -a /Applications/Eyelevel.app --args --check neutral` with the host stream stopped, and the same command with `live` with the host stream started. The log file ends with `PASS` or `FAIL`.
+- Extension log: `/usr/bin/log show --last 5m --info --predicate 'subsystem == "dev.po4yka.eyelevel.camera-extension"'`. In zsh, `log` without the path is a shell builtin.
+- There are no Swift unit tests yet.
 
 ## Python checks
 
@@ -43,7 +55,7 @@ The project uses living specs and no spec framework. [docs/decisions/0001-living
 - A spec states the intent, the invariants, the things that are not goals, and Requirements with Scenarios. Each Scenario is an acceptance criterion that names its test. A spec refers to the numbers in [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) and does not copy them.
 - Do not change a spec to agree with an implementation that is wrong. If the code and the spec disagree, find which one is wrong. Tell the user when a commit changes code, its test, and its spec together.
 - When the behavior does not change, add the commit trailer `Spec-Impact: none`.
-- When you add the first spec, add the map from code paths to spec files and the pre-commit hook that compares them. They do not exist yet.
+- [docs/specs/MAP](docs/specs/MAP) links code paths to spec files. A pre-commit hook gives a warning when the code of a path changes and its spec does not. When you add a code path or a spec, add it to the map.
 - Record a decision with a tradeoff that is not obvious in `docs/decisions/NNNN-title.md`: context, decision, consequences. Do not record an obvious choice. Do not change a recorded tradeoff without the agreement of the user.
 - A plan is temporary. Keep it in plan mode or in `.plans/`, which Git ignores. Do not commit a plan.
 - Only for an autonomous run of several hours or more: keep `.work/<task>/progress.md` in Git, with the goal, the criteria for done, the decisions, and the dead ends. Delete it in the change that completes the task.

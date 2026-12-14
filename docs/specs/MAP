@@ -1,0 +1,6 @@
+# <path prefix> <spec file>. Scripts/check-spec-map.sh reads this file.
+App/ docs/specs/virtual-camera.md
+Capture/ docs/specs/virtual-camera.md
+CameraExtension/ docs/specs/virtual-camera.md
+Shared/ docs/specs/virtual-camera.md
+project.yml docs/specs/virtual-camera.md

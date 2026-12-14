@@ -1,0 +1,123 @@
+import AVFoundation
+import SwiftUI
+
+@main
+enum Main {
+    static func main() {
+        if let flag = CommandLine.arguments.firstIndex(of: "--check") {
+            ClientCheck.run(expectation: CommandLine.arguments.dropFirst(flag + 1).first ?? "")
+        }
+        EyelevelApp.main()
+    }
+}
+
+struct EyelevelApp: App {
+    @State private var model = AppModel()
+
+    var body: some Scene {
+        Window("Eyelevel", id: "main") {
+            ContentView(model: model)
+        }
+        .windowResizability(.contentSize)
+    }
+}
+
+@MainActor
+@Observable
+final class AppModel {
+    var extensionStatus = "Not requested"
+    var streamStatus = "Stopped"
+    var cameras: [CameraChoice] = []
+    var cameraID = ""
+    var isRunning = false
+    var summary = TimingSummary()
+
+    @ObservationIgnored private lazy var activator = ExtensionActivator { [weak self] in self?.extensionStatus = $0 }
+    @ObservationIgnored private let sink = SinkProducer()
+    @ObservationIgnored private lazy var passthrough = Passthrough(sink: sink)
+    @ObservationIgnored private lazy var capture = CameraCapture { [passthrough] in passthrough.process($0) }
+
+    func refreshCameras() {
+        cameras = CameraCapture.cameras()
+        if !cameras.contains(where: { $0.id == cameraID }) {
+            cameraID = cameras.first?.id ?? ""
+        }
+    }
+
+    func activate() { activator.activate() }
+    func deactivate() { activator.deactivate() }
+
+    func start() async {
+        guard await AVCaptureDevice.requestAccess(for: .video) else {
+            streamStatus = "No camera permission"
+            return
+        }
+        do {
+            try sink.start()
+            try capture.start(cameraID: cameraID)
+            isRunning = true
+            streamStatus = "Running"
+        } catch {
+            stop()
+            streamStatus = error.localizedDescription
+        }
+    }
+
+    func stop() {
+        capture.stop()
+        sink.stop()
+        isRunning = false
+        streamStatus = "Stopped"
+    }
+
+    func refreshSummary() {
+        summary = passthrough.timings.summary()
+    }
+}
+
+struct ContentView: View {
+    @Bindable var model: AppModel
+
+    var body: some View {
+        Form {
+            Section("Camera Extension") {
+                LabeledContent("State", value: model.extensionStatus)
+                HStack {
+                    Button("Activate", action: model.activate)
+                    Button("Deactivate", action: model.deactivate)
+                }
+            }
+            Section("Stream") {
+                Picker("Camera", selection: $model.cameraID) {
+                    ForEach(model.cameras) { Text($0.name).tag($0.id) }
+                }
+                .disabled(model.isRunning)
+                LabeledContent("State", value: model.streamStatus)
+                Button(model.isRunning ? "Stop" : "Start") {
+                    if model.isRunning { model.stop() } else { Task { await model.start() } }
+                }
+                .disabled(model.cameraID.isEmpty)
+            }
+            Section("Frames") {
+                ForEach(FrameOutcome.allCases, id: \.self) { outcome in
+                    LabeledContent(outcome.rawValue, value: "\(model.summary.outcomes[outcome, default: 0])")
+                }
+            }
+            Section("Stage time of the last 900 frames, p50 / p95, ms. Not a measurement") {
+                ForEach(model.summary.stages, id: \.name) { stage in
+                    LabeledContent(stage.name, value: String(format: "%.2f / %.2f", stage.p50, stage.p95))
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .frame(width: 460)
+        .monospacedDigit()
+        .task {
+            model.refreshCameras()
+            while !Task.isCancelled {
+                model.refreshSummary()
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+    }
+}

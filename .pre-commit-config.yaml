@@ -42,6 +42,14 @@ repos:
 
   - repo: local
     hooks:
+      # A warning only: it never stops the commit.
+      - id: spec-map
+        name: code and spec change together
+        entry: Scripts/check-spec-map.sh
+        language: script
+        pass_filenames: false
+        always_run: true
+        verbose: true
       # Ruff skips a notebook without language_info.name "python" and reports no error.
       - id: notebook-language
         name: notebook declares Python language_info
