@@ -232,6 +232,22 @@ The launch argument `--pattern <seconds>` starts the host without a window and w
 - Then each frame has the exact values of the pattern
 - Test: the run on the machine. Measured on 14 December 2026 for `420v` with the committed extension, and for `420f` and BGRA with temporary builds of the extension that are not committed. Each of the three runs had the result PASS. Not run: a target client
 
+### Requirement: the host measures the eye size at each capture format
+
+The launch argument `--eye-size <seconds for each format>` starts the host without a window. For each physical camera it uses one capture format for each frame size: the first format that supports the frame rate of the source profile. It finds the face landmarks of Vision, with an explicit revision, in the newest frame, and it stores no frame. The window of a format starts at its first frame. The report gives, for each format, the frame size that the camera supplied, the count of frames, the count of frames with one face, and the medians in pixels of the eye width, of the distance between the pupils, and of the box of the two eyes. A frame with no face, with more than one face, or with no eye landmarks gives no size, and the report counts each cause. The distance between the user and the camera is not measured.
+
+#### Scenario: the size from the landmarks
+
+- When the eye outlines and the pupil centers of one frame are known
+- Then the eye width is the mean of the longest distances in the two outlines, and it does not change with the roll of the head
+- Test: `EyeSizeTests.size`, `EyeSizeTests.roll`, `EyeSizeTests.noOutline`
+
+#### Scenario: a run with the user in front of the camera
+
+- When the measurement runs
+- Then each format of the camera has a line with the medians
+- Test: the run on the machine. The results are in [ROADMAP.md](../ROADMAP.md) section 2.2
+
 ### Requirement: one producer
 
 #### Scenario: a second producer
