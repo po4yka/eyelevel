@@ -56,6 +56,8 @@ final class AppModel {
             let passthrough = try passthrough ?? Passthrough(sink: sink)
             let capture = capture ?? CameraCapture { passthrough.process($0) }
             (self.passthrough, self.capture) = (passthrough, capture)
+            // Before the sink starts: a frame from before this start must not reach the new stream.
+            passthrough.advanceEpoch()
             try sink.start()
             try capture.start(cameraID: cameraID)
             isRunning = true
@@ -68,6 +70,7 @@ final class AppModel {
 
     func stop() {
         capture?.stop()
+        passthrough?.advanceEpoch()
         sink.stop()
         isRunning = false
         streamStatus = "Stopped"

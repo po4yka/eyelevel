@@ -7,18 +7,30 @@ enum FrameOutcome: String, CaseIterable {
     case published
     case formatMismatch
     case colorUnsupported
+    /// A newer frame took the place of this pending frame.
+    case replaced
+    /// The camera started or stopped while this frame was in work or pending.
+    case stale
     case poolFull
     case renderFailed
     case sinkFull
 }
 
-/// Renders each captured frame into an output buffer from a bounded pool and sends it to the sink after the GPU wrote the buffer.
+/// The data of one captured frame that the stages after capture use.
+private struct CapturedFrame {
+    let source: CVPixelBuffer
+    let timing: CMSampleTimingInfo
+    let arrival: ContinuousClock.Instant
+    let captureToHost: Double
+}
+
+/// Gives each captured frame to the scheduler, renders the frame that the scheduler starts, and sends it to the sink after the GPU wrote the buffer.
 /// The generated image is the crop of the source, so the published frame is the camera frame with rounding in the box.
-/// shortcut: no scheduler, the pool limit is the only bound of the frames in flight. Replace with one active and one pending frame (ARCHITECTURE.md section 3.2).
 final class Passthrough: @unchecked Sendable {
     let timings = Timings()
     private let sink: SinkProducer
     private let renderer: FrameRenderer
+    private let scheduler = FrameScheduler<CapturedFrame>()
     private let pool: CVPixelBufferPool
     /// More buffers than this in flight means a consumer does not return them. The frame fails, the pool does not grow.
     private let poolLimit = [kCVPixelBufferPoolAllocationThresholdKey: 6] as CFDictionary
@@ -41,7 +53,12 @@ final class Passthrough: @unchecked Sendable {
         self.pool = pool
     }
 
-    /// Runs on the capture queue. It encodes the GPU work and returns. The frame is published in the completion of the GPU work.
+    /// Call at each start and stop of the camera. A frame that is in work or pending at that time is not published.
+    func advanceEpoch() {
+        if scheduler.advanceEpoch() { timings.count(.stale) }
+    }
+
+    /// Runs on the capture queue. It gives the frame to the scheduler and returns. When no frame is active, it also encodes the GPU work.
     func process(_ sampleBuffer: CMSampleBuffer) {
         let arrival = ContinuousClock.now
         let captureToHost = (CMClockGetTime(CMClockGetHostTimeClock()) - sampleBuffer.presentationTimeStamp).seconds
@@ -52,42 +69,80 @@ final class Passthrough: @unchecked Sendable {
             let timing = try? sampleBuffer.sampleTimingInfo(at: 0)
         else { return timings.count(.formatMismatch) }
 
-        var created: CVPixelBuffer?
-        guard
-            CVPixelBufferPoolCreatePixelBufferWithAuxAttributes(kCFAllocatorDefault, pool, poolLimit, &created)
-                == kCVReturnSuccess, let output = created
-        else {
-            return timings.count(.poolFull)
-        }
-        // The output metadata must agree with its pixels: the pixels keep the color of the source, so the attachments are a copy.
-        CVBufferRemoveAllAttachments(output)
-        if let attachments = CVBufferCopyAttachments(source, .shouldPropagate) {
-            CVBufferSetAttachments(output, attachments, .shouldPropagate)
-        }
+        let submitted = scheduler.submit(
+            CapturedFrame(source: source, timing: timing, arrival: arrival, captureToHost: captureToHost))
+        if submitted.replaced { timings.count(.replaced) }
+        run(submitted.start)
+    }
 
-        nonisolated(unsafe) let published = output
+    /// Starts frames until one is in work on the GPU or the scheduler has no frame.
+    private func run(_ first: ScheduledFrame<CapturedFrame>?) {
+        var next = first
+        while let frame = next { next = start(frame) }
+    }
+
+    /// Returns the next frame when this frame failed before the GPU work. Otherwise `finish` runs when the GPU work completes.
+    /// `finish` can start the next frame on a Metal thread while this call returns. That is safe: the renderer uses no shared state after it commits the GPU work.
+    private func start(_ frame: ScheduledFrame<CapturedFrame>) -> ScheduledFrame<CapturedFrame>? {
+        let began = ContinuousClock.now
+        let source = frame.payload.source
         do {
-            try renderer.render(source: source, output: output, box: box) { [timings, sink] result in
-                guard case .success(let gpuSeconds) = result else { return timings.count(.renderFailed) }
-                guard let format = try? CMVideoFormatDescription(imageBuffer: published),
-                    let sample = try? CMSampleBuffer(
-                        imageBuffer: published, formatDescription: format, sampleTiming: timing),
-                    sink.enqueue(sample)
-                else { return timings.count(.sinkFull) }
-                timings.record([
-                    ("capture to host", captureToHost),
-                    ("GPU", gpuSeconds),
-                    ("host total", (ContinuousClock.now - arrival).seconds),
-                ])
-                timings.count(.published)
+            guard let output = makeOutput(like: source) else {
+                timings.count(.poolFull)
+                return scheduler.complete(frame.identity).next
             }
-            timings.record([("encode", (ContinuousClock.now - arrival).seconds)])
+            nonisolated(unsafe) let work = (frame: frame, output: output)
+            try renderer.render(source: source, output: output, box: box) { [self] result in
+                finish(work.frame, output: work.output, result: result)
+            }
+            timings.record([("encode", (ContinuousClock.now - began).seconds)])
+            return nil
         } catch RenderError.unsupportedColor {
             timings.count(.colorUnsupported)
             logColorOnce(source)
         } catch {
             timings.count(.renderFailed)
         }
+        return scheduler.complete(frame.identity).next
+    }
+
+    private func makeOutput(like source: CVPixelBuffer) -> CVPixelBuffer? {
+        var created: CVPixelBuffer?
+        guard
+            CVPixelBufferPoolCreatePixelBufferWithAuxAttributes(kCFAllocatorDefault, pool, poolLimit, &created)
+                == kCVReturnSuccess, let output = created
+        else { return nil }
+        // The output metadata must agree with its pixels: the pixels keep the color of the source, so the attachments are a copy.
+        CVBufferRemoveAllAttachments(output)
+        if let attachments = CVBufferCopyAttachments(source, .shouldPropagate) {
+            CVBufferSetAttachments(output, attachments, .shouldPropagate)
+        }
+        return output
+    }
+
+    /// Runs on a Metal thread after the GPU wrote the output. The scheduler permits the publication only for the current epoch.
+    private func finish(_ frame: ScheduledFrame<CapturedFrame>, output: CVPixelBuffer, result: Result<Double, Error>) {
+        var outcome: FrameOutcome = if case .failure = result { .renderFailed } else { .stale }
+        let completion = scheduler.complete(frame.identity) { outcome = publish(frame.payload, output, result) }
+        timings.count(outcome)
+        run(completion.next)
+    }
+
+    private func publish(_ frame: CapturedFrame, _ output: CVPixelBuffer, _ result: Result<Double, Error>)
+        -> FrameOutcome
+    {
+        guard case .success(let gpuSeconds) = result else { return .renderFailed }
+        guard let format = try? CMVideoFormatDescription(imageBuffer: output),
+            let sample = try? CMSampleBuffer(
+                imageBuffer: output, formatDescription: format, sampleTiming: frame.timing),
+            sink.enqueue(sample)
+        else { return .sinkFull }
+        timings.record([
+            ("capture to host", frame.captureToHost),
+            ("GPU", gpuSeconds),
+            ("host total", (ContinuousClock.now - frame.arrival).seconds),
+        ])
+        return .published
     }
 
     private func logColorOnce(_ source: CVPixelBuffer) {

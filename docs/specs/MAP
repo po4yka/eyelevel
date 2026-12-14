@@ -6,3 +6,5 @@ Shared/ docs/specs/virtual-camera.md
 project.yml docs/specs/virtual-camera.md
 Render/ docs/specs/virtual-camera.md
 Tests/RenderTests/ docs/specs/virtual-camera.md
+Runtime/ docs/specs/virtual-camera.md
+Tests/RuntimeTests/ docs/specs/virtual-camera.md

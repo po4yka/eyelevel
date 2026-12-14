@@ -4,6 +4,7 @@ included:
   - CameraExtension
   - Capture
   - Render
+  - Runtime
   - Shared
   - Tests
 disabled_rules:
