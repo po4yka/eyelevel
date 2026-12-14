@@ -55,6 +55,13 @@ struct FixationSessionTests {
         #expect(late.tick(at: 6.4)?.target == targets[1])
         #expect(late.finish(at: 7) == TargetEvent(kind: .ended, hostSeconds: 7, target: targets[1]))
         #expect(late.isFinished && late.visible == nil && late.tick(at: 20) == nil)
+
+        // A window without the keyboard removes the symbol with an event. The next target comes after the pause.
+        var lost = FixationSession(targets: targets, start: 0)
+        #expect(lost.interrupt(at: 0.5) == nil && lost.tick(at: 0.7)?.kind == .shown)
+        #expect(lost.interrupt(at: 2) == TargetEvent(kind: .interrupted, hostSeconds: 2, target: targets[0]))
+        #expect(lost.visible == nil && lost.interrupt(at: 2.1) == nil && lost.tick(at: 2.6) == nil)
+        #expect(lost.tick(at: 2.7)?.target == targets[1])
     }
 
     @Test("The target log gives its session and its events, and a log that is not complete gives an error")

@@ -61,6 +61,8 @@ The host application, installed in `/Applications`, asks macOS to activate the e
 
 ### Requirement: neutral frame without the host
 
+The neutral frame has the Rec. 709 attachments for the matrix, the primaries, and the transfer function. A neutral frame has the time of its send, and a frame of the host has the time of its capture, which is earlier. Thus the first frame after a change between the two kinds has the time discontinuity flag of the stream.
+
 #### Scenario: the host does not publish
 
 - Given the stream of the host is stopped
@@ -69,6 +71,8 @@ The host application, installed in `/Applications`, asks macOS to activate the e
 - Test: client check `neutral`
 
 ### Requirement: the host publishes camera frames without a change
+
+The capture sets the minimum and the maximum frame duration of the camera to the frame duration of the source profile, when the active format of the camera supports it. Without that, the built-in camera decreases its frame rate in low light.
 
 #### Scenario: the host publishes
 
@@ -165,7 +169,7 @@ The launch argument `--measure <seconds>` starts the host without a window. One 
 #### Scenario: a measurement window
 
 - When the measurement runs with the built-in camera
-- Then the report gives p50, p95, and the maximum of each stage, the new client frames in each window of 60 seconds, the longest gap, and the count of published frames that did not reach the client
+- Then the report gives p50, p95, and the maximum of each stage, the new client frames in each window of 60 seconds, the longest gap between them or an edge of the window, the count of the records that the measurement holds, and the count of published frames that did not reach the client
 - The report is valid only when no client frame has a timestamp that the host did not publish. The report then shows `PASS`
 - Test: the run on the machine
 

@@ -59,6 +59,7 @@ final class AppModel {
     @ObservationIgnored private let bypass = BypassSwitch()
     // The shortcut only starts the bypass. The end of a bypass is a soft transition (REQ-10), which is not built.
     @ObservationIgnored private lazy var hotKey = BypassHotKey { [weak self] in self?.isBypassed = true }
+    @ObservationIgnored private var isStarting = false
     @ObservationIgnored private var passthrough: Passthrough?
     @ObservationIgnored private var capture: CameraCapture?
 
@@ -78,6 +79,10 @@ final class AppModel {
     func deactivate() { activator.deactivate() }
 
     func start() async {
+        // A second selection of Start during the permission request must not configure the same session.
+        guard !isStarting, !isRunning else { return }
+        isStarting = true
+        defer { isStarting = false }
         guard await AVCaptureDevice.requestAccess(for: .video) else {
             streamStatus = "No camera permission"
             return

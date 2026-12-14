@@ -21,7 +21,7 @@ enum ClientCheck {
             (reader.frames, reader.wrongFormat, reader.neutral, reader.notPattern)
         }
         print(
-            "frames=\(frames) in \(seconds) s, wrongFormat=\(wrongFormat), neutral=\(neutral), notPattern=\(notPattern)"
+            "frames=\(frames) in \(seconds) s, wrongFormat=\(wrongFormat), neutral=\(neutral), notPattern=\(notPattern), rec709Matrix=\(reader.lock.withLock { reader.rec709 })"
         )
         // 30 FPS for 3 s is 90 frames. The session start takes part of the time. A slow consumer gets at most 5 frames in each second.
         guard frames >= (isSlow ? 10 : 45) else { fail("too few frames") }
@@ -94,6 +94,8 @@ private final class Reader: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
     var neutral = 0
     /// Frames that do not have the test pattern.
     var notPattern = 0
+    /// Frames that reach the client with the Rec. 709 matrix attachment. The check prints the count and does not use it.
+    var rec709 = 0
     private let delay: TimeInterval
 
     init(delay: TimeInterval) { self.delay = delay }
@@ -124,6 +126,11 @@ private final class Reader: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
         lock.withLock {
             frames += 1
             if !formatOK { wrongFormat += 1 }
+            if CVBufferCopyAttachment(buffer, kCVImageBufferYCbCrMatrixKey, nil) as? String
+                == kCVImageBufferYCbCrMatrix_ITU_R_709_2 as String
+            {
+                rec709 += 1
+            }
             if isNeutral { neutral += 1 }
             if !isPattern { notPattern += 1 }
         }

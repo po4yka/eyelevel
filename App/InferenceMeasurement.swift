@@ -51,7 +51,8 @@ enum InferenceMeasurement {
                 times.append(result)
                 if hostSeconds() > deadline + frameInterval { late += 1 }
             }
-            deadline += frameInterval
+            // A camera gives its frames at fixed times. After a late frame the next start is the next of those times, not a series of calls without a pause.
+            repeat { deadline += frameInterval } while deadline < hostSeconds()
         }
         return [
             "compute units \(name): load of three models \(String(format: "%.2f", loaded - loadStart)) s, frames \(times.count), late frames \(late)",

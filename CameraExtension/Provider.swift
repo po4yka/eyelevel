@@ -63,8 +63,15 @@ final class DeviceSource: NSObject, CMIOExtensionDeviceSource, @unchecked Sendab
     private var sinkGeneration = 0
     private var viewers = 0
     private var lastProducerFrame: UInt64 = 0
+    /// The kind of the last frame that the source stream sent. A neutral frame has the time of its send, and a producer frame has the time of its capture, which is earlier. Thus a change of the kind is a discontinuity of time.
+    private var lastSent = Sent.nothing
+    private enum Sent { case nothing, neutral, producer }
     private var neutralTimer: DispatchSourceTimer?
     private lazy var neutralBuffer: CVPixelBuffer? = Self.makeNeutralBuffer()
+    /// From the buffer, so that it has the color of the buffer.
+    private lazy var neutralFormat: CMVideoFormatDescription? = neutralBuffer.flatMap {
+        try? CMVideoFormatDescription(imageBuffer: $0)
+    }
 
     /// The host is absent when no producer frame arrived in this time.
     private static let producerTimeoutNanoseconds: UInt64 = 250_000_000
@@ -231,9 +238,7 @@ final class DeviceSource: NSObject, CMIOExtensionDeviceSource, @unchecked Sendab
                 }
                 let now = hostTimeNanoseconds()
                 lastProducerFrame = now
-                if viewers > 0 {
-                    sourceStream.send(buffer, discontinuity: [], hostTimeInNanoseconds: now)
-                }
+                if viewers > 0 { send(buffer, neutral: false, at: now) }
                 sinkStream.notifyScheduledOutputChanged(
                     CMIOExtensionScheduledOutput(sequenceNumber: sequenceNumber, hostTimeInNanoseconds: now))
                 consume(from: client, generation: generation)
@@ -247,7 +252,8 @@ final class DeviceSource: NSObject, CMIOExtensionDeviceSource, @unchecked Sendab
         timer.schedule(deadline: .now(), repeating: VirtualCamera.frameDuration.seconds)
         timer.setEventHandler { [self] in
             let now = hostTimeNanoseconds()
-            guard now - lastProducerFrame > Self.producerTimeoutNanoseconds, let neutralBuffer else { return }
+            guard now - lastProducerFrame > Self.producerTimeoutNanoseconds, let neutralBuffer, let neutralFormat
+            else { return }
             let timing = CMSampleTimingInfo(
                 duration: VirtualCamera.frameDuration,
                 presentationTimeStamp: CMClockGetTime(CMClockGetHostTimeClock()),
@@ -255,12 +261,19 @@ final class DeviceSource: NSObject, CMIOExtensionDeviceSource, @unchecked Sendab
             )
             guard
                 let sample = try? CMSampleBuffer(
-                    imageBuffer: neutralBuffer, formatDescription: formatDescription, sampleTiming: timing)
+                    imageBuffer: neutralBuffer, formatDescription: neutralFormat, sampleTiming: timing)
             else { return }
-            sourceStream.send(sample, discontinuity: [], hostTimeInNanoseconds: now)
+            send(sample, neutral: true, at: now)
         }
         timer.resume()
         neutralTimer = timer
+    }
+
+    private func send(_ sample: CMSampleBuffer, neutral: Bool, at now: UInt64) {
+        let kind = neutral ? Sent.neutral : .producer
+        let changed = lastSent != .nothing && lastSent != kind
+        lastSent = kind
+        sourceStream.send(sample, discontinuity: changed ? [.time] : [], hostTimeInNanoseconds: now)
     }
 
     private static func makeNeutralBuffer() -> CVPixelBuffer? {
@@ -274,6 +287,12 @@ final class DeviceSource: NSObject, CMIOExtensionDeviceSource, @unchecked Sendab
             &buffer
         )
         guard let buffer else { return nil }
+        // The color of the source profile: Rec. 709. A client must not guess it for this frame.
+        for (key, value) in [
+            (kCVImageBufferYCbCrMatrixKey, kCVImageBufferYCbCrMatrix_ITU_R_709_2),
+            (kCVImageBufferColorPrimariesKey, kCVImageBufferColorPrimaries_ITU_R_709_2),
+            (kCVImageBufferTransferFunctionKey, kCVImageBufferTransferFunction_ITU_R_709_2),
+        ] { CVBufferSetAttachment(buffer, key, value, .shouldPropagate) }
         CVPixelBufferLockBaseAddress(buffer, [])
         defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
         // Video range black: luma 16, chroma 128.

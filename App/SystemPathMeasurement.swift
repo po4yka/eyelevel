@@ -90,6 +90,8 @@ enum SystemPathMeasurement {
         passthrough.advanceEpoch()
         try sink.start()
         try capture.start(cameraID: camera.id)
+        // The stages from the capture timestamp are valid only when that timestamp is on the host clock.
+        guard capture.usesHostClock else { throw CaptureError.cannotConfigure }
 
         let client = try startClient(of: virtual, for: recorder)
 
@@ -97,8 +99,8 @@ enum SystemPathMeasurement {
         let (start, before) = (hostSeconds(), Conditions())
         let thermal = waitWithThermalStates(until: start + seconds)
         let (end, after) = (hostSeconds(), Conditions())
-        // The stages from the capture timestamp are valid only when that timestamp is on the host clock.
-        guard capture.usesHostClock else { throw CaptureError.cannotConfigure }
+        // The last frames of the window need time to reach the client.
+        Thread.sleep(forTimeInterval: 0.5)
         let effects = CameraCapture.names(of: capture.effects)
         client.stopRunning()
         capture.stop()
@@ -146,7 +148,10 @@ private final class Recorder: NSObject, AVCaptureVideoDataOutputSampleBufferDele
     private var received: [Int64: Double] = [:]
     private var repeated = 0
 
-    private static func key(_ timestamp: CMTime) -> Int64 { Int64((timestamp.seconds * 1e6).rounded()) }
+    /// A timestamp that is not a number gets a key that no published frame has, so the report fails.
+    private static func key(_ timestamp: CMTime) -> Int64 {
+        timestamp.isNumeric ? Int64((timestamp.seconds * 1e6).rounded()) : .min
+    }
 
     func published(_ frame: PublishedFrame) {
         lock.withLock { published[Self.key(frame.timestamp)] = frame }
@@ -169,10 +174,15 @@ private final class Recorder: NSObject, AVCaptureVideoDataOutputSampleBufferDele
         let unknown = clientInWindow.count { published[$0.key] == nil }
         let receipts = matched.map(\.1)
         let perWindow = FrameStatistics.framesPerWindow(receipts, start: start, end: end, window: window)
-        let gap = FrameStatistics.longestGap(receipts).map { String(format: "%.1f ms", $0 * 1000) } ?? "none"
+        // With the start and the end of the window, so that a time without frames at an edge is a gap too.
+        let gap =
+            FrameStatistics.longestGap([start] + receipts + [end]).map { String(format: "%.1f ms", $0 * 1000) }
+            ?? "none"
         return [
             "frames: published by the host \(frames.count), received by the client with the same timestamp \(matched.count), client frames with an unknown timestamp \(unknown), repeated client frames in the complete run \(repeated)",
-            "new client frames in each \(Int(window)) s window: \(perWindow), longest gap between new client frames: \(gap)",
+            "new client frames in each \(Int(window)) s window: \(perWindow), longest gap between new client frames or an edge of the window: \(gap)",
+            // The footprint of the process includes these records.
+            "records of the measurement in the complete run: \(published.count) published frames, \(received.count) client frames",
             "stage, ms: p50 / p95 / max",
             line("capture timestamp to capture callback", frames.values.map { $0.arrival - $0.timestamp.seconds }),
             line(

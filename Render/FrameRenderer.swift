@@ -156,7 +156,8 @@ final class FrameRenderer: @unchecked Sendable {
                 height: Double(box.height / scale), znear: 0, zfar: 1)
         }
         var pass = DrawPass(commands: commands, luma: luma, chroma: chroma, uniforms: Uniforms(box: box, color: color))
-        try draw(&pass, cropPipeline, to: cropTexture, viewport: nil, generated: nil)
+        // The crop of the source is the generated image only when the caller gives none.
+        if generated == nil { try draw(&pass, cropPipeline, to: cropTexture, viewport: nil, generated: nil) }
         let image = generated ?? cropTexture
         try draw(&pass, lumaPipeline, to: targetLuma, viewport: viewport(scale: 1), generated: image)
         try draw(&pass, chromaPipeline, to: targetChroma, viewport: viewport(scale: 2), generated: image)
@@ -200,6 +201,8 @@ final class FrameRenderer: @unchecked Sendable {
             }
         }
         commands.commit()
+        // The cache keeps a texture of each buffer that it saw. This releases the ones that no frame uses.
+        CVMetalTextureCacheFlush(textureCache, 0)
     }
 
     /// Checks the formats, the sizes, and the box, and reads the color of the source.

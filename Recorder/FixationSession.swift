@@ -13,11 +13,11 @@ struct FixationTarget: Codable, Equatable {
     let orientation: Orientation
 }
 
-/// A change of what the screen shows, or an answer of the user. `answered`, `timeout`, and `ended` remove the symbol.
+/// A change of what the screen shows, or an answer of the user. `answered`, `timeout`, `interrupted`, and `ended` remove the symbol.
 struct TargetEvent: Codable, Equatable {
     enum Kind: String, Codable {
-        /// `ended`: the recording ended with the symbol on the screen.
-        case shown, answered, timeout, ended
+        /// `interrupted`: the window lost the keyboard with the symbol on the screen. `ended`: the recording ended with the symbol on the screen.
+        case shown, answered, timeout, interrupted, ended
     }
 
     let kind: Kind
@@ -90,6 +90,14 @@ struct FixationSession {
         changeAt = now + FixationPlan.pause
         return TargetEvent(
             kind: .answered, hostSeconds: now, target: target, answer: orientation)
+    }
+
+    /// The answers do not come now. A symbol on the screen goes away with an event, and that target is not shown again. The next target waits for a tick.
+    mutating func interrupt(at now: Double) -> TargetEvent? {
+        guard let target = visible else { return nil }
+        visible = nil
+        changeAt = now + FixationPlan.pause
+        return TargetEvent(kind: .interrupted, hostSeconds: now, target: target)
     }
 
     /// Ends the session. A symbol on the screen gets an event, so that each `shown` event has the time when its symbol went away.

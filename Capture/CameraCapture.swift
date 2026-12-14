@@ -70,6 +70,7 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         session.addInput(input)
         session.addOutput(output)
         session.commitConfiguration()
+        Self.holdFrameRate(of: device)
         self.device = device
         // Before the session runs, so that the first frame sees the state. The handlers use no mutable state of this object: an observation can call one while `stop` runs.
         let handler = onEffects
@@ -83,6 +84,20 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         ]
         handler?(Self.effects(of: device))
         session.startRunning()
+    }
+
+    /// Without this, the camera can decrease its frame rate for a longer exposure in low light.
+    private static func holdFrameRate(of device: AVCaptureDevice) {
+        let duration = VirtualCamera.frameDuration
+        // A duration outside the ranges of the format raises an exception.
+        guard
+            device.activeFormat.videoSupportedFrameRateRanges.contains(where: {
+                $0.minFrameDuration <= duration && duration <= $0.maxFrameDuration
+            }), (try? device.lockForConfiguration()) != nil
+        else { return }
+        device.activeVideoMinFrameDuration = duration
+        device.activeVideoMaxFrameDuration = duration
+        device.unlockForConfiguration()
     }
 
     private static func watch<Value>(

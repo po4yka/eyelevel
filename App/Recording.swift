@@ -69,7 +69,8 @@ enum Recording {
             func count(_ test: (TargetEvent) -> Bool) -> Int { events.filter(test).count }
             print(
                 "targets: shown \(count { $0.kind == .shown }), correct answers \(count { $0.kind == .answered && $0.isCorrect }), "
-                    + "wrong answers \(count { $0.kind == .answered && !$0.isCorrect }), without an answer \(count { $0.kind == .timeout || $0.kind == .ended })"
+                    + "wrong answers \(count { $0.kind == .answered && !$0.isCorrect }), without an answer \(count { $0.kind == .timeout || $0.kind == .ended }), "
+                    + "interrupted \(count { $0.kind == .interrupted })"
             )
             return []
         } catch {

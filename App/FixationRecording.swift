@@ -89,6 +89,7 @@ private final class FixationController: NSObject, NSApplicationDelegate {
         let now = hostSeconds()
         // Without the key window the answers do not come, so no target is shown.
         guard window.isKeyWindow else {
+            record(session.interrupt(at: now))
             if now - lastKeyWindow >= Self.keyWindowSeconds {
                 print("FAIL: the target window was not the key window for \(Self.keyWindowSeconds) s")
                 exit(1)
