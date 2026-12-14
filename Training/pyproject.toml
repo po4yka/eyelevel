@@ -1,0 +1,58 @@
+[project]
+name = "eyelevel-training"
+version = "0.0.0"
+description = "Data tools, PyTorch training, teacher pairs, and export for Eyelevel"
+requires-python = ">=3.13,<3.14"
+# PyTorch and the converters are not added yet: the environment split is an open decision (docs/DATA_AND_TRAINING.md section 12).
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "nbstripout>=0.9.2",
+    "pre-commit>=4.7.0",
+    "pyright>=1.1.414",
+    "pytest>=9.2.0",
+    "ruff>=0.17.7",
+]
+notebook = [
+    "ipykernel>=7.4.0",
+    "jupyterlab>=4.6.7",
+]
+
+[tool.uv]
+default-groups = ["dev"]
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+
+[tool.ruff.lint]
+select = [
+    "E", "W", "F", # pycodestyle, pyflakes
+    "I",           # isort
+    "B",           # bugbear
+    "UP",          # pyupgrade
+    "SIM",         # simplify
+    "C4",          # comprehensions
+    "N",           # naming
+    "PT",          # pytest style
+    "PTH",         # pathlib
+    "NPY",         # numpy
+    "PERF",        # performance
+    "RUF",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Notebooks import in later cells and show values with bare expressions.
+"*.ipynb" = ["E402", "B018"]
+
+[tool.pyright]
+pythonVersion = "3.13"
+typeCheckingMode = "standard"
+venvPath = "."
+venv = ".venv"
+exclude = [".venv", "**/__pycache__", "**/.ipynb_checkpoints"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["-ra", "--strict-markers", "--strict-config"]

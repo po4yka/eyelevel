@@ -20,3 +20,32 @@ __pycache__/
 .build/
 DerivedData/
 xcuserdata/
+
+# Python
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+build/
+dist/
+*.egg-info/
+
+# Tensors, checkpoints, and arrays can hold face data.
+*.ckpt
+*.npy
+*.npz
+*.h5
+*.pkl
+*.onnx
+
+# Jupyter and Google Colab
+.ipynb_checkpoints/
+sample_data/
+drive/
+
+# Experiment trackers and secrets
+wandb/
+mlruns/
+lightning_logs/
+.env

@@ -4,7 +4,18 @@ Eyelevel is a personal macOS application that redirects the gaze of one person i
 
 ## Current state
 
-The repository contains documentation only. There is no code, no build, and no test command. When the first build or test command exists, add it to this file in the same change.
+The repository contains documentation and the Python tool configuration. There is no code yet. When the first build or test command for Swift exists, add it to this file in the same change.
+
+## Python checks
+
+The Python project is `Training/`: CPython 3.13, uv, Ruff, Pyright, pytest. `Training/pyproject.toml` holds the tool settings. PyTorch and the converters are not in it yet, because the environment split is an open decision ([docs/DATA_AND_TRAINING.md](docs/DATA_AND_TRAINING.md) section 12).
+
+- Set up: `uv sync --project Training`, then `uv run --project Training pre-commit install`. Add `--group notebook` to the sync for JupyterLab.
+- Lint and format: `uv run --project Training ruff check --fix` and `uv run --project Training ruff format`, from `Training/`.
+- Type check: `uv run --project Training pyright --project Training`.
+- Test: `uv run --project Training pytest`, from `Training/`. Tests go in `Training/tests/`.
+- All hooks: `uv run --project Training pre-commit run --all-files`. The hooks remove notebook outputs and Colab metadata, because an output can contain a face image (invariant 9).
+- A notebook must have `metadata.language_info.name` set to `python`. Ruff skips a notebook without it, and a hook stops the commit.
 
 ## Where information lives
 
