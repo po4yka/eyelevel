@@ -127,6 +127,61 @@ final class FrameRenderer: @unchecked Sendable {
         generated: MTLTexture? = nil,
         completion: @escaping @Sendable (Result<Double, Error>) -> Void
     ) throws {
+        let color = try validate(source: source, output: output, box: box, generated: generated)
+
+        let sourceLuma = try texture(source, plane: 0, format: .r8Unorm, usage: .shaderRead)
+        let sourceChroma = try texture(source, plane: 1, format: .rg8Unorm, usage: .shaderRead)
+        let outputLuma = try texture(output, plane: 0, format: .r8Unorm, usage: .renderTarget)
+        let outputChroma = try texture(output, plane: 1, format: .rg8Unorm, usage: .renderTarget)
+        guard let luma = CVMetalTextureGetTexture(sourceLuma), let chroma = CVMetalTextureGetTexture(sourceChroma),
+            let targetLuma = CVMetalTextureGetTexture(outputLuma),
+            let targetChroma = CVMetalTextureGetTexture(outputChroma),
+            let commands = commandQueue.makeCommandBuffer(), let blit = commands.makeBlitCommandEncoder()
+        else { throw RenderError.metal("no texture or command buffer") }
+
+        // Outside the box: a copy of the planes without conversion.
+        blit.copy(from: luma, to: targetLuma)
+        blit.copy(from: chroma, to: targetChroma)
+        blit.endEncoding()
+
+        let uniforms = Uniforms(
+            boxOrigin: SIMD2(Float(box.x), Float(box.y)),
+            boxSize: SIMD2(Float(box.width), Float(box.height)),
+            kr: color.kr,
+            kb: color.kb,
+            transfer: color.transfer,
+            feather: 16
+        )
+        func viewport(scale: Int) -> MTLViewport {
+            MTLViewport(
+                originX: Double(box.x / scale), originY: Double(box.y / scale), width: Double(box.width / scale),
+                height: Double(box.height / scale), znear: 0, zfar: 1)
+        }
+        var pass = DrawPass(commands: commands, luma: luma, chroma: chroma, uniforms: uniforms)
+        try draw(&pass, cropPipeline, to: cropTexture, viewport: nil, generated: nil)
+        let image = generated ?? cropTexture
+        try draw(&pass, lumaPipeline, to: targetLuma, viewport: viewport(scale: 1), generated: image)
+        try draw(&pass, chromaPipeline, to: targetChroma, viewport: viewport(scale: 2), generated: image)
+
+        // The buffers and their textures must live until the GPU completes.
+        nonisolated(unsafe) let keepAlive: [Any] = [
+            source, output, sourceLuma, sourceChroma, outputLuma, outputChroma, image,
+        ]
+        commands.addCompletedHandler { commands in
+            _ = keepAlive
+            if let error = commands.error {
+                completion(.failure(error))
+            } else {
+                completion(.success(commands.gpuEndTime - commands.gpuStartTime))
+            }
+        }
+        commands.commit()
+    }
+
+    /// Checks the formats, the sizes, and the box, and reads the color of the source.
+    private func validate(source: CVPixelBuffer, output: CVPixelBuffer, box: RenderBox, generated: MTLTexture?) throws
+        -> FrameColor
+    {
         let width = CVPixelBufferGetWidth(source)
         let height = CVPixelBufferGetHeight(source)
         // The shaders convert 8-bit video range. The range comes from the pixel format, so another format is not rendered.
@@ -150,80 +205,43 @@ final class FrameRenderer: @unchecked Sendable {
             box.x % 2 == 0, box.y % 2 == 0, box.x >= 0, box.y >= 0,
             box.x + box.width <= width, box.y + box.height <= height
         else { throw RenderError.invalidBox }
-        let color = try FrameColor(buffer: source)
+        return try FrameColor(buffer: source)
+    }
 
-        let sourceLuma = try texture(source, plane: 0, format: .r8Unorm, usage: .shaderRead)
-        let sourceChroma = try texture(source, plane: 1, format: .rg8Unorm, usage: .shaderRead)
-        let outputLuma = try texture(output, plane: 0, format: .r8Unorm, usage: .renderTarget)
-        let outputChroma = try texture(output, plane: 1, format: .rg8Unorm, usage: .renderTarget)
-        guard let luma = CVMetalTextureGetTexture(sourceLuma), let chroma = CVMetalTextureGetTexture(sourceChroma),
-            let targetLuma = CVMetalTextureGetTexture(outputLuma),
-            let targetChroma = CVMetalTextureGetTexture(outputChroma),
-            let commands = commandQueue.makeCommandBuffer(), let blit = commands.makeBlitCommandEncoder()
-        else { throw RenderError.metal("no texture or command buffer") }
+    /// The state that the draws of one frame share.
+    private struct DrawPass {
+        let commands: MTLCommandBuffer
+        let luma: MTLTexture
+        let chroma: MTLTexture
+        var uniforms: Uniforms
+    }
 
-        // Outside the box: a copy of the planes without conversion.
-        blit.copy(from: luma, to: targetLuma)
-        blit.copy(from: chroma, to: targetChroma)
-        blit.endEncoding()
-
-        var uniforms = Uniforms(
-            boxOrigin: SIMD2(Float(box.x), Float(box.y)),
-            boxSize: SIMD2(Float(box.width), Float(box.height)),
-            kr: color.kr,
-            kb: color.kb,
-            transfer: color.transfer,
-            feather: 16
-        )
-        func draw(
-            _ pipeline: MTLRenderPipelineState, to target: MTLTexture, load: MTLLoadAction, viewport: MTLViewport?,
-            generated: MTLTexture?
-        ) throws {
-            let pass = MTLRenderPassDescriptor()
-            pass.colorAttachments[0].texture = target
-            pass.colorAttachments[0].loadAction = load
-            pass.colorAttachments[0].storeAction = .store
-            guard let encoder = commands.makeRenderCommandEncoder(descriptor: pass) else {
-                throw RenderError.metal("no render encoder")
-            }
-            if let viewport {
-                encoder.setViewport(viewport)
-                encoder.setScissorRect(
-                    MTLScissorRect(
-                        x: Int(viewport.originX), y: Int(viewport.originY), width: Int(viewport.width),
-                        height: Int(viewport.height)))
-            }
-            encoder.setRenderPipelineState(pipeline)
-            encoder.setFragmentTexture(luma, index: 0)
-            encoder.setFragmentTexture(chroma, index: 1)
-            encoder.setFragmentTexture(generated, index: 2)
-            encoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
-            encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
-            encoder.endEncoding()
+    /// Draws into the viewport of `target`. Without a viewport the draw writes all of `target`, so its old contents are not loaded.
+    private func draw(
+        _ draw: inout DrawPass, _ pipeline: MTLRenderPipelineState, to target: MTLTexture, viewport: MTLViewport?,
+        generated: MTLTexture?
+    ) throws {
+        let pass = MTLRenderPassDescriptor()
+        pass.colorAttachments[0].texture = target
+        pass.colorAttachments[0].loadAction = viewport == nil ? .dontCare : .load
+        pass.colorAttachments[0].storeAction = .store
+        guard let encoder = draw.commands.makeRenderCommandEncoder(descriptor: pass) else {
+            throw RenderError.metal("no render encoder")
         }
-        func viewport(scale: Int) -> MTLViewport {
-            MTLViewport(
-                originX: Double(box.x / scale), originY: Double(box.y / scale), width: Double(box.width / scale),
-                height: Double(box.height / scale), znear: 0, zfar: 1)
+        if let viewport {
+            encoder.setViewport(viewport)
+            encoder.setScissorRect(
+                MTLScissorRect(
+                    x: Int(viewport.originX), y: Int(viewport.originY), width: Int(viewport.width),
+                    height: Int(viewport.height)))
         }
-        try draw(cropPipeline, to: cropTexture, load: .dontCare, viewport: nil, generated: nil)
-        let image = generated ?? cropTexture
-        try draw(lumaPipeline, to: targetLuma, load: .load, viewport: viewport(scale: 1), generated: image)
-        try draw(chromaPipeline, to: targetChroma, load: .load, viewport: viewport(scale: 2), generated: image)
-
-        // The buffers and their textures must live until the GPU completes.
-        nonisolated(unsafe) let keepAlive: [Any] = [
-            source, output, sourceLuma, sourceChroma, outputLuma, outputChroma, image,
-        ]
-        commands.addCompletedHandler { commands in
-            _ = keepAlive
-            if let error = commands.error {
-                completion(.failure(error))
-            } else {
-                completion(.success(commands.gpuEndTime - commands.gpuStartTime))
-            }
-        }
-        commands.commit()
+        encoder.setRenderPipelineState(pipeline)
+        encoder.setFragmentTexture(draw.luma, index: 0)
+        encoder.setFragmentTexture(draw.chroma, index: 1)
+        encoder.setFragmentTexture(generated, index: 2)
+        encoder.setFragmentBytes(&draw.uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
+        encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        encoder.endEncoding()
     }
 
     private func texture(_ buffer: CVPixelBuffer, plane: Int, format: MTLPixelFormat, usage: MTLTextureUsage) throws

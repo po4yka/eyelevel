@@ -63,6 +63,11 @@ repos:
         language: system
         files: ^Training/.*\.pyi?$
         pass_filenames: false
+      - id: python-file-length
+        name: python file length
+        entry: Scripts/check-file-length.sh
+        language: script
+        types: [python]
       # Swift: swift-format comes with Xcode; SwiftLint comes from Homebrew.
       - id: swift-format
         name: swift-format lint
@@ -74,3 +79,5 @@ repos:
         entry: swiftlint lint --quiet --force-exclude
         language: system
         types: [swift]
+        # Warnings are the size targets: show them when the hook passes.
+        verbose: true

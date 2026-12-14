@@ -40,7 +40,27 @@ select = [
     "NPY",         # numpy
     "PERF",        # performance
     "RUF",
+    # Size limits. An agent reads and edits the unit in one pass. Swift has the same limits in .swiftlint.yml.
+    "C901",                                         # complexity
+    "PLR0911", "PLR0912", "PLR0913", "PLR0915", "PLR0917", # returns, branches, arguments, statements
+    "PLR0904", "PLR0914", "PLR1702",                # preview: public methods of a class, locals, nested blocks
 ]
+# Only the preview rules that select names exactly are on.
+preview = true
+explicit-preview-rules = true
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.ruff.lint.pylint]
+max-args = 5
+max-positional-args = 5
+max-statements = 40
+max-branches = 12
+max-returns = 6
+max-locals = 15
+max-nested-blocks = 4
+max-public-methods = 20
 
 [tool.ruff.lint.per-file-ignores]
 # Notebooks import in later cells and show values with bare expressions.

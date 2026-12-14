@@ -33,6 +33,13 @@ The Python project is `Training/`: CPython 3.13, uv, Ruff, Pyright, pytest. `Tra
 - All hooks: `uv run --project Training pre-commit run --all-files`. The hooks remove notebook outputs and Colab metadata, because an output can contain a face image (invariant 9).
 - A notebook must have `metadata.language_info.name` set to `python`. Ruff skips a notebook without it, and a hook stops the commit.
 
+## Size limits
+
+The linters limit the size of files, types, functions, parameter lists, and complexity, so that an agent can read and change one unit in one pass. The numbers are in `.swiftlint.yml`, `Training/pyproject.toml`, and `Scripts/check-file-length.sh`. A SwiftLint warning is the target, and an error is the hard limit. Ruff and the file length check have only the hard limit.
+
+- When a unit is above a limit, split it by responsibility. Do not raise a limit or add a `swiftlint:disable` or `noqa` comment without the agreement of the user.
+- When you change a file with a size warning, do not make the warning worse.
+
 ## Where information lives
 
 Each fact has one home. Change the fact in its home and refer to it from other documents. Do not copy numbers between documents.

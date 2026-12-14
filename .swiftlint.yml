@@ -25,5 +25,30 @@ opt_in_rules:
   - private_swiftui_state
   - unused_parameter
   - yoda_condition
+  - closure_body_length
 identifier_name:
   min_length: 1 # Graphics code uses x, y, kr, kb.
+
+# Size limits. A warning is the target: an agent reads and edits the unit in one pass. An error is the hard cap.
+# Python has the same limits in Training/pyproject.toml and Scripts/check-file-length.sh.
+file_length:
+  warning: 400
+  error: 500
+type_body_length:
+  warning: 250
+  error: 350
+function_body_length:
+  warning: 40
+  error: 80
+closure_body_length:
+  warning: 30
+  error: 50
+function_parameter_count:
+  warning: 5
+  error: 8
+cyclomatic_complexity:
+  warning: 10
+  error: 15
+nesting:
+  type_level: 2
+  function_level: 3
