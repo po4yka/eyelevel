@@ -82,6 +82,12 @@ final class FrameRenderer: @unchecked Sendable {
         var kb: Float
         var transfer: Int32
         var feather: Float
+
+        init(box: RenderBox, color: FrameColor) {
+            boxOrigin = SIMD2(Float(box.x), Float(box.y))
+            boxSize = SIMD2(Float(box.width), Float(box.height))
+            (kr, kb, transfer, feather) = (color.kr, color.kb, color.transfer, 16)
+        }
     }
 
     init() throws {
@@ -144,20 +150,12 @@ final class FrameRenderer: @unchecked Sendable {
         blit.copy(from: chroma, to: targetChroma)
         blit.endEncoding()
 
-        let uniforms = Uniforms(
-            boxOrigin: SIMD2(Float(box.x), Float(box.y)),
-            boxSize: SIMD2(Float(box.width), Float(box.height)),
-            kr: color.kr,
-            kb: color.kb,
-            transfer: color.transfer,
-            feather: 16
-        )
         func viewport(scale: Int) -> MTLViewport {
             MTLViewport(
                 originX: Double(box.x / scale), originY: Double(box.y / scale), width: Double(box.width / scale),
                 height: Double(box.height / scale), znear: 0, zfar: 1)
         }
-        var pass = DrawPass(commands: commands, luma: luma, chroma: chroma, uniforms: uniforms)
+        var pass = DrawPass(commands: commands, luma: luma, chroma: chroma, uniforms: Uniforms(box: box, color: color))
         try draw(&pass, cropPipeline, to: cropTexture, viewport: nil, generated: nil)
         let image = generated ?? cropTexture
         try draw(&pass, lumaPipeline, to: targetLuma, viewport: viewport(scale: 1), generated: image)
@@ -167,6 +165,32 @@ final class FrameRenderer: @unchecked Sendable {
         nonisolated(unsafe) let keepAlive: [Any] = [
             source, output, sourceLuma, sourceChroma, outputLuma, outputChroma, image,
         ]
+        commit(commands, keepAlive: keepAlive, completion: completion)
+    }
+
+    /// Writes the crop of `source` into `target`, for a generator that runs between the crop and the composite.
+    /// `completion` runs on a Metal thread after the GPU wrote `target`, with the GPU time in seconds.
+    func crop(
+        source: CVPixelBuffer, box: RenderBox, into target: MTLTexture,
+        completion: @escaping @Sendable (Result<Double, Error>) -> Void
+    ) throws {
+        let color = try validate(source: source, output: source, box: box, generated: target)
+        let sourceLuma = try texture(source, plane: 0, format: .r8Unorm, usage: .shaderRead)
+        let sourceChroma = try texture(source, plane: 1, format: .rg8Unorm, usage: .shaderRead)
+        guard let luma = CVMetalTextureGetTexture(sourceLuma), let chroma = CVMetalTextureGetTexture(sourceChroma),
+            let commands = commandQueue.makeCommandBuffer()
+        else { throw RenderError.metal("no texture or command buffer") }
+        var pass = DrawPass(commands: commands, luma: luma, chroma: chroma, uniforms: Uniforms(box: box, color: color))
+        try draw(&pass, cropPipeline, to: target, viewport: nil, generated: nil)
+        nonisolated(unsafe) let keepAlive: [Any] = [source, sourceLuma, sourceChroma, target]
+        commit(commands, keepAlive: keepAlive, completion: completion)
+    }
+
+    /// The buffers and their textures in `keepAlive` live until the GPU completes.
+    private func commit(
+        _ commands: MTLCommandBuffer, keepAlive: [Any], completion: @escaping @Sendable (Result<Double, Error>) -> Void
+    ) {
+        nonisolated(unsafe) let keepAlive = keepAlive
         commands.addCompletedHandler { commands in
             _ = keepAlive
             if let error = commands.error {

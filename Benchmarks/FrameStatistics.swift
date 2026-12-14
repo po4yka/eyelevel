@@ -22,6 +22,15 @@ enum FrameStatistics {
         return counts
     }
 
+    /// Equal neighbors as one item with a count: ["a", "a", "b"] gives "a x2, b x1".
+    static func runs(_ values: [String]) -> String {
+        var runs: [(String, Int)] = []
+        for value in values {
+            if runs.last?.0 == value { runs[runs.count - 1].1 += 1 } else { runs.append((value, 1)) }
+        }
+        return runs.map { "\($0.0) x\($0.1)" }.joined(separator: ", ")
+    }
+
     /// The longest time between two frames that follow each other.
     static func longestGap(_ times: [Double]) -> Double? {
         let sorted = times.sorted()

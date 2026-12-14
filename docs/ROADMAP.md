@@ -2,7 +2,7 @@
 
 This document lists the work stages, the open decisions, and the risks. Requirements are in [REQUIREMENTS.md](REQUIREMENTS.md). The design is in [ARCHITECTURE.md](ARCHITECTURE.md).
 
-**Status on 14 December 2026:** stage 0 is started. Work 0.1 is in progress: the signed Camera Extension activates, and a client receives the camera frames that the host publishes. The Metal crop and composite run with the crop of the source as the generated image. The scheduler holds one active frame and one pending frame, and each frame has a frame identity. The cost of the system path is measured with the built-in camera on mains power: section 2.2. Work 0.2 is done for candidate A: the proxy graphs export to Core ML, and their calls are measured outside the frame path: section 2.2.
+**Status on 14 December 2026:** stage 0 is started. Work 0.1 is in progress: the signed Camera Extension activates, and a client receives the camera frames that the host publishes. The Metal crop and composite run with the crop of the source as the generated image. The scheduler holds one active frame and one pending frame, and each frame has a frame identity. The cost of the system path is measured with the built-in camera on mains power: section 2.2. Work 0.2 is done for candidate A: the proxy graphs export to Core ML, and their calls are measured outside the frame path: section 2.2. Work 0.3 is started: the proxies run in the frame path of a measurement, and three runs of 300 s are measured. The runs of one hour, a call client, battery power, and screen sharing are not done.
 
 ## 1. Rule for stage order
 
@@ -103,6 +103,36 @@ Call times, measured in the host process with no camera and no render. Condition
 - The dispatch proxy has the tensors of the generator and almost no calculation. Its call, in each frame directly after the generator call: 0.23 / 0.41 / 1.74 ms with `cpuOnly`, 0.56 / 0.94 / 4.05 ms with `cpuAndGPU`, 0.67 / 0.89 / 5.18 ms with `cpuAndNeuralEngine`, and 0.61 / 0.93 / 4.61 ms with `all`. The compute plan gives the CPU as the preferred device of the dispatch proxy for each compute unit. Thus these values are the fixed cost of a call on the CPU, and the cause of the difference between the compute units is not known. The fixed cost of a call on the GPU and on the Neural Engine is not measured. On the Neural Engine it is not more than the complete estimator call.
 - With `cpuAndNeuralEngine` and with `all`, the p95 of the two calls together is below the criterion that [REQUIREMENTS.md](REQUIREMENTS.md) section 3 gives for the generator alone, for proxies of this size. This is not a result for a trained network and not a result in the frame path.
 - Not measured: the proxies in the frame path with the camera and the render, a call client, a long run, thermal steady state, battery power, memory of the models, candidates B and C, and an image input. They are work 0.3.
+
+**Work 0.3, proxies in the frame path, first part, 14 December 2026.** The method is in [specs/proxy-graphs.md](specs/proxy-graphs.md), requirement "the proxies run in the frame path of a measurement". Conditions: Mac14,10, macOS 27.2.1, application build 8 in the Release configuration (the report does not record the configuration), FaceTime HD Camera, 1280 × 720, mains power, Low Power Mode off, one display, no call client, the client is the measurement process. Three runs, one after the other. Each run: 300 s after 10 s of warm-up, thermal state nominal at the start and after each minute. Other work on the machine was not controlled: the load average of 1 minute was between 2.8 and 10.5. Each cell is p50 / p95 / maximum in ms.
+
+| Stage | No proxies | Proxies, `all` | Proxies, `cpuAndGPU` |
+|---|---|---|---|
+| Capture timestamp to capture callback | 135.38 / 165.40 / 186.91 | 72.77 / 81.74 / 194.66 | 73.49 / 80.74 / 90.03 |
+| Frame preparation: capture callback to finished output buffer | 1.76 / 2.50 / 8.86 | 25.51 / 30.97 / 64.71 | 13.29 / 16.38 / 51.76 |
+| Of that, proxy estimator call | none | 19.89 / 25.32 / 30.04 | 3.65 / 4.97 / 21.97 |
+| Of that, proxy generator call | none | 1.85 / 13.05 / 34.67 | 6.31 / 8.20 / 24.63 |
+| Of that, copies between textures and tensors | none | 0.65 / 1.16 / 9.01 | 0.60 / 0.87 / 3.31 |
+| Of that, GPU time of the crop and the composite | 0.16 / 0.29 / 2.90 | 0.18 / 0.55 / 4.81 | 0.19 / 0.44 / 2.77 |
+| Transport: accepted by the sink to client callback | 4.23 / 6.95 / 56.60 | 4.19 / 6.65 / 59.05 | 3.87 / 6.34 / 15.90 |
+| Frame age at the client: capture timestamp to client callback | 141.82 / 172.06 / 219.99 | 102.65 / 112.86 / 230.05 | 90.10 / 100.01 / 133.68 |
+
+| Result | No proxies | Proxies, `all` | Proxies, `cpuAndGPU` |
+|---|---|---|---|
+| Published frames in the window | 8476 | 8488 | 8623 |
+| Published frames that did not reach the client | 3 | 0 | 1 |
+| New client frames in each window of 60 s | 1692, 1691, 1695, 1698, 1697 | 1696, 1699, 1697, 1698, 1697 | 1697, 1698, 1697, 1731, 1799 |
+| Longest gap between new client frames, ms | 118.8 | 104.4 | 71.6 |
+| Frames that the scheduler replaced, complete run | 0 | 0 | 1 |
+| Footprint of the measurement process at the start and at the end, MiB | 300, 253 | 308, 251 | 317, 277 |
+
+- A second run with `all`, 13 minutes after the runs of the tables, with the same conditions and with a later build that adds a check of the output layout: capture timestamp to capture callback 126.90 / 145.08 / 176.93, frame preparation 8.22 / 17.67 / 42.98, proxy estimator call 1.46 / 6.55 / 33.46, proxy generator call 2.75 / 4.74 / 30.76, copies 0.79 / 1.20 / 4.75, frame age at the client 139.39 / 170.48 / 211.71. Published frames 8815, each received by the client. New client frames in each window of 60 s: 1797, 1800, 1720, 1759, 1738.
+- The frame preparation criterion of [REQUIREMENTS.md](REQUIREMENTS.md) section 3 was met at p95 with `cpuAndGPU`. With `all` it was not met in the first run and was met in the second run.
+- With `all` the time of the first call of a frame is not stable between runs. In the first run the estimator call, which is the first call, was 19.89 ms at p50. In the second run it was 1.46 ms, near the 1.38 ms of the same call outside the frame path. A test run of 15 s between them, with a second estimator call directly after the first one, gave 19.34 ms for the first call and 0.95 ms for the second one, at p50. In each run with the slow first call the capture time was near 73 ms at p50, and in each run with the fast first call it was near 127 ms. The compute plan of work 0.2 prefers the Neural Engine for these graphs with `all`, but the device of a call is not recorded. The cause is not known. The system setting for reaction effects was on when it was read after the first runs, and its effect is not tested.
+- With `cpuAndGPU` the proxy calls in the frame path had the times of the calls outside the frame path.
+- The scheduler replaced one frame in total in the three runs with proxies, so the proxies did not decrease the throughput. The camera supplied fewer than 29 frames for each second in most windows, also with no proxies, so the throughput criterion was not met for a cause in the capture path.
+- The capture time is not stable between runs and is the largest part of the frame age: 135.38 ms at p50 in the run without proxies and near 73 ms in the two runs of the tables with proxies, with the same build. The slow run is the only run without proxies, and one run for each configuration cannot show if the frame path has an effect. The run of work 0.1 without proxies had 42.87 ms. The cause is not known. Work 0.11 measures the capture path.
+- Not measured: a run of one hour, thermal steady state, a call client, battery power, screen sharing, the memory of the host alone, `cpuAndNeuralEngine` and `cpuOnly` in the frame path with a long window, and the rules for the temporal state.
 
 ## 3. Open decisions
 

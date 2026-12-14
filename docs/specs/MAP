@@ -12,3 +12,4 @@ Benchmarks/ docs/specs/virtual-camera.md
 Tests/BenchmarksTests/ docs/specs/virtual-camera.md
 Export/ docs/specs/proxy-graphs.md
 App/InferenceMeasurement.swift docs/specs/proxy-graphs.md
+App/ProxyStage.swift docs/specs/proxy-graphs.md

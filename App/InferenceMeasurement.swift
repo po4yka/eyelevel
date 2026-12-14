@@ -7,7 +7,7 @@ enum InferenceMeasurement {
     private static let frameInterval = 1.0 / 30
     /// Seconds before the window starts. Frames of this time are not in the statistics.
     private static let warmUp = 5.0
-    private static let units: [(String, MLComputeUnits)] = [
+    static let units: [(String, MLComputeUnits)] = [
         ("cpuOnly", .cpuOnly), ("cpuAndGPU", .cpuAndGPU), ("cpuAndNeuralEngine", .cpuAndNeuralEngine), ("all", .all),
     ]
 
@@ -98,10 +98,10 @@ private struct ProxyFrame {
         estimator = try load("proxy_estimator")
         generator = try load("proxy_generator")
         dispatch = try load("proxy_dispatch")
-        source = try Self.tensor([1, 3, 128, 256])
-        mask = try Self.tensor([1, 1, 128, 256])
-        control = try Self.tensor([1, 32, 1, 1])
-        state = try Self.tensor([1, 16, 16, 32])
+        source = try proxyTensor([1, 3, 128, 256])
+        mask = try proxyTensor([1, 1, 128, 256])
+        control = try proxyTensor([1, 32, 1, 1])
+        state = try proxyTensor([1, 16, 16, 32])
     }
 
     /// One estimator call, one generator call, and one call of the dispatch proxy. The state of the generator goes to its next call.
@@ -119,13 +119,13 @@ private struct ProxyFrame {
         if let next = generated.featureValue(for: "state_out")?.multiArrayValue { state = next }
         return Times(estimator: estimated - start, generator: done - estimated, dispatch: dispatched - done)
     }
+}
 
-    /// Fixed values in the range of the contract. The values have no meaning.
-    private static func tensor(_ shape: [NSNumber]) throws -> MLMultiArray {
-        let array = try MLMultiArray(shape: shape, dataType: .float16)
-        array.withUnsafeMutableBufferPointer(ofType: Float16.self) { values, _ in
-            for index in values.indices { values[index] = Float16(index % 7) / 7 - 0.5 }
-        }
-        return array
+/// Fixed values in the range of the contract. The values have no meaning.
+func proxyTensor(_ shape: [Int]) throws -> MLMultiArray {
+    let array = try MLMultiArray(shape: shape.map { NSNumber(value: $0) }, dataType: .float16)
+    array.withUnsafeMutableBufferPointer(ofType: Float16.self) { values, _ in
+        for index in values.indices { values[index] = Float16(index % 7) / 7 - 0.5 }
     }
+    return array
 }

@@ -157,7 +157,7 @@ These scenarios run without a camera. The tests are in `Tests/RuntimeTests/Frame
 
 ### Requirement: the host measures the system path
 
-The launch argument `--measure <seconds>` starts the host without a window. One process is the producer and a client of the virtual camera. The run fails when the capture timestamps are not on the host clock, so all times of a report are on one clock. The presentation timestamp links the times of the host and of the client for each frame. The report states the test conditions and the thermal state at the start and at the end of the window. The measured values are in [ROADMAP.md](../ROADMAP.md) section 2.2.
+The launch argument `--measure <seconds>` starts the host without a window. One process is the producer and a client of the virtual camera. The run fails when the capture timestamps are not on the host clock, so all times of a report are on one clock. The presentation timestamp links the times of the host and of the client for each frame. The report states the test conditions at the start and at the end of the window, and the thermal state after each minute and at the end. The arguments `--proxies <directory> <compute units>` put the proxy graphs into the frame path: [proxy-graphs.md](proxy-graphs.md). The measured values are in [ROADMAP.md](../ROADMAP.md) section 2.2.
 
 #### Scenario: a measurement window
 

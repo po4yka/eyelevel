@@ -19,6 +19,12 @@ struct FrameStatisticsTests {
         #expect(FrameStatistics.framesPerWindow(times, start: 100, end: 105, window: 10).isEmpty)
     }
 
+    @Test("Equal neighbors as runs")
+    func runs() {
+        #expect(FrameStatistics.runs(["a", "a", "b", "a"]) == "a x2, b x1, a x1")
+        #expect(FrameStatistics.runs([]).isEmpty)
+    }
+
     @Test("Longest gap between frames")
     func longestGap() {
         #expect(FrameStatistics.longestGap([3, 1, 1.5, 2]) == 1)

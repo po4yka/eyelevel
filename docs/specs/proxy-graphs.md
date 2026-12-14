@@ -19,7 +19,9 @@ A proxy graph has the tensors and the operators of a planned network, and weight
 
 - A contract for the control estimator. The outputs of the proxy estimator are placeholders: one vector and one mask in the crop.
 - Candidates B and C, an image input for `source_rgb`, and the residual output.
-- The proxies in the frame path of the host, a call client, a long run, and battery power. They are work 0.3 of the roadmap.
+- The proxies in the frame path of the host application with its window. Only the measurement mode has them.
+- The rules for the temporal state in [ARCHITECTURE.md](../ARCHITECTURE.md) section 8.5. The state of the proxy generator is not reset at an epoch change and has no revision.
+- The normalization of the crop in the graph or in a shader. The host converts the values on the CPU.
 - Parity on video sequences with resets and dropped frames. The export compares one fixed input.
 - The fixed cost of a call on the GPU and on the Neural Engine. Core ML puts the dispatch proxy on the CPU for each compute unit.
 - The Core AI and the Metal 4 ML backends.
@@ -51,3 +53,19 @@ The launch argument `--measure-inference <directory> <seconds>` starts the host 
 - When the measurement runs with the directory of the compiled proxy models
 - Then the report has the times of each compute unit, and the process ends with status 0
 - Test: the run on the machine
+
+### Requirement: the proxies run in the frame path of a measurement
+
+With the arguments `--measure <seconds> --proxies <directory> <compute units>` the host runs the proxies for each frame that the scheduler starts and that gets an output buffer and a crop. The renderer writes the crop of the source frame to a texture. The host copies the crop to the `source_rgb` tensor, calls the proxy estimator, calls the proxy generator, and copies `generated_rgb` to a texture. The renderer composites that texture into the same source frame. Thus the published frame has the output of the proxy generator in the box, and that output has no meaning. The proxy calls run on one serial queue with user-interactive priority, not on a Metal thread. The host fails the frame when `generated_rgb` is not FP16 planes without padding. The next frame starts only after the composite of this frame is complete. A failure of a proxy call fails the frame, and the frame is not published. The report of the measurement gives the time of each proxy call and of the copies ([virtual-camera.md](virtual-camera.md), requirement "the host measures the system path").
+
+#### Scenario: a crop for a generator outside the renderer
+
+- When the renderer writes the crop to a texture of the caller, and then composites that texture
+- Then the output is equal to the output of a render without a generated image
+- Test: `cropForGenerator` in `Tests/RenderTests/FrameRendererTests.swift`
+
+#### Scenario: a measurement with the proxies
+
+- When the measurement runs with the proxies and the built-in camera
+- Then the report has the lines of the proxy estimator call, the proxy generator call, and the copies, and it shows `PASS`
+- Test: the run on the machine. No unit test runs the proxy calls in the frame path

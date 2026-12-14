@@ -23,6 +23,31 @@ struct FrameRendererTests {
         }
     }
 
+    @Test("A crop in a texture of the caller gives the same output as the crop inside the renderer")
+    func cropForGenerator() async throws {
+        let renderer = try FrameRenderer()
+        let source = try Self.makeBuffer(.noise(seed: 7))
+        let inside = try Self.makeBuffer(.empty)
+        let outside = try Self.makeBuffer(.empty)
+        try await Self.render(renderer, source, inside, generated: nil)
+
+        let target = try Self.makeGeneratedTexture(renderer.device, value: 0, usage: [.renderTarget, .shaderRead])
+        nonisolated(unsafe) let (work, texture) = (source, target)
+        _ = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Double, Error>) in
+            do {
+                try renderer.crop(source: work, box: Self.box, into: texture) { continuation.resume(with: $0) }
+            } catch {
+                continuation.resume(throwing: error)
+            }
+        }
+        try await Self.render(renderer, source, outside, generated: target)
+
+        for plane in 0...1 {
+            let difference = Self.difference(inside, outside, plane: plane)
+            #expect(difference.outsideBox == 0 && difference.borderRing == 0 && difference.insideBox == 0)
+        }
+    }
+
     @Test("The blend is in linear light")
     func linearLightBlend() async throws {
         let renderer = try FrameRenderer()
@@ -155,9 +180,12 @@ struct FrameRendererTests {
         return buffer
     }
 
-    private static func makeGeneratedTexture(_ device: MTLDevice, value: Float) throws -> MTLTexture {
+    private static func makeGeneratedTexture(
+        _ device: MTLDevice, value: Float, usage: MTLTextureUsage = .shaderRead
+    ) throws -> MTLTexture {
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(
             pixelFormat: FrameRenderer.generatedPixelFormat, width: box.width, height: box.height, mipmapped: false)
+        descriptor.usage = usage
         let texture = try #require(device.makeTexture(descriptor: descriptor))
         let pixels = [Float16](repeating: Float16(value), count: box.width * box.height * 4)
         texture.replace(

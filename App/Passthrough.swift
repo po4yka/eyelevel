@@ -1,3 +1,4 @@
+import CoreML
 import CoreMedia
 import CoreVideo
 import Foundation
@@ -25,13 +26,17 @@ private struct CapturedFrame {
 }
 
 /// Gives each captured frame to the scheduler, renders the frame that the scheduler starts, and sends it to the sink after the GPU wrote the buffer.
-/// The generated image is the crop of the source, so the published frame is the camera frame with rounding in the box.
+/// Without the proxies the generated image is the crop of the source, so the published frame is the camera frame with rounding in the box.
 final class Passthrough: @unchecked Sendable {
     let timings = Timings()
     /// For a measurement: the times of each published frame.
     private let onPublished: (@Sendable (PublishedFrame) -> Void)?
     private let sink: SinkProducer
     private let renderer: FrameRenderer
+    /// With it, the generated image is the output of the proxy generator. Without it, it is the crop of the source.
+    private let proxies: ProxyStage?
+    /// The frame waits for this work, so it has the priority of the video path.
+    private let inference = DispatchQueue(label: "dev.po4yka.eyelevel.inference", qos: .userInteractive)
     private let scheduler = FrameScheduler<CapturedFrame>()
     private let pool: CVPixelBufferPool
     /// More buffers than this in flight means a consumer does not return them. The frame fails, the pool does not grow.
@@ -46,10 +51,17 @@ final class Passthrough: @unchecked Sendable {
     private let log = Logger(subsystem: "dev.po4yka.eyelevel", category: "passthrough")
     private let loggedColorError = OSAllocatedUnfairLock(initialState: false)
 
-    init(sink: SinkProducer, onPublished: (@Sendable (PublishedFrame) -> Void)? = nil) throws {
+    init(
+        sink: SinkProducer, proxies: (directory: URL, units: MLComputeUnits)? = nil,
+        onPublished: (@Sendable (PublishedFrame) -> Void)? = nil
+    ) throws {
         self.sink = sink
         self.onPublished = onPublished
-        renderer = try FrameRenderer()
+        let renderer = try FrameRenderer()
+        self.renderer = renderer
+        self.proxies = try proxies.map {
+            try ProxyStage(directory: $0.directory, units: $0.units, device: renderer.device)
+        }
         var pool: CVPixelBufferPool?
         CVPixelBufferPoolCreate(kCFAllocatorDefault, nil, VirtualCamera.pixelBufferAttributes as CFDictionary, &pool)
         guard let pool else { throw RenderError.metal("no output buffer pool") }
@@ -84,7 +96,7 @@ final class Passthrough: @unchecked Sendable {
         while let frame = next { next = start(frame) }
     }
 
-    /// Returns the next frame when this frame failed before the GPU work. Otherwise `finish` runs when the GPU work completes.
+    /// Returns the next frame when this frame failed before the GPU work. Otherwise `finish` runs when the GPU work completes, or when a step of the proxy path fails.
     /// `finish` can start the next frame on a Metal thread while this call returns. That is safe: the renderer uses no shared state after it commits the GPU work.
     private func start(_ frame: ScheduledFrame<CapturedFrame>) -> ScheduledFrame<CapturedFrame>? {
         let began = ContinuousClock.now
@@ -95,8 +107,15 @@ final class Passthrough: @unchecked Sendable {
                 return scheduler.complete(frame.identity).next
             }
             nonisolated(unsafe) let work = (frame: frame, output: output)
-            try renderer.render(source: source, output: output, box: box) { [self] result in
-                finish(work.frame, output: work.output, result: result)
+            if let proxies {
+                // The inference does not run on the Metal thread of the completion.
+                try renderer.crop(source: source, box: box, into: proxies.crop) { [self] result in
+                    inference.async { self.generate(work.frame, output: work.output, crop: result, with: proxies) }
+                }
+            } else {
+                try renderer.render(source: source, output: output, box: box) { [self] result in
+                    finish(work.frame, output: work.output, result: result)
+                }
             }
             timings.record([("encode", (ContinuousClock.now - began).seconds)])
             return nil
@@ -107,6 +126,24 @@ final class Passthrough: @unchecked Sendable {
             timings.count(.renderFailed)
         }
         return scheduler.complete(frame.identity).next
+    }
+
+    /// Runs after the GPU wrote the crop: the proxy calls, then the composite of their output into the same source frame.
+    private func generate(
+        _ frame: ScheduledFrame<CapturedFrame>, output: CVPixelBuffer, crop: Result<Double, Error>,
+        with proxies: ProxyStage
+    ) {
+        nonisolated(unsafe) let work = (frame: frame, output: output)
+        do {
+            let cropSeconds = try crop.get()
+            let times = try proxies.run()
+            let (source, image) = (frame.payload.source, proxies.generated)
+            try renderer.render(source: source, output: output, box: box, generated: image) { [self] result in
+                finish(work.frame, output: work.output, result: result.map { $0 + cropSeconds }, proxy: times)
+            }
+        } catch {
+            finish(frame, output: output, result: .failure(error))
+        }
     }
 
     private func makeOutput(like source: CVPixelBuffer) -> CVPixelBuffer? {
@@ -123,19 +160,23 @@ final class Passthrough: @unchecked Sendable {
         return output
     }
 
-    /// Runs on a Metal thread after the GPU wrote the output. The scheduler permits the publication only for the current epoch.
-    private func finish(_ frame: ScheduledFrame<CapturedFrame>, output: CVPixelBuffer, result: Result<Double, Error>) {
+    /// Runs on a Metal thread after the GPU wrote the output, or on the inference queue after a failure of the proxy path. The scheduler permits the publication only for the current epoch.
+    private func finish(
+        _ frame: ScheduledFrame<CapturedFrame>, output: CVPixelBuffer, result: Result<Double, Error>,
+        proxy: ProxyStage.Times? = nil
+    ) {
         let prepared = hostSeconds()
         var outcome: FrameOutcome = if case .failure = result { .renderFailed } else { .stale }
         let completion = scheduler.complete(frame.identity) {
-            outcome = publish(frame.payload, output, result, prepared: prepared)
+            outcome = publish(frame.payload, output, result, times: (prepared, proxy))
         }
         timings.count(outcome)
         run(completion.next)
     }
 
     private func publish(
-        _ frame: CapturedFrame, _ output: CVPixelBuffer, _ result: Result<Double, Error>, prepared: Double
+        _ frame: CapturedFrame, _ output: CVPixelBuffer, _ result: Result<Double, Error>,
+        times: (prepared: Double, proxy: ProxyStage.Times?)
     ) -> FrameOutcome {
         guard case .success(let gpuSeconds) = result else { return .renderFailed }
         guard let format = try? CMVideoFormatDescription(imageBuffer: output),
@@ -152,8 +193,8 @@ final class Passthrough: @unchecked Sendable {
         let timestamp = frame.timing.presentationTimeStamp
         onPublished?(
             PublishedFrame(
-                timestamp: timestamp, arrival: timestamp.seconds + frame.captureToHost, prepared: prepared,
-                enqueued: enqueued, gpuSeconds: gpuSeconds))
+                timestamp: timestamp, arrival: timestamp.seconds + frame.captureToHost, prepared: times.prepared,
+                enqueued: enqueued, gpuSeconds: gpuSeconds, proxy: times.proxy))
         return .published
     }
 

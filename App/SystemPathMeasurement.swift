@@ -1,5 +1,6 @@
 @preconcurrency import AVFoundation
 import CoreGraphics
+import CoreML
 import IOKit.ps
 
 /// Measures the cost of the system path for each frame: capture, frame preparation, sink, and transport to a client.
@@ -14,6 +15,11 @@ enum SystemPathMeasurement {
     static func run(seconds text: String) -> Never {
         guard let seconds = Double(text), seconds > 0 else {
             print("usage: --measure <seconds>")
+            exit(2)
+        }
+        // A wrong name must not give a run without the proxies.
+        if CommandLine.arguments.contains("--proxies"), proxies == nil {
+            print("usage: --proxies <directory> \(InferenceMeasurement.units.map(\.0).joined(separator: "|"))")
             exit(2)
         }
         let granted = DispatchSemaphore(value: 0)
@@ -32,13 +38,32 @@ enum SystemPathMeasurement {
         }
     }
 
+    /// The arguments `--proxies <directory> <compute units>` put the proxy graphs into the frame path.
+    private static var proxies: (name: String, models: (directory: URL, units: MLComputeUnits))? {
+        let arguments = CommandLine.arguments
+        guard let flag = arguments.firstIndex(of: "--proxies"), arguments.count > flag + 2,
+            let unit = InferenceMeasurement.units.first(where: { $0.0 == arguments[flag + 2] })
+        else { return nil }
+        return (unit.0, (URL(fileURLWithPath: arguments[flag + 1], isDirectory: true), unit.1))
+    }
+
+    /// One thermal state at the start, after each minute, and at the end shows the thermal behavior of a long run.
+    private static func waitWithThermalStates(until end: Double) -> [String] {
+        var thermal = [Conditions.thermalState]
+        while hostSeconds() < end {
+            Thread.sleep(forTimeInterval: min(60, end - hostSeconds()))
+            thermal.append(Conditions.thermalState)
+        }
+        return thermal
+    }
+
     private static func measure(seconds: Double) throws -> String {
         guard let camera = CameraCapture.cameras().first,
             let virtual = AVCaptureDevice(uniqueID: VirtualCamera.deviceID.uuidString)
         else { throw CaptureError.cameraNotFound }
         let recorder = Recorder()
         let sink = SinkProducer()
-        let passthrough = try Passthrough(sink: sink) { recorder.published($0) }
+        let passthrough = try Passthrough(sink: sink, proxies: proxies?.models) { recorder.published($0) }
         let capture = CameraCapture { passthrough.process($0) }
         passthrough.advanceEpoch()
         try sink.start()
@@ -54,7 +79,7 @@ enum SystemPathMeasurement {
 
         Thread.sleep(forTimeInterval: warmUp)
         let (start, before) = (hostSeconds(), Conditions())
-        Thread.sleep(forTimeInterval: seconds)
+        let thermal = waitWithThermalStates(until: start + seconds)
         let (end, after) = (hostSeconds(), Conditions())
         // The stages from the capture timestamp are valid only when that timestamp is on the host clock.
         guard capture.usesHostClock else { throw CaptureError.cannotConfigure }
@@ -66,7 +91,9 @@ enum SystemPathMeasurement {
         return [
             "MEASURED \(Date().formatted(.iso8601)), window \(seconds) s after \(warmUp) s of warm-up",
             "camera: \(camera.name), \(VirtualCamera.width) x \(VirtualCamera.height), capture timestamps on the host clock",
+            "proxy graphs in the frame path: \(proxies.map { "compute units \($0.name)" } ?? "none")",
             Conditions.fixed, "start: \(before.text)", "end: \(after.text)",
+            "thermal state at the start, after each minute, and at the end: \(FrameStatistics.runs(thermal))",
             recorder.report(start: start, end: end, window: throughputWindow),
             "host outcomes of the complete run: "
                 + passthrough.timings.summary().outcomes.sorted { $0.key.rawValue < $1.key.rawValue }
@@ -89,6 +116,8 @@ struct PublishedFrame {
     /// The sink accepted the frame.
     let enqueued: Double
     let gpuSeconds: Double
+    /// The proxy calls of the frame, when the proxies are in the frame path.
+    let proxy: ProxyStage.Times?
 }
 
 /// Collects the host times and the client times of each frame. The presentation timestamp links the two.
@@ -132,6 +161,9 @@ private final class Recorder: NSObject, AVCaptureVideoDataOutputSampleBufferDele
                 "frame preparation: capture callback to finished output buffer",
                 frames.values.map { $0.prepared - $0.arrival }),
             line("  of that, GPU", frames.values.map(\.gpuSeconds)),
+            line("  of that, proxy estimator call", frames.values.compactMap(\.proxy?.estimator)),
+            line("  of that, proxy generator call", frames.values.compactMap(\.proxy?.generator)),
+            line("  of that, copies between textures and tensors", frames.values.compactMap(\.proxy?.copies)),
             line(
                 "sink: finished output buffer to accepted by the sink", frames.values.map { $0.enqueued - $0.prepared }),
             line("capture timestamp to accepted by the sink", frames.values.map { $0.enqueued - $0.timestamp.seconds }),
@@ -161,14 +193,7 @@ struct Conditions {
     let text: String
 
     init() {
-        let thermal =
-            switch ProcessInfo.processInfo.thermalState {
-            case .nominal: "nominal"
-            case .fair: "fair"
-            case .serious: "serious"
-            case .critical: "critical"
-            @unknown default: "unknown"
-            }
+        let thermal = Self.thermalState
         let power = IOPSGetProvidingPowerSourceType(IOPSCopyPowerSourcesInfo().takeRetainedValue())
             .takeUnretainedValue()
         // Other work on the machine changes the result, so the report states the load.
@@ -184,6 +209,16 @@ struct Conditions {
         let footprint = result == KERN_SUCCESS ? "\(info.phys_footprint / 1_048_576) MiB" : "not read"
         text =
             "thermal state \(thermal), power \(power), Low Power Mode \(ProcessInfo.processInfo.isLowPowerModeEnabled), load average of 1 minute \(String(format: "%.1f", load[0])), footprint of the measurement process \(footprint)"
+    }
+
+    static var thermalState: String {
+        switch ProcessInfo.processInfo.thermalState {
+        case .nominal: "nominal"
+        case .fair: "fair"
+        case .serious: "serious"
+        case .critical: "critical"
+        @unknown default: "unknown"
+        }
     }
 
     /// The conditions that do not change in a run.
