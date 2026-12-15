@@ -3,6 +3,7 @@
 /// Captures from one camera in one capture format and gives each frame to `onFrame` on a queue of this object. For the measurements of the capture formats.
 final class FormatCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
     private let session = AVCaptureSession()
+    private let output = AVCaptureVideoDataOutput()
     private let queue = DispatchQueue(label: "eyelevel.format-capture")
     private let onFrame: @Sendable (CMSampleBuffer) -> Void
     private let onDrop: @Sendable (Double) -> Void
@@ -10,32 +11,31 @@ final class FormatCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     /// True when the camera holds the frame rate of the source profile in this format.
     let holdsFrameRate: Bool
 
-    /// Nil when the session cannot use the camera.
-    init?(
+    init(
         _ format: AVCaptureDevice.Format, of device: AVCaptureDevice,
         onDrop: @escaping @Sendable (Double) -> Void = { _ in },
         onFrame: @escaping @Sendable (CMSampleBuffer) -> Void
-    ) {
+    ) throws {
         self.onFrame = onFrame
         self.onDrop = onDrop
         // A camera of a different device is not ready for some time after the session before this one stops.
-        let limit = hostSeconds() + 10
-        while !device.isConnected || device.isSuspended || device.isInUseByAnotherApplication, hostSeconds() < limit {
-            Thread.sleep(forTimeInterval: 0.1)
+        try CameraReadiness.wait(until: hostSeconds() + 10) {
+            CameraReadiness.problem(
+                connected: device.isConnected, suspended: device.isSuspended, busy: device.isInUseByAnotherApplication)
         }
-        let output = AVCaptureVideoDataOutput()
         output.alwaysDiscardsLateVideoFrames = true
         // No size key: the output gives the frame size of the format.
         output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: VirtualCamera.pixelFormat]
-        guard let input = try? AVCaptureDeviceInput(device: device), session.canAddInput(input),
-            session.canAddOutput(output), (try? device.lockForConfiguration()) != nil
-        else { return nil }
-        session.addInput(input)
-        session.addOutput(output)
-        // The lock stays until the session runs, so that the session preset does not replace the format.
-        device.activeFormat = format
-        session.startRunning()
-        device.unlockForConfiguration()
+        let input = try AVCaptureDeviceInput(device: device)
+        do {
+            try device.lockForConfiguration()
+            defer { device.unlockForConfiguration() }
+            try session.attach(input, output: output)
+            // Keep the lock until the session runs so the preset cannot replace the format.
+            device.activeFormat = format
+            session.startRunning()
+        }
+        guard session.isRunning else { throw CaptureError.session("The camera session did not start.") }
         holdsFrameRate = CameraCapture.holdFrameRate(of: device)
         super.init()
         output.setSampleBufferDelegate(self, queue: queue)
@@ -46,7 +46,7 @@ final class FormatCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     /// Returns after the last frame callback.
     func stop() {
         session.stopRunning()
-        queue.sync {}
+        CameraClient.drain(output, queue: queue)
     }
 
     func captureOutput(_: AVCaptureOutput, didOutput sample: CMSampleBuffer, from _: AVCaptureConnection) {

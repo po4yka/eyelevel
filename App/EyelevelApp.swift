@@ -62,6 +62,7 @@ private actor CameraStream {
         capture.onEffects = { effects in
             bypass.set(.centerStage, effects["centerStage"] == true)
         }
+        capture.onDrain = { passthrough.advanceEpoch() }
         passthrough.advanceEpoch()
         do {
             try sink.start()
@@ -82,7 +83,6 @@ private actor CameraStream {
     func stop() {
         capture?.stop()
         capture = nil
-        passthrough?.advanceEpoch()
         sink.stop()
     }
 }

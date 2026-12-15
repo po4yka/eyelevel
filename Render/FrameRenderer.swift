@@ -31,6 +31,19 @@ struct FrameColor: Equatable {
     /// 0: Rec. 709. 1: sRGB. The values agree with `Shaders.metal`.
     var transfer: Int32
 
+    /// Keep the color that the renderer reads even when the source marks it as local.
+    static func copyAttachments(from source: CVPixelBuffer, to output: CVPixelBuffer) {
+        CVBufferRemoveAllAttachments(output)
+        if let attachments = CVBufferCopyAttachments(source, .shouldPropagate) {
+            CVBufferSetAttachments(output, attachments, .shouldPropagate)
+        }
+        for key in [kCVImageBufferYCbCrMatrixKey, kCVImageBufferTransferFunctionKey, kCVImageBufferColorPrimariesKey] {
+            if let value = CVBufferCopyAttachment(source, key, nil) {
+                CVBufferSetAttachment(output, key, value, .shouldPropagate)
+            }
+        }
+    }
+
     init(buffer: CVPixelBuffer) throws {
         func attachment(_ key: CFString) -> String? {
             CVBufferCopyAttachment(buffer, key, nil) as? String
@@ -230,7 +243,7 @@ final class FrameRenderer: @unchecked Sendable {
         }
         guard box.width == Self.cropWidth, box.height == Self.cropHeight,
             box.x % 2 == 0, box.y % 2 == 0, box.x >= 0, box.y >= 0,
-            box.x + box.width <= width, box.y + box.height <= height
+            box.x <= width - box.width, box.y <= height - box.height
         else { throw RenderError.invalidBox }
         return try FrameColor(buffer: source)
     }

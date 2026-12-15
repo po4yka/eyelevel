@@ -27,19 +27,30 @@ enum Recording {
             guard AVCaptureDevice.authorizationStatus(for: .video) == .authorized,
                 let camera = CameraCapture.cameras().first
             else { throw CaptureError.cameraNotFound }
-            let name = Date().formatted(.iso8601.timeSeparator(.omitted).dateSeparator(.omitted))
-            let session = directory.appendingPathComponent(name)
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            try FileManager.default.createDirectory(
-                at: session, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+            let session = try createSession(in: directory)
             let run = try RecordingRun(camera: camera, session: session, seconds: limits.seconds)
             if let targets = limits.targets { FixationRecording.run(run, session: session, targets: targets) }
-            Thread.sleep(forTimeInterval: max(0, run.window.deadline - hostSeconds()))
+            while run.window.contains(hostSeconds()) {
+                if let failure = run.failure { end(run, failure: failure) }
+                Thread.sleep(forTimeInterval: min(0.05, max(0, run.window.deadline - hostSeconds())))
+            }
             end(run)
         } catch {
             print("FAIL: \(error.localizedDescription)")
             exit(1)
         }
+    }
+
+    private static func createSession(in directory: URL) throws -> URL {
+        let name = Date().formatted(.iso8601.timeSeparator(.omitted).dateSeparator(.omitted))
+        let session = directory.appendingPathComponent(name)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        guard try RecordingLimits.directory(directory.path).path == directory.path else {
+            throw RecorderError.file("the recording path changed")
+        }
+        try FileManager.default.createDirectory(
+            at: session, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        return session
     }
 
     static func verify(arguments: [String]) -> Never {
@@ -51,48 +62,32 @@ enum Recording {
     }
 
     /// Stops the recording, prints its report, runs the bit-exact test, and ends the process.
-    static func end(_ run: RecordingRun, failure: String? = nil) -> Never {
+    static func end(_ run: RecordingRun, failure: String? = nil, targetsSHA256: String = StreamEnd.noTargets) -> Never {
         do {
-            print(try run.stop())
+            print(try run.stop(failure: failure, targetsSHA256: targetsSHA256))
         } catch {
             print("FAIL: \(error.localizedDescription)")
-            exit(1)
-        }
-        if let failure {
-            print("FAIL: \(failure)")
             exit(1)
         }
         finish(run.stream)
     }
 
-    /// The faults of the target log of the session of a stream. A session without targets has no log and no fault.
-    private static func targetFaults(_ stream: URL) -> [String] {
-        let session = stream.deletingLastPathComponent()
-        guard FileManager.default.fileExists(atPath: session.appendingPathComponent(TargetLog.file).path) else {
-            return []
-        }
-        do {
-            let events = try TargetLog.read(directory: session).events
-            func count(_ test: (TargetEvent) -> Bool) -> Int { events.filter(test).count }
-            print(
-                "targets: shown \(count { $0.kind == .shown }), correct answers \(count { $0.kind == .answered && $0.isCorrect }), "
-                    + "wrong answers \(count { $0.kind == .answered && !$0.isCorrect }), without an answer \(count { $0.kind == .timeout || $0.kind == .ended }), "
-                    + "interrupted \(count { $0.kind == .interrupted })"
-            )
-            return []
-        } catch {
-            return [error.localizedDescription]
-        }
+    private static func reportTargets(_ events: [TargetEvent]) {
+        func count(_ test: (TargetEvent) -> Bool) -> Int { events.filter(test).count }
+        print(
+            "targets: shown \(count { $0.kind == .shown }), correct answers \(count { $0.kind == .answered && $0.isCorrect }), "
+                + "wrong answers \(count { $0.kind == .answered && !$0.isCorrect }), without an answer \(count { $0.kind == .timeout || $0.kind == .ended }), "
+                + "interrupted \(count { $0.kind == .interrupted })"
+        )
     }
 
     /// Runs the bit-exact test on a stream and ends the process.
     private static func finish(_ stream: URL) -> Never {
         do {
             let report = try FrameStreamReader(directory: stream).verify()
-            let faults = targetFaults(stream)
-            for fault in faults { print("stream fault: \(fault)") }
+            if let events = report.events { reportTargets(events) }
             print("bit-exact test: \(report.frames) frames, \(report.failed) with a difference \(report.examples)")
-            let passed = report.failed == 0 && faults.isEmpty && report.frames > 0
+            let passed = report.failed == 0 && report.frames > 0
             print(passed ? "PASS" : "FAIL")
             exit(passed ? 0 : 1)
         } catch {
@@ -110,6 +105,8 @@ final class RecordingRun: @unchecked Sendable {
     private let capture: CameraCapture
     let window: RecordingWindow
 
+    var failure: String? { sink.failure(capture.status) }
+    var sessionID: UUID { sink.writer.sessionID }
     var usesHostClock: Bool { capture.usesHostClock }
 
     init(camera: CameraChoice, session: URL, seconds: Double) throws {
@@ -124,14 +121,14 @@ final class RecordingRun: @unchecked Sendable {
     }
 
     /// Stops the capture, closes the stream, and gives the report.
-    func stop() throws -> String {
+    func stop(failure: String?, targetsSHA256: String) throws -> String {
         // `stop` returns after the last callback, so the sink has no other user from here.
         capture.stop()
         let elapsed = hostSeconds() - window.start
         let writer = sink.writer
         // A recording that stopped at an error gets no end record, so the bit-exact test fails for it later too.
-        if let error = sink.error { throw error }
-        try writer.close()
+        guard let status = capture.finalStatus else { throw RecorderError.incomplete("No final camera status.") }
+        try sink.finish(status: status, failure: failure, targetsSHA256: targetsSHA256)
         let megabyte = 1_048_576.0
         func percentile(_ value: Double) -> Double {
             (FrameStatistics.percentile(sink.appendSeconds, value) ?? 0) * 1000

@@ -40,20 +40,13 @@ enum ClientCheck {
     }
 
     private static func read(_ device: AVCaptureDevice, with reader: Reader, seconds: Double) {
-        let session = AVCaptureSession()
-        let output = AVCaptureVideoDataOutput()
-        // AVFoundation converts frames to its own default format. The pixel format of the device is checked above, on the device format.
-        output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: VirtualCamera.pixelFormat]
-        output.setSampleBufferDelegate(reader, queue: DispatchQueue(label: "check"))
         do {
-            try session.addInput(AVCaptureDeviceInput(device: device))
+            let client = try CameraClient(device: device, delegate: reader, label: "check")
+            Thread.sleep(forTimeInterval: seconds)
+            client.stop()
         } catch {
             fail("cannot open the virtual camera: \(error.localizedDescription)")
         }
-        session.addOutput(output)
-        session.startRunning()
-        Thread.sleep(forTimeInterval: seconds)
-        session.stopRunning()
     }
 
     /// The virtual camera, after the check of its formats against the source profile.
@@ -106,7 +99,10 @@ private final class Reader: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
     }
 
     func captureOutput(_: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from _: AVCaptureConnection) {
-        guard let buffer = sampleBuffer.imageBuffer else { return }
+        guard let buffer = sampleBuffer.imageBuffer else {
+            lock.withLock { wrongFormat += 1 }
+            return
+        }
         let formatOK =
             CVPixelBufferGetPixelFormatType(buffer) == VirtualCamera.pixelFormat
             && CVPixelBufferGetWidth(buffer) == VirtualCamera.width

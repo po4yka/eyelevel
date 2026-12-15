@@ -53,6 +53,18 @@ The host application, installed in `/Applications`, asks macOS to activate the e
 
 ### Requirement: one source profile
 
+#### Scenario: the session cannot start
+
+- When a camera stays busy, suspended, or disconnected until the deadline for a format measurement, the host reports the cause and stops the attempt.
+- Before each addition, the session must accept the input or output. If the session rejects the output, the host removes the input that it added.
+- The host rejects an empty CMIO property array or one larger than 16 MiB. The capacity and the returned byte count must each contain complete elements. The returned count must fit the buffer.
+- Tests: `CaptureSafetyTests.readiness`, `configuration` and `propertySize`.
+
+#### Scenario: a client stops with a callback in progress
+
+- When a check or measurement stops the client, it detaches the delegate and waits for the callback queue before it reads the report. A sample without an image fails the client check.
+- Test: `CaptureSafetyTests.drain` checks the queue barrier.
+
 #### Scenario: a client reads the device
 
 - When a client opens the camera "Eyelevel"
@@ -135,6 +147,12 @@ These scenarios run without a camera, on synthetic frames. The tests are in `Tes
 - Then the center of the box has the luma and the chroma of that gray, and no pixel outside the mask changes
 - Test: `generatedGray`
 
+#### Scenario: color on a reused output buffer
+
+- When the capture marks a required color attachment for local use, the rendered buffer still carries the matrix, transfer function and primaries of the source. Clear old attachments first. Copy other source attachments only when they permit propagation.
+- When a crop origin is outside the frame, reject it before coordinate addition can overflow.
+- Tests: `FrameRendererTests.nonPropagatingColor` and `oddBox`.
+
 #### Scenario: no color attachments
 
 - When a frame has no color attachments
@@ -179,11 +197,19 @@ These scenarios run without a camera. The tests are in `Tests/RuntimeTests/Frame
 
 The launch argument `--measure <seconds>` starts the host without a window. One process is the producer and a client of the virtual camera. The run fails when the capture timestamps are not on the host clock, so all times of a report are on one clock. The presentation timestamp links the times of the host and of the client for each frame. The report states the test conditions at the start and at the end of the window, and the thermal state after each minute and at the end. The arguments `--proxies <directory> <compute units>` put the proxy graphs into the frame path: [proxy-graphs.md](proxy-graphs.md). The argument `--bypass` starts the run in bypass. The measured values are in [ROADMAP.md](../ROADMAP.md) section 2.2.
 
+#### Scenario: measurement inputs and window boundaries
+
+- The modes `--measure`, `--pattern`, `--capture-formats` and `--eye-size` accept a finite positive duration of at most one day.
+- Match the full presentation time, including the epoch. Equivalent fractions identify the same time. Each publication must have a unique numeric time. Repeat deliveries count only once.
+- If a timestamp is invalid or the order of capture, callback, preparation, sink acceptance and first delivery is impossible, fail the run. Do not print negative latency statistics.
+- Count complete windows by their absolute deadlines. A delivery at a deadline belongs to the next window. Read the video effects and conditions before the final wait for client frames.
+- Tests: `BenchmarkDurationTests.duration` and `FrameMeasurementTests.duplicatePublication`, `preciseTimestamps`, `invalidOrder`, `absoluteDeadlines` and `endBeforeDrain`.
+
 #### Scenario: a measurement window
 
 - When the measurement runs with the built-in camera
 - Then the report gives p50, p95, and the maximum of each stage, the new client frames in each window of 60 seconds, the longest gap between them or an edge of the window, the count of the records that the measurement holds, and the count of published frames that did not reach the client
-- The report is valid when the client receives at least one new frame in the window and the host published each new client timestamp in that window. A valid report shows `PASS` and returns status 0. An invalid report shows `FAIL` and returns status 1. This check does not certify the performance targets
+- For a valid report, the times must pass the checks above. The client must receive at least one new frame in the window. Each new client timestamp in the window must match a publication in the run. A valid report shows `PASS` and returns status 0. An invalid report shows `FAIL` and returns status 1. This check does not certify the performance targets
 - Test: the run on the machine
 
 #### Scenario: the statistics
@@ -201,6 +227,12 @@ The launch argument `--measure <seconds>` starts the host without a window. One 
 ### Requirement: a global shortcut starts the bypass
 
 REQ-14 of [REQUIREMENTS.md](../REQUIREMENTS.md). The host registers one shortcut with the Carbon hot key API, which is the fixed mechanism of [ARCHITECTURE.md](../ARCHITECTURE.md) sections 2 and 10.2. The shortcut starts the bypass and does not end it. The window of the host shows the shortcut, or the status of the system when the registration fails, and has a switch for the bypass. The host counts each frame that it publishes in bypass as `bypassed`. The argument `--bypass` starts a measurement in bypass.
+
+#### Scenario: the bypass changes during publication or shutdown
+
+- A switch update and the final buffer selection with sink enqueue cannot overlap. After an update returns, the next publication uses the new cause or keeps the source if the frame started in bypass.
+- At stop, reject new effect observations. Drain callbacks and invalidate the old frame epoch before clearing Center Stage.
+- Tests: `BypassSwitchTests.atomicPublication` and `CaptureMonitorTests.stopOrder`.
 
 #### Scenario: frames in bypass
 

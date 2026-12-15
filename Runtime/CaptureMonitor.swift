@@ -38,9 +38,11 @@ final class CaptureMonitor: @unchecked Sendable {
         }
     }
 
-    func stop() {
+    /// Freeze the effects while capture callbacks drain and the owner invalidates the epoch.
+    func stop(drain: () -> Void = {}) {
+        lock.withLock { active = false }
+        drain()
         lock.withLock {
-            active = false
             currentEffects = [:]
             handler?([:])
         }

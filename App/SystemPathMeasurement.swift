@@ -13,7 +13,7 @@ enum SystemPathMeasurement {
     private static let throughputWindow = 60.0
 
     static func run(seconds text: String) -> Never {
-        guard let seconds = Double(text), seconds.isFinite, seconds > 0 else {
+        guard let seconds = BenchmarkDuration.seconds(text) else {
             print("usage: --measure <seconds>")
             exit(2)
         }
@@ -65,16 +65,22 @@ enum SystemPathMeasurement {
         return thermal
     }
 
-    /// The client of the virtual camera that the measurement reads.
-    private static func startClient(of virtual: AVCaptureDevice, for recorder: Recorder) throws -> AVCaptureSession {
-        let client = AVCaptureSession()
-        let output = AVCaptureVideoDataOutput()
-        output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: VirtualCamera.pixelFormat]
-        output.setSampleBufferDelegate(recorder, queue: DispatchQueue(label: "measure.client"))
-        try client.addInput(AVCaptureDeviceInput(device: virtual))
-        client.addOutput(output)
-        client.startRunning()
-        return client
+    private struct Readings {
+        let start: Double
+        let before: Conditions
+        let thermal: [String]
+        let snapshot: WindowSnapshot<Conditions>
+
+        init(seconds: Double, capture: CameraCapture, client: CameraClient) {
+            Thread.sleep(forTimeInterval: warmUp)
+            start = hostSeconds()
+            before = Conditions()
+            thermal = waitWithThermalStates(until: start + seconds)
+            snapshot = WindowSnapshot(effects: CameraCapture.names(of: capture.effects), conditions: Conditions()) {
+                Thread.sleep(forTimeInterval: 0.5)
+                client.stop()
+            }
+        }
     }
 
     private static func measure(seconds: Double) throws -> MeasurementReport {
@@ -88,35 +94,29 @@ enum SystemPathMeasurement {
         }
         let capture = CameraCapture { passthrough.process($0) }
         capture.onEffects = { bypass.set(.centerStage, $0["centerStage"] == true) }
+        capture.onDrain = { passthrough.advanceEpoch() }
         passthrough.advanceEpoch()
         try sink.start()
-        try capture.start(cameraID: camera.id)
-        // The stages from the capture timestamp are valid only when that timestamp is on the host clock.
-        guard capture.usesHostClock else { throw CaptureError.cannotConfigure }
+        let readings: Readings
+        do {
+            defer {
+                capture.stop()
+                sink.stop()
+            }
+            try capture.start(cameraID: camera.id)
+            guard capture.usesHostClock else { throw CaptureError.cannotConfigure }
+            let client = try CameraClient(device: virtual, delegate: recorder, label: "measure.client")
+            readings = Readings(seconds: seconds, capture: capture, client: client)
+        }
 
-        let client = try startClient(of: virtual, for: recorder)
-
-        Thread.sleep(forTimeInterval: warmUp)
-        let (start, before) = (hostSeconds(), Conditions())
-        let end = start + seconds
-        let thermal = waitWithThermalStates(until: end)
-        let after = Conditions()
-        // The last frames of the window need time to reach the client.
-        Thread.sleep(forTimeInterval: 0.5)
-        let effects = CameraCapture.names(of: capture.effects)
-        client.stopRunning()
-        capture.stop()
-        passthrough.advanceEpoch()
-        sink.stop()
-
-        let report = recorder.report(start: start, end: end, window: throughputWindow)
+        let report = recorder.report(start: readings.start, end: readings.start + seconds, window: throughputWindow)
         let text = [
             "MEASURED \(Date().formatted(.iso8601)), window \(seconds) s after \(warmUp) s of warm-up",
             "camera: \(camera.name), \(VirtualCamera.width) x \(VirtualCamera.height), capture timestamps on the host clock",
             "proxy graphs in the frame path: \(proxies.map { "compute units \($0.name)" } ?? "none"), bypass: \(CommandLine.arguments.contains("--bypass"))",
-            "video effects of macOS at the end of the window: \(effects)",
-            Conditions.fixed, "start: \(before.text)", "end: \(after.text)",
-            "thermal state at the start, after each minute, and at the end: \(FrameStatistics.runs(thermal))",
+            "video effects of macOS at the end of the window: \(readings.snapshot.effects)",
+            Conditions.fixed, "start: \(readings.before.text)", "end: \(readings.snapshot.conditions.text)",
+            "thermal state at the start, after each minute, and at the end: \(FrameStatistics.runs(readings.thermal))",
             report.text,
             "host outcomes of the complete run: "
                 + passthrough.timings.summary().outcomes.sorted { $0.key.rawValue < $1.key.rawValue }
@@ -126,88 +126,22 @@ enum SystemPathMeasurement {
     }
 }
 
-/// The times of one published frame, in seconds of the host clock.
-struct PublishedFrame {
-    let timestamp: CMTime
-    /// The capture callback received the frame.
-    let arrival: Double
-    /// The GPU wrote the output buffer.
-    let prepared: Double
-    /// The sink accepted the frame.
-    let enqueued: Double
-    let gpuSeconds: Double
-    /// The proxy calls of the frame, when the proxies are in the frame path.
-    let proxy: ProxyStage.Times?
-}
-
 /// Collects the host times and the client times of each frame. The presentation timestamp links the two.
 private final class Recorder: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
     private let lock = NSLock()
-    private var published: [Int64: PublishedFrame] = [:]
-    /// The first time that the client received each timestamp.
-    private var receipts = ClientReceipts()
-
-    /// A timestamp that is not a number gets a key that no published frame has, so the report fails.
-    private static func key(_ timestamp: CMTime) -> Int64 {
-        Int64(exactly: (timestamp.seconds * 1e6).rounded()) ?? .min
-    }
+    private var measurement = FrameMeasurement()
 
     func published(_ frame: PublishedFrame) {
-        let key = Self.key(frame.timestamp)
-        guard key != .min else { return }
-        lock.withLock { published[key] = frame }
+        lock.withLock { measurement.publish(frame) }
     }
 
     func captureOutput(_: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from _: AVCaptureConnection) {
         let now = hostSeconds()
-        let key = Self.key(sampleBuffer.presentationTimeStamp)
-        lock.withLock { receipts.record(key, at: now) }
+        lock.withLock { measurement.receive(sampleBuffer.presentationTimeStamp, at: now) }
     }
 
     func report(start: Double, end: Double, window: Double) -> MeasurementReport {
-        let (published, received, repeated) = lock.withLock {
-            (self.published, receipts.first, receipts.repeated)
-        }
-        let frames = published.filter { $0.value.arrival >= start && $0.value.arrival < end }
-        let matched = frames.compactMap { key, frame in received[key].map { (frame, $0) } }
-        let client = ClientWindow(published: published, received: received, interval: start..<end, window: window)
-        let gap = String(format: "%.1f ms", client.gap * 1000)
-        let text = [
-            "frames: published by the host \(frames.count), received by the client with the same timestamp \(matched.count), client frames with an unknown timestamp \(client.unknown), repeated client frames in the complete run \(repeated)",
-            "new client frames in each \(Int(window)) s window: \(client.counts), longest gap between new client frames or an edge of the window: \(gap)",
-            // The footprint of the process includes these records.
-            "records of the measurement in the complete run: \(published.count) published frames, \(received.count) client frames",
-            "stage, ms: p50 / p95 / max",
-            line("capture timestamp to capture callback", frames.values.map { $0.arrival - $0.timestamp.seconds }),
-            line(
-                "frame preparation: capture callback to finished output buffer",
-                frames.values.map { $0.prepared - $0.arrival }),
-            line("  of that, GPU", frames.values.map(\.gpuSeconds)),
-            line("  of that, proxy estimator call", frames.values.compactMap(\.proxy?.estimator)),
-            line("  of that, proxy generator call", frames.values.compactMap(\.proxy?.generator)),
-            line("  of that, copies between textures and tensors", frames.values.compactMap(\.proxy?.copies)),
-            line(
-                "sink: finished output buffer to accepted by the sink", frames.values.map { $0.enqueued - $0.prepared }),
-            line("capture timestamp to accepted by the sink", frames.values.map { $0.enqueued - $0.timestamp.seconds }),
-            line("transport: accepted by the sink to client callback", matched.map { $1 - $0.enqueued }),
-            line("complete: capture callback to client callback", matched.map { $1 - $0.arrival }),
-            line(
-                "frame age at the client: capture timestamp to client callback",
-                matched.map { $1 - $0.timestamp.seconds }),
-            "published frames that did not reach the client: \(frames.count - matched.count)",
-            // The join by timestamp is valid only when the client shows no frame that the host did not publish.
-            client.valid
-                ? "PASS: each client frame has the timestamp of a published frame"
-                : "FAIL: the client frames do not agree with the published frames",
-        ].joined(separator: "\n")
-        return MeasurementReport(text: text, valid: client.valid)
-    }
-
-    private func line(_ name: String, _ seconds: [Double]) -> String {
-        guard let p50 = FrameStatistics.percentile(seconds, 0.5), let p95 = FrameStatistics.percentile(seconds, 0.95),
-            let max = seconds.max()
-        else { return "\(name): no frames" }
-        return String(format: "%@: %.2f / %.2f / %.2f", name, p50 * 1000, p95 * 1000, max * 1000)
+        lock.withLock { measurement }.report(start: start, end: end, window: window)
     }
 }
 

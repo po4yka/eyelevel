@@ -38,6 +38,14 @@ A proxy graph has the tensors and the operators of a planned network, and weight
 - Then the export fails and keeps the previous set of models. The exporter first writes all packages and compiled models to a temporary directory. It replaces the complete set in one operation on macOS. It refuses to replace a directory with unrelated files
 - Tests: `test_state_signal_above_noise`, `test_invalid_outputs`, and `test_publish_complete_set` in `Export/tests/test_export.py`
 
+#### Scenario: a previous export contains other data
+
+- Given an empty directory or no directory, the exporter can publish the first set. It writes the paths of all directories and files and a SHA-256 digest of each file to `.export.json`
+- When a later export finds a file in place of a package, a symbolic link, a missing inventory, or a change to a file or directory at any depth
+- Then it refuses to replace the set. Move an old set without an inventory to another location before the next export
+- If the previous set changes between the check and the exchange, the exporter keeps that set in the temporary directory and prints its path
+- Tests: `test_preserve_unrelated_content`, `test_dangling_target`, and `test_concurrent_edit` in `Export/tests/test_export.py`
+
 #### Scenario: the contract and the state branch in PyTorch
 
 - When the proxy generator or the dispatch proxy gets the fixed inputs
@@ -53,6 +61,18 @@ A proxy graph has the tensors and the operators of a planned network, and weight
 ### Requirement: the host measures the calls of the proxies
 
 The launch argument `--measure-inference <directory> <seconds>` starts the host without a window and without a camera. For each of the compute units `cpuOnly`, `cpuAndGPU`, `cpuAndNeuralEngine`, and `all`, the host loads the three compiled models and starts one frame each 1/30 s. A frame is one estimator call, then one generator call, then one call of the dispatch proxy. The `state_out` of a generator call is the `state_in` of the next one. The time of the estimator call and of the generator call includes the construction of its input provider. The dispatch proxy uses the provider of the generator. The report gives p50, p95, and the maximum of each call and of the first two calls together, the count of frames whose three calls are not complete at the next start, and the test conditions at the start and at the end of each compute unit. The measured values are in [ROADMAP.md](../ROADMAP.md) section 2.2. After a frame that ends after the start time of the next frame, the next start is the first start time that is not in the past, so the calls do not run as a series without a pause.
+
+#### Scenario: the measurement has no valid window
+
+- When the requested duration per compute unit is not finite, is zero or less, or exceeds one day, the host exits with status 2
+- When no frame starts in the window after warm-up, the host reports a failure and exits with status 1
+- Tests: `BenchmarkDurationTests.duration` and `BenchmarkDurationTests.emptyWindow`
+
+#### Scenario: the host checks the outputs after the calls
+
+- When the dispatch call finishes by the next start time but the output checks finish later
+- Then the host counts the frame as on time. It reports the time of the checks separately. In the system path, the copy time includes only the input and output transfers and their format conversions
+- Test: `BenchmarkDurationTests.proxyTiming`
 
 #### Scenario: the generator has an invalid output
 
@@ -79,5 +99,5 @@ With the arguments `--measure <seconds> --proxies <directory> <compute units>` t
 #### Scenario: a measurement with the proxies
 
 - When the measurement runs with the proxies and the built-in camera
-- Then the report has the lines of the proxy estimator call, the proxy generator call, and the copies, and it shows `PASS`
+- Then the report has the lines of the proxy estimator call, the proxy generator call, the output checks, and the copies, and it shows `PASS`
 - Test: the run on the machine. No unit test runs the proxy calls in the frame path

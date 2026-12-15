@@ -1,10 +1,10 @@
 import Foundation
 
-struct ClientReceipts {
-    private(set) var first: [Int64: Double] = [:]
+struct ClientReceipts<Key: Hashable> {
+    private(set) var first: [Key: Double] = [:]
     private(set) var repeated = 0
 
-    mutating func record(_ key: Int64, at time: Double) {
+    mutating func record(_ key: Key, at time: Double) {
         if first[key] == nil { first[key] = time } else { repeated += 1 }
     }
 }
@@ -16,7 +16,9 @@ struct ClientWindow {
     let gap: Double
     let valid: Bool
 
-    init<Frame>(published: [Int64: Frame], received: [Int64: Double], interval: Range<Double>, window: Double) {
+    init<Key: Hashable, Frame>(
+        published: [Key: Frame], received: [Key: Double], interval: Range<Double>, window: Double
+    ) {
         let deliveries = received.filter { interval.contains($0.value) }
         let known = deliveries.compactMap { published[$0.key] == nil ? nil : $0.value }
         unknown = deliveries.count - known.count
@@ -62,5 +64,17 @@ struct CaptureWindow {
     mutating func drop(at time: Double) {
         guard let start = arrivals.first, let end, time >= start, time < end else { return }
         dropped += 1
+    }
+}
+
+/// Take both readings before allowing the last frames to reach the client.
+struct WindowSnapshot<Conditions> {
+    let effects: String
+    let conditions: Conditions
+
+    init(effects: String, conditions: Conditions, drain: () -> Void) {
+        self.effects = effects
+        self.conditions = conditions
+        drain()
     }
 }

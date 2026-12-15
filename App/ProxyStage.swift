@@ -5,13 +5,7 @@ import Metal
 /// The scheduler has one active frame, so one frame uses the textures and the tensors at a time.
 /// shortcut: the state is not reset at an epoch change and has no revision, add the rules of ARCHITECTURE.md section 8.5 with the first trained generator.
 final class ProxyStage: @unchecked Sendable {
-    /// Seconds of each part of one frame.
-    struct Times {
-        /// Crop texture to the input tensor, and output tensor to the generated texture.
-        let copies: Double
-        let estimator: Double
-        let generator: Double
-    }
+    typealias Times = ProxyTimes
 
     /// The renderer writes the crop here.
     let crop: MTLTexture
@@ -78,6 +72,7 @@ final class ProxyStage: @unchecked Sendable {
         let generatedAt = hostSeconds()
         let validated = try ProxyContract(output)
         state = validated.state
+        let timing = ProxyTiming(completed: generatedAt, validated: hostSeconds())
         pixels.withUnsafeMutableBufferPointer { pixels in
             validated.image.withUnsafeBufferPointer(ofType: Float16.self) { planes in
                 for index in 0..<count {
@@ -88,7 +83,8 @@ final class ProxyStage: @unchecked Sendable {
         }
         generated.replace(region: region, mipmapLevel: 0, withBytes: pixels, bytesPerRow: bytesPerRow)
         return Times(
-            copies: copied - start + hostSeconds() - generatedAt, estimator: estimated - copied,
-            generator: generatedAt - estimated)
+            copies: timing.copies(inputSeconds: copied - start, outputFinished: hostSeconds()),
+            estimator: estimated - copied,
+            generator: generatedAt - estimated, validation: timing.validation)
     }
 }

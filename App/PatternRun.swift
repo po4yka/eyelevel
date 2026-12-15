@@ -3,7 +3,7 @@
 /// Publishes the test pattern to the sink in the pixel format of the source profile, without a camera. Client check `pattern` and a call client read it.
 enum PatternRun {
     static func run(seconds text: String) -> Never {
-        guard let seconds = Double(text), seconds.isFinite, seconds > 0 else {
+        guard let seconds = BenchmarkDuration.seconds(text) else {
             print("usage: --pattern <seconds>")
             exit(2)
         }

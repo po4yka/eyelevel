@@ -19,6 +19,10 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     /// Gets the state of the video effects after the start and at each change, on a thread of the system. Set it before `start`.
     var onEffects: (@Sendable ([String: Bool]) -> Void)?
 
+    /// Invalidate the frame epoch before the monitor clears its last effects.
+    var onDrain: (@Sendable () -> Void)?
+    private(set) var finalStatus: CaptureMonitor.Status?
+
     /// `onDrop` gets each frame that the session did not give to `onFrame`, on the capture queue.
     init(
         onFrame: @escaping @Sendable (CMSampleBuffer) -> Void, onDrop: (@Sendable (CMSampleBuffer) -> Void)? = nil
@@ -49,6 +53,7 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     }
 
     func start(cameraID: String) throws {
+        finalStatus = nil
         guard cameraID != VirtualCamera.deviceID.uuidString, let device = AVCaptureDevice(uniqueID: cameraID) else {
             throw CaptureError.cameraNotFound
         }
@@ -63,15 +68,13 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         ]
         output.setSampleBufferDelegate(self, queue: queue)
 
-        session.beginConfiguration()
-        session.sessionPreset = .hd1280x720
-        guard session.canAddInput(input), session.canAddOutput(output) else {
-            session.commitConfiguration()
-            throw CaptureError.cannotConfigure
+        do {
+            session.beginConfiguration()
+            defer { session.commitConfiguration() }
+            guard session.canSetSessionPreset(.hd1280x720) else { throw CaptureError.cannotConfigure }
+            session.sessionPreset = .hd1280x720
+            try session.attach(input, output: output)
         }
-        session.addInput(input)
-        session.addOutput(output)
-        session.commitConfiguration()
         _ = Self.holdFrameRate(of: device)
         self.device = device
         observe(device)
@@ -167,7 +170,14 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     /// Returns after the last frame callback.
     func stop() {
         dispatchPrecondition(condition: .notOnQueue(queue))
-        monitor.stop()
+        finalStatus = status
+        monitor.stop {
+            drainSession()
+            onDrain?()
+        }
+    }
+
+    private func drainSession() {
         for token in notifications { NotificationCenter.default.removeObserver(token) }
         notifications = []
         for observation in observations { observation.invalidate() }

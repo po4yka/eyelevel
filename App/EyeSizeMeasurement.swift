@@ -4,7 +4,7 @@ import Vision
 /// Measures the size of the eyes in pixels at each capture format of each camera. It stores no frame.
 enum EyeSizeMeasurement {
     static func run(seconds text: String) -> Never {
-        guard let seconds = Double(text), seconds.isFinite, seconds > 0 else {
+        guard let seconds = BenchmarkDuration.seconds(text) else {
             print("usage: --eye-size <seconds for each format>")
             exit(2)
         }
@@ -34,8 +34,11 @@ enum EyeSizeMeasurement {
     ) async {
         let label = FormatCapture.name(format.formatDescription.dimensions)
         let latest = LatestFrame()
-        guard let capture = FormatCapture(format, of: device, onFrame: { latest.put($0.imageBuffer) }) else {
-            print("  \(label): the session cannot use the camera")
+        let capture: FormatCapture
+        do {
+            capture = try FormatCapture(format, of: device, onFrame: { latest.put($0.imageBuffer) })
+        } catch {
+            print("  \(label): \(error.localizedDescription)")
             return
         }
 

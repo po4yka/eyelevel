@@ -22,3 +22,8 @@ Tests/AvatarTests/ docs/specs/avatar-proxy.md
 App/AvatarMeasurement.swift docs/specs/avatar-proxy.md
 App/ProxyContract.swift docs/specs/proxy-graphs.md
 Tests/AvatarTests/ProxyContractTests.swift docs/specs/proxy-graphs.md
+Benchmarks/ProxyTimes.swift docs/specs/proxy-graphs.md
+Benchmarks/BenchmarkDuration.swift docs/specs/proxy-graphs.md
+Benchmarks/BenchmarkDuration.swift docs/specs/avatar-proxy.md
+Tests/BenchmarksTests/BenchmarkDurationTests.swift docs/specs/proxy-graphs.md
+Tests/BenchmarksTests/BenchmarkDurationTests.swift docs/specs/avatar-proxy.md

@@ -32,6 +32,7 @@ struct RecordingLimits {
                 throw RecorderError.file("broken symbolic link")
             }
         }
+        try checkLocal(root)
         var ancestor = root
         while true {
             if manager.fileExists(atPath: ancestor.appendingPathComponent(".git").path) {
@@ -45,6 +46,29 @@ struct RecordingLimits {
             ancestor.deleteLastPathComponent()
         }
         return root
+    }
+
+    private static func checkLocal(_ directory: URL) throws {
+        var existing = directory
+        while !FileManager.default.fileExists(atPath: existing.path) {
+            guard existing.path != "/" else { throw RecorderError.file("cannot check recording volume") }
+            existing.deleteLastPathComponent()
+        }
+        let values = try existing.resourceValues(forKeys: [.volumeIsLocalKey, .isUbiquitousItemKey])
+        try validate(directory, volume: values)
+    }
+
+    static func validate(_ directory: URL, volume: URLResourceValues) throws {
+        guard case true? = volume.volumeIsLocal, volume.isUbiquitousItem != true,
+            directory.pathComponents.contains("data"), !isSyncPath(directory)
+        else { throw RecorderError.file("use a local data/ directory outside cloud storage") }
+    }
+
+    private static func isSyncPath(_ directory: URL) -> Bool {
+        let providers = ["cloudstorage", "mobile documents", "dropbox", "onedrive", "google drive", "icloud drive"]
+        return directory.pathComponents.contains { part in
+            providers.contains { part.lowercased().hasPrefix($0) }
+        }
     }
 
     private static func checkIgnored(_ directory: URL, checkout: URL) throws {

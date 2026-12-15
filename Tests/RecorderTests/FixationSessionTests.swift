@@ -71,7 +71,8 @@ struct FixationSessionTests {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         let session = TargetSession(
-            displayName: "Display", widthPoints: 1728, heightPoints: 1117, topInsetPoints: 38, widthPixels: 3456,
+            sessionID: UUID(), displayName: "Display", widthPoints: 1728, heightPoints: 1117, topInsetPoints: 38,
+            widthPixels: 3456,
             heightPixels: 2234,
             widthMillimeters: 345, heightMillimeters: 223, symbolPoints: 28, captureTimestampsOnHostClock: true)
         let target = FixationTarget(index: 0, x: 0.05, y: 0.95, orientation: .left)
@@ -100,13 +101,23 @@ struct FixationSessionTests {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         let session = TargetSession(
-            displayName: "Display", widthPoints: 100, heightPoints: 100, topInsetPoints: 0,
+            sessionID: UUID(), displayName: "Display", widthPoints: 100, heightPoints: 100, topInsetPoints: 0,
             widthPixels: 100, heightPixels: 100, widthMillimeters: 100, heightMillimeters: 100,
             symbolPoints: 28, captureTimestampsOnHostClock: true)
         let target = FixationTarget(index: 0, x: 0.5, y: 0.5, orientation: .up)
         let shown = TargetEvent(kind: .shown, hostSeconds: 1, target: target)
         let response = TargetEvent(kind: .answered, hostSeconds: 2, target: target, answer: .up)
+        let offGrid = FixationTarget(index: 0, x: 0, y: 0.5, orientation: .up)
+        let next = FixationTarget(index: 1, x: 0.05, y: 0.5, orientation: .up)
         for events in [
+            [
+                TargetEvent(kind: .shown, hostSeconds: 1, target: offGrid),
+                TargetEvent(kind: .ended, hostSeconds: 2, target: offGrid),
+            ],
+            [
+                shown, response, TargetEvent(kind: .shown, hostSeconds: 2, target: next),
+                TargetEvent(kind: .ended, hostSeconds: 3, target: next),
+            ],
             [response], [shown], [shown, shown],
             [shown, TargetEvent(kind: .answered, hostSeconds: 2, target: target)],
             [shown, TargetEvent(kind: .answered, hostSeconds: 0, target: target, answer: .up)],

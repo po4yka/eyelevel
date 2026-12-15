@@ -8,12 +8,12 @@ The recordings for training need the exact pixels of the capture buffer and thei
 
 ## Invariants
 
-- A recording has the face of the user. It starts only on the explicit launch argument `--record`, and the user gives the directory. The user gives an absolute local path without parent references ([DATA_AND_TRAINING.md](../DATA_AND_TRAINING.md) section 1). The recorder resolves symbolic links before it requests camera access. In a checkout, it accepts only a directory in the top-level `data/` tree that passes `git check-ignore`. It also accepts a local directory outside a checkout. Git ignores each recording file name in this project. The files are readable only by the user. The recorder sends nothing and logs no image.
+- A recording has the face of the user. It starts only on the explicit launch argument `--record`, and the user gives the directory. The user gives an absolute local path without parent references ([DATA_AND_TRAINING.md](../DATA_AND_TRAINING.md) section 1). The recorder resolves symbolic links before it requests camera access. In a checkout, it accepts only a directory in the top-level `data/` tree that passes `git check-ignore`. Outside a checkout, it also requires a directory in a `data/` tree. The nearest existing directory must be on a known local volume. The recorder rejects iCloud items and known sync paths. It checks the path again after it makes the directory. Git ignores each recording file name in this project. The files are readable only by the user. The recorder sends nothing and logs no image.
 - The stored pixels are the rows of each plane of the buffer that the capture output gives, without the row padding. The capture output can scale or convert the camera format before that (see the not goals). Each plane is stored with LZFSE, or without compression when LZFSE does not make it smaller. The recorder adds no lossy step.
 - Each frame has the SHA-256 of its plane rows before compression. The bit-exact test decodes each frame and compares the hash.
 - The recorder stores the frames in the capture callback, on the capture queue. It has no queue of frames. When the disk is slow, the capture session drops frames, and the recorder writes each dropped frame to the index.
 - A recording is never written over. A directory that has a file of a recording is refused.
-- A complete stream ends with an end record. A stream that stopped before its end has none, and the bit-exact test fails for it. A loss of focus that exceeds the limit closes both files and the target log before the command reports a failure.
+- A complete stream ends with an end record. A stream that stopped before its end has none, and the bit-exact test fails for it. A capture error, an interruption, a storage error, a change of the fixation display, or a loss of focus that exceeds the limit stops the recording. The index gets no end record.
 - The recorder does not run Vision and does not change the frame.
 
 ## Not goals of this part
@@ -34,13 +34,13 @@ The recordings for training need the exact pixels of the capture buffer and thei
 A stream is one directory with two files.
 
 - `frames.bin`: the planes of all frames, one after the other.
-- `index.jsonl`: one JSON object on each line, in capture order. An object has `frame` or `dropped`. The last line of a complete stream has `end`, with the count of frames, the count of dropped frames, the size of `frames.bin`, and `indexSHA256`. This field is the lowercase hexadecimal SHA-256 of the exact bytes of all previous lines, including each LF. Each line ends with LF. The reader rejects previous streams without this field. The hash detects accidental changes. It does not authenticate the writer.
+- `index.jsonl`: one JSON object on each line, in capture order. An object has `frame` or `dropped`. The last line of a complete stream has `end`, with the count of frames, the count of dropped frames, the size of `frames.bin`, the session UUID `sessionID`, `targetsSHA256`, and `indexSHA256`. The field `targetsSHA256` is the lowercase hexadecimal SHA-256 of the complete target file, including each LF, or the string `none` for a recording without targets. For `indexSHA256`, start with the exact bytes of all previous lines, including each LF. Append the uppercase UUID string, LF, the value of `targetsSHA256`, and LF as UTF-8. Calculate the SHA-256 of these bytes and use lowercase hexadecimal. Each line ends with LF. The reader rejects previous streams without these fields. The hash detects accidental changes. It does not authenticate the writer.
 
 A `frame` has `index`, the presentation timestamp as `presentationValue` and `presentationTimescale`, `hostSeconds` (the host clock at the capture callback), `pixelFormat` (the four-character code as a number), `sha256`, `attachments` (the propagated attachments of the buffer as text, with the color keys), `effects` (the state of the macOS video effects on the camera), and `planes`. A plane has `width`, `height`, `bytesPerRow`, `offset` and `storedLength` in `frames.bin`, and `rawLength`. When `storedLength` is equal to `rawLength`, the plane has no compression.
 
 A `dropped` has the presentation timestamp and the `reason` that the capture session gives.
 
-A session with fixation targets has one more file in the directory above the streams, `targets.jsonl`. Its first line has `session`: the name of the display, its size in points, in pixels of the display mode, and in millimeters as the display reports it, the height in points of the camera housing at the top of the screen (`topInsetPoints`), the diameter of the symbol in points, and `captureTimestampsOnHostClock`. Each next line has `event`: `kind` (`shown`, `answered`, `timeout`, `interrupted`, or `ended`), `hostSeconds`, the `target` with its `index`, its center `x` as a fraction of the screen width from the left, its center `y` as a fraction of the screen height below the camera housing, from the top, and its `orientation`, and for an answer the `answer`. An answer is correct when it is equal to the orientation. An `answered`, a `timeout`, an `interrupted`, and an `ended` event remove the symbol. `interrupted` is the loss of the keyboard by the window with a symbol on the screen. `ended` is the end of the recording with a symbol on the screen. The last line of a complete log has `end` with the count of events.
+A session with fixation targets has one more file in the directory above the streams, `targets.jsonl`. Its first line has `session`: the same `sessionID` as the stream, the name of the display, its size in points, in pixels of the display mode, and in millimeters as the display reports it, the height in points of the camera housing at the top of the screen (`topInsetPoints`), the diameter of the symbol in points, and `captureTimestampsOnHostClock`. Each next line has `event`: `kind` (`shown`, `answered`, `timeout`, `interrupted`, or `ended`), `hostSeconds`, the `target` with its `index`, its center `x` as a fraction of the screen width from the left, its center `y` as a fraction of the screen height below the camera housing, from the top, and its `orientation`, and for an answer the `answer`. An answer is correct when it is equal to the orientation. An `answered`, a `timeout`, an `interrupted`, and an `ended` event remove the symbol. `interrupted` is the loss of the keyboard by the window with a symbol on the screen. `ended` is the end of the recording with a symbol on the screen. The last line of a complete log has `end` with the count of events.
 
 ## Requirements
 
@@ -121,13 +121,31 @@ With `--targets <count>` after the arguments of `--record`, a window on the comp
 
 ### Requirement: the host records the first camera on a command
 
-The launch argument `--record <directory> <seconds>` starts the host without a window, or with the target window when `--targets` is given. It records the first camera to `<directory>/<start time>/<camera name>/`, then prints the count of frames and of dropped frames, the raw size and the stored size, the time to store one frame, and the result of the bit-exact test on the new stream. The launch argument `--verify <stream directory>` runs only the bit-exact test. When the session of the stream has a target log, the test reads it too. The process ends with status 0 only when each frame passes, the stream structure has no fault, the target log is complete or absent, and the stream has a frame. A frame without an image buffer goes to the index as a dropped frame.
+The launch argument `--record <directory> <seconds>` starts the host without a window, or with the target window when `--targets` is given. It records the first camera to `<directory>/<start time>/<camera name>/`, then prints the count of frames and of dropped frames, the raw size and the stored size, the time to store one frame, and the result of the bit-exact test on the new stream. The launch argument `--verify <stream directory>` runs only the bit-exact test. When the session of the stream has a target log, the test reads it too. The process ends with status 0 only when each frame passes, the stream structure has no fault, the target log agrees with the end record, and the stream has a frame. A frame without an image buffer goes to the index as a dropped frame.
+
+#### Scenario: the target file belongs to this recording
+
+- When a target file is missing, unexpected, from a different session, or has a changed answer, verification fails
+- When a target interval does not overlap the interval from the first frame callback to the last, verification fails. The reader also rejects a position outside the grid, a second symbol before the pause ends, and a presentation time that goes backwards across frames or drops
+- Test: `RecordingIntegrityTests.targetBinding`, `RecordingIntegrityTests.invalidSession`, `FixationSessionTests.malformedEvents`
+
+#### Scenario: the recording fails after a frame
+
+- When the camera disconnects, capture stops or stalls, or a write fails, the recorder stops at the next check. It checks on each target timer tick or at intervals of at most 50 ms without targets. It checks the final camera status and storage error after the last callback
+- Then the command reports a failure and a later verification fails
+- Test: `RecordingIntegrityTests.interruptedRecording`, `CaptureMonitorTests.health`
+
+#### Scenario: the display or target window changes
+
+- When the screen configuration changes, the recorder compares the display ID, display mode, dimensions, and top inset to the initial values. It also checks that the window still covers that display
+- Then a mismatch stops the recording with a failure
+- Test: `RecordingIntegrityTests.displayChange` checks the comparison. A change of the physical display during a recording needs a run on the machine
 
 #### Scenario: the recorder checks the request before it asks for camera access
 
 - When the duration is nonfinite, nonpositive or longer than one day, the target count is outside 1 through 10000, or the path is invalid, the recorder rejects the request
 - The duration and count limits are design values that bound the timer and the target plan
-- Test: `FixationSessionTests.limits`
+- Test: `FixationSessionTests.limits`, `RecordingIntegrityTests.localStorage`
 
 #### Scenario: a recording from the camera
 

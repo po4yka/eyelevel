@@ -147,11 +147,7 @@ final class Passthrough: @unchecked Sendable {
             CVPixelBufferPoolCreatePixelBufferWithAuxAttributes(kCFAllocatorDefault, pool, poolLimit, &created)
                 == kCVReturnSuccess, let output = created
         else { return nil }
-        // The output metadata must agree with its pixels: the pixels keep the color of the source, so the attachments are a copy.
-        CVBufferRemoveAllAttachments(output)
-        if let attachments = CVBufferCopyAttachments(source, .shouldPropagate) {
-            CVBufferSetAttachments(output, attachments, .shouldPropagate)
-        }
+        FrameColor.copyAttachments(from: source, to: output)
         return output
     }
 
@@ -183,14 +179,17 @@ final class Passthrough: @unchecked Sendable {
     ) -> FrameOutcome {
         guard case .success(let gpuSeconds) = result else { return .renderFailed }
         // The hard cut of REQ-14: a frame that was in work when the bypass started is published as its source too.
-        let cause = bypass.cause
-        let bypassed = cause != nil || output === frame.source
-        let buffer = bypassed ? frame.source : output
-        guard let format = try? CMVideoFormatDescription(imageBuffer: buffer),
-            let sample = try? CMSampleBuffer(
-                imageBuffer: buffer, formatDescription: format, sampleTiming: frame.timing),
-            sink.enqueue(sample)
-        else { return .sinkFull }
+        let outcome: FrameOutcome = bypass.withCause { cause in
+            let bypassed = cause != nil || output === frame.source
+            let buffer = bypassed ? frame.source : output
+            guard let format = try? CMVideoFormatDescription(imageBuffer: buffer),
+                let sample = try? CMSampleBuffer(
+                    imageBuffer: buffer, formatDescription: format, sampleTiming: frame.timing),
+                sink.enqueue(sample)
+            else { return .sinkFull }
+            return cause == .centerStage ? .blocked : bypassed ? .bypassed : .published
+        }
+        guard outcome != .sinkFull else { return outcome }
         let enqueued = hostSeconds()
         timings.record([
             ("capture to host", frame.captureToHost),
@@ -202,8 +201,7 @@ final class Passthrough: @unchecked Sendable {
             PublishedFrame(
                 timestamp: timestamp, arrival: timestamp.seconds + frame.captureToHost, prepared: times.prepared,
                 enqueued: enqueued, gpuSeconds: gpuSeconds, proxy: times.proxy))
-        // shortcut: a frame that started with a cause that ended before this point counts as bypassed, pass the cause of the start when the report needs each frame exact.
-        return cause == .centerStage ? .blocked : bypassed ? .bypassed : .published
+        return outcome
     }
 
     private func logColorOnce(_ source: CVPixelBuffer) {

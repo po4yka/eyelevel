@@ -110,3 +110,16 @@ struct FixationSession {
         return TargetEvent(kind: .ended, hostSeconds: now, target: target)
     }
 }
+
+/// The target window must keep the geometry recorded in the session header.
+struct FixationDisplay: Equatable {
+    let id: UInt32
+    let frame: CGRect
+    let topInset: Double
+    let pixels: CGSize
+    let modeID: Int32
+
+    func matches(_ current: Self?, windowDisplay: UInt32?, windowFrame: CGRect) -> Bool {
+        current == self && windowDisplay == id && windowFrame == frame
+    }
+}

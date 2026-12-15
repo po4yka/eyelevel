@@ -18,7 +18,7 @@ struct MeasurementWindowTests {
 
     @Test("A frame first received before the window stays a repeat inside it")
     func repeated() {
-        var receipts = ClientReceipts()
+        var receipts = ClientReceipts<Int>()
         receipts.record(1, at: 9)
         receipts.record(1, at: 10)
         receipts.record(2, at: 11)

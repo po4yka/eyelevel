@@ -29,10 +29,18 @@ enum RecordingLines {
 /// Validates the index and reads one frame at a time.
 struct FrameStreamReader {
     struct Report {
+        var events: [TargetEvent]?
         var frames = 0
         var dropped = 0
         var failed = 0
         var examples: [Int] = []
+
+        func validate(_ end: StreamEnd, size: UInt64, offset: UInt64, indexHash: SHA256) throws {
+            guard frames == end.frames, dropped == end.dropped, size == offset, end.bytes == size,
+                end.indexSHA256
+                    == StreamEnd.checksum(indexHash, sessionID: end.sessionID, targetsSHA256: end.targetsSHA256)
+            else { throw RecorderError.file("index, end record and data do not agree") }
+        }
     }
 
     let directory: URL
@@ -46,27 +54,28 @@ struct FrameStreamReader {
         var report = Report()
         var offset: UInt64 = 0
         var ended = false
-        var lastTime = 0.0
+        var timeline = RecordingTimeline()
         try RecordingLines.read(directory.appendingPathComponent(FrameStreamWriter.indexFile)) { bytes in
             let entry = try decoder.decode(StreamEntry.self, from: bytes)
             guard !ended else { throw RecorderError.file("record after end") }
             switch (entry.frame, entry.dropped, entry.end) {
             case (let frame?, nil, nil):
-                guard frame.index == report.frames, frame.hostSeconds >= lastTime, frame.presentationTimescale > 0
+                guard frame.index == report.frames
                 else { throw RecorderError.file("invalid frame index or time") }
-                lastTime = frame.hostSeconds
+                try timeline.append(
+                    value: frame.presentationValue, scale: frame.presentationTimescale, arrival: frame.hostSeconds)
                 try Self.validate(frame, offset: &offset, size: size)
                 try Self.check(frame, entry: entry, data: data, report: &report, visit: visit)
             case (nil, let drop?, nil):
-                guard drop.presentationTimescale > 0, !drop.reason.isEmpty else {
+                try timeline.append(value: drop.presentationValue, scale: drop.presentationTimescale)
+                guard !drop.reason.isEmpty else {
                     throw RecorderError.file("invalid drop")
                 }
                 report.dropped += 1
                 try visit(entry, [])
             case (nil, nil, let end?):
-                guard report.frames == end.frames, report.dropped == end.dropped, size == offset, end.bytes == size,
-                    end.indexSHA256 == indexHash.finalize().map({ String(format: "%02x", $0) }).joined()
-                else { throw RecorderError.file("index, end record and data do not agree") }
+                try report.validate(end, size: size, offset: offset, indexHash: indexHash)
+                report.events = try timeline.verifyTargets(in: directory.deletingLastPathComponent(), end: end)
                 ended = true
                 try visit(entry, [])
                 return

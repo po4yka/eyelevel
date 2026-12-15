@@ -46,6 +46,12 @@ Candidate C renders the avatar for each frame, inside the generator budget toget
 
 The launch argument `--measure-avatar <seconds for each configuration>` starts the host without a window. A configuration is a number of Gaussians, an image size, and a spread. The image sizes are the crop size of the model contract draft and two times that size. For each configuration the host renders one frame at each frame interval of the source profile, with a model that turns between frames, and it waits for the GPU in each frame. The report gives the number of quads on one pixel, the count of frames, the count of late frames, and the p50 and p95 of the sort, of the encode, of the GPU time that Metal reports, and of the total time of a frame. The first second of a configuration is not in the statistics.
 
+#### Scenario: the measurement has no valid window
+
+- When the requested duration per configuration is not finite, is zero or less, or exceeds one day, the host exits with status 2
+- When no frame starts in the window after warm-up, the host reports a failure and exits with status 1
+- Tests: `BenchmarkDurationTests.duration` and `BenchmarkDurationTests.emptyWindow`
+
 #### Scenario: a run on the machine
 
 - When the measurement runs

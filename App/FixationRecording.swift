@@ -28,6 +28,7 @@ private final class FixationController: NSObject, NSApplicationDelegate {
     /// Design value: the recording fails when the window is not the key window for this time, because the answers go to a different application.
     private static let keyWindowSeconds = 10.0
 
+    private let initialDisplay: FixationDisplay
     private let run: RecordingRun
     private let log: TargetLog
     private var session: FixationSession
@@ -43,12 +44,16 @@ private final class FixationController: NSObject, NSApplicationDelegate {
             let mode = CGDisplayCopyDisplayMode(display)
         else { throw RecorderError.file("no screen for the targets") }
         let millimeters = CGDisplayScreenSize(display)
+        initialDisplay = FixationDisplay(
+            id: display, frame: screen.frame, topInset: screen.safeAreaInsets.top,
+            pixels: CGSize(width: mode.pixelWidth, height: mode.pixelHeight), modeID: mode.ioDisplayModeID)
         self.run = run
         view.topInset = screen.safeAreaInsets.top
         log = try TargetLog(
             directory: directory,
             session: TargetSession(
-                displayName: screen.localizedName, widthPoints: screen.frame.width, heightPoints: screen.frame.height,
+                sessionID: run.sessionID, displayName: screen.localizedName, widthPoints: screen.frame.width,
+                heightPoints: screen.frame.height,
                 topInsetPoints: view.topInset, widthPixels: mode.pixelWidth, heightPixels: mode.pixelHeight,
                 widthMillimeters: millimeters.width, heightMillimeters: millimeters.height,
                 symbolPoints: FixationView.symbolPoints, captureTimestampsOnHostClock: run.usesHostClock))
@@ -83,7 +88,28 @@ private final class FixationController: NSObject, NSApplicationDelegate {
         end()
     }
 
+    func applicationDidChangeScreenParameters(_: Notification) {
+        if !displayMatches { end(failure: "The fixation display changed.") }
+    }
+
+    private var displayMatches: Bool {
+        let key = NSDeviceDescriptionKey("NSScreenNumber")
+        guard let screen = NSScreen.screens.first, let display = screen.deviceDescription[key] as? CGDirectDisplayID,
+            let mode = CGDisplayCopyDisplayMode(display)
+        else { return false }
+        let current = FixationDisplay(
+            id: display, frame: screen.frame, topInset: screen.safeAreaInsets.top,
+            pixels: CGSize(width: mode.pixelWidth, height: mode.pixelHeight), modeID: mode.ioDisplayModeID)
+        return initialDisplay.matches(
+            current, windowDisplay: window.screen?.deviceDescription[key] as? CGDirectDisplayID,
+            windowFrame: window.frame)
+    }
+
     @objc private func tick() {
+        if let failure = run.failure { end(failure: failure) }
+        if window.screen != NSScreen.screens.first || window.frame != initialDisplay.frame {
+            end(failure: "The fixation window changed.")
+        }
         let now = hostSeconds()
         switch run.window.action(at: now, isKeyWindow: window.isKeyWindow) {
         case .end: end()
@@ -119,15 +145,16 @@ private final class FixationController: NSObject, NSApplicationDelegate {
     }
 
     private func end(failure: String? = nil) -> Never {
+        let reason = failure ?? (displayMatches ? nil : "The fixation display changed.")
         record(session.finish(at: hostSeconds()))
         window.orderOut(nil)
         do {
-            try log.close()
+            let digest = try log.close()
+            Recording.end(run, failure: reason, targetsSHA256: digest)
         } catch {
             print("FAIL: \(error.localizedDescription)")
             exit(1)
         }
-        Recording.end(run, failure: failure)
     }
 }
 

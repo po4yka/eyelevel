@@ -14,7 +14,12 @@ final class BypassSwitch: Sendable {
 
     /// Center Stage is first: with it the frame is not applicable for correction, so the frame is not a bypass of the user in the report.
     var cause: BypassCause? {
-        state.withLock { $0.contains(.centerStage) ? .centerStage : $0.first }
+        withCause { $0 }
+    }
+
+    /// Hold the switch from the final buffer selection until the sink accepts or rejects the sample.
+    func withCause<Result>(_ publish: (BypassCause?) -> Result) -> Result {
+        state.withLockUnchecked { publish($0.contains(.centerStage) ? .centerStage : $0.first) }
     }
 
     func set(_ cause: BypassCause, _ isOn: Bool) {

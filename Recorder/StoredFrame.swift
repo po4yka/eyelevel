@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// One plane of a stored frame. The rows have no padding.
@@ -41,7 +42,17 @@ struct StreamEnd: Codable, Equatable {
     let dropped: Int
     /// The size of `frames.bin`.
     let bytes: UInt64
+    let sessionID: UUID
+    let targetsSHA256: String
     let indexSHA256: String
+
+    static let noTargets = "none"
+
+    static func checksum(_ index: SHA256, sessionID: UUID, targetsSHA256: String) -> String {
+        var hash = index
+        hash.update(data: Data("\(sessionID.uuidString)\n\(targetsSHA256)\n".utf8))
+        return hash.finalize().map { String(format: "%02x", $0) }.joined()
+    }
 }
 
 /// One line of `index.jsonl`: a frame or a dropped frame, in capture order, or the end record.
@@ -53,11 +64,13 @@ struct StreamEntry: Codable, Equatable {
 
 enum RecorderError: LocalizedError {
     case unsupportedPixelFormat(UInt32)
+    case incomplete(String)
     case file(String)
 
     var errorDescription: String? {
         switch self {
         case .unsupportedPixelFormat(let format): "The recorder does not store the pixel format \(format)."
+        case .incomplete(let reason): reason
         case .file(let text): "The recording has a file error: \(text)."
         }
     }

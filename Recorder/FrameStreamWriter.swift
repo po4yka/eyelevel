@@ -11,6 +11,7 @@ final class FrameStreamWriter {
     static let framesFile = "frames.bin"
     static let indexFile = "index.jsonl"
 
+    let sessionID = UUID()
     private(set) var frames = 0
     private(set) var dropped = 0
     private(set) var rawBytes = 0
@@ -64,10 +65,13 @@ final class FrameStreamWriter {
     }
 
     /// Writes the end record. Call it only after a recording without an error.
-    func close() throws {
+    func close(targetsSHA256: String = StreamEnd.noTargets) throws {
         try data.close()
-        let digest = indexHash.finalize().map { String(format: "%02x", $0) }.joined()
-        try write(StreamEntry(end: StreamEnd(frames: frames, dropped: dropped, bytes: offset, indexSHA256: digest)))
+        let digest = StreamEnd.checksum(indexHash, sessionID: sessionID, targetsSHA256: targetsSHA256)
+        let end = StreamEnd(
+            frames: frames, dropped: dropped, bytes: offset, sessionID: sessionID,
+            targetsSHA256: targetsSHA256, indexSHA256: digest)
+        try write(StreamEntry(end: end))
         try index.close()
     }
 

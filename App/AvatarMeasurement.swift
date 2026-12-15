@@ -11,7 +11,7 @@ enum AvatarMeasurement {
     private static let spreads: [Float] = [0.5, 1]
 
     static func run(seconds text: String) -> Never {
-        guard let seconds = Double(text), seconds > 0 else {
+        guard let seconds = BenchmarkDuration.seconds(text) else {
             print("usage: --measure-avatar <seconds for each configuration>")
             exit(2)
         }
@@ -52,11 +52,12 @@ enum AvatarMeasurement {
             // The model turns as a head does in a call, so that the order changes between frames.
             let frame = try proxy.render(angle: 0.2 * Float(sin(deadline)))
             if deadline >= windowStart {
-                times.append(frame)
                 if hostSeconds() > deadline + frameInterval { late += 1 }
+                times.append(frame)
             }
             repeat { deadline += frameInterval } while deadline < hostSeconds()
         }
+        try BenchmarkDuration.requireSamples(times.count)
         func stage(_ name: String, _ value: (SplatProxy.Times) -> Double) -> String {
             let values = times.map { value($0) * 1000 }
             let p50 = FrameStatistics.percentile(values, 0.5) ?? .nan

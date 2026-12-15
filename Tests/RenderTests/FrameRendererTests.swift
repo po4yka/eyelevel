@@ -101,19 +101,43 @@ struct FrameRendererTests {
         }
     }
 
-    @Test("A box with an odd origin is rejected")
+    @Test func nonPropagatingColor() throws {
+        let source = try Self.makeBuffer(.black)
+        let output = try Self.makeBuffer(.empty, withColor: false)
+        let keys = [kCVImageBufferYCbCrMatrixKey, kCVImageBufferTransferFunctionKey, kCVImageBufferColorPrimariesKey]
+        for key in keys {
+            let value = try #require(CVBufferCopyAttachment(source, key, nil))
+            CVBufferSetAttachment(source, key, value, .shouldNotPropagate)
+        }
+        let vendor = "vendor" as CFString
+        CVBufferSetAttachment(source, vendor, "private" as CFString, .shouldNotPropagate)
+        CVBufferSetAttachment(output, vendor, "old" as CFString, .shouldPropagate)
+        FrameColor.copyAttachments(from: source, to: output)
+        let expected = try FrameColor(buffer: source)
+        #expect(try FrameColor(buffer: output) == expected)
+        #expect(CVBufferCopyAttachment(output, vendor, nil) == nil)
+        for key in keys {
+            var mode = CVAttachmentMode.shouldNotPropagate
+            _ = CVBufferCopyAttachment(output, key, &mode)
+            #expect(mode == .shouldPropagate)
+        }
+    }
+
+    @Test("A box with an odd or out-of-bounds origin is rejected")
     func oddBox() throws {
         let renderer = try FrameRenderer()
         let source = try Self.makeBuffer(.noise(seed: 3))
         let output = try Self.makeBuffer(.empty)
-        var box = Self.box
-        box.x += 1
-        let error = #expect(throws: RenderError.self) {
-            try renderer.render(source: source, output: output, box: box) { _ in }
-        }
-        guard case .invalidBox = error else {
-            Issue.record("wrong error: \(String(describing: error))")
-            return
+        for (x, y) in [(Self.box.x + 1, Self.box.y), (Int.max - 1, 0), (0, Int.max - 1)] {
+            var box = Self.box
+            (box.x, box.y) = (x, y)
+            let error = #expect(throws: RenderError.self) {
+                try renderer.render(source: source, output: output, box: box) { _ in }
+            }
+            guard case .invalidBox = error else {
+                Issue.record("wrong error: \(String(describing: error))")
+                return
+            }
         }
     }
 

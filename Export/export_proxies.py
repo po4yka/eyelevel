@@ -4,6 +4,8 @@ Run from Export/: uv run python export_proxies.py. Git ignores the output direct
 """
 
 import ctypes
+import hashlib
+import json
 import os
 import shutil
 import tempfile
@@ -143,28 +145,84 @@ def report(name: str, path: Path, model: torch.nn.Module, inputs: tuple[torch.Te
         print(f"  {unit.name}: operations {dict(sorted(usage.items()))}")
 
 
+MANIFEST = ".export.json"
+MODEL_NAMES = {f"{name}.{suffix}" for name in GRAPHS for suffix in ("mlmodelc", "mlpackage")}
+
+
+def inventory(directory: Path) -> str:
+    """Include empty directories and reject links, special files and missing packages."""
+    items = {item.name for item in directory.iterdir() if item.name != MANIFEST}
+    if items != MODEL_NAMES or any(
+        not (directory / name).is_dir(follow_symlinks=False) for name in items
+    ):
+        raise ValueError("Incomplete proxy export or unrelated files")
+    entries: dict[str, str | None] = {}
+
+    def visit(folder: Path) -> None:
+        for item in folder.iterdir():
+            key = str(item.relative_to(directory))
+            if key == MANIFEST:
+                continue
+            if item.is_dir(follow_symlinks=False):
+                entries[key] = None
+                visit(item)
+            elif item.is_file(follow_symlinks=False):
+                with item.open("rb") as source:
+                    entries[key] = hashlib.file_digest(source, "sha256").hexdigest()
+            else:
+                raise ValueError(f"Refuse to replace unrelated entry {item}")
+
+    visit(directory)
+    return json.dumps(entries, sort_keys=True) + "\n"
+
+
+def replaceable(target: Path) -> bool:
+    if not target.is_dir(follow_symlinks=False):
+        return False
+    if not any(target.iterdir()):
+        return True
+    manifest = target / MANIFEST
+    return (
+        manifest.is_file(follow_symlinks=False)
+        and manifest.read_bytes() == inventory(target).encode()
+    )
+
+
 @contextmanager
 def staged_export(target: Path) -> Iterator[Path]:
     """Keep the previous models until the complete export is ready on the same volume."""
     target.parent.mkdir(parents=True, exist_ok=True)
-    names = {f"{name}.{suffix}" for name in GRAPHS for suffix in ("mlmodelc", "mlpackage")}
-    with tempfile.TemporaryDirectory(dir=target.parent) as directory:
-        stage = Path(directory) / target.name
-        stage.mkdir()
+    stage = Path(tempfile.mkdtemp(prefix=f".{target.name}-", dir=target.parent))
+    cleanup = True
+    try:
         yield stage
-        if {item.name for item in stage.iterdir() if item.is_dir()} != names:
-            raise ValueError("Incomplete proxy export")
-        if not target.exists():
+        contents = inventory(stage)
+        with (stage / MANIFEST).open("x") as manifest:
+            manifest.write(contents)
+        if not target.exists(follow_symlinks=False):
+            cleanup = False
             stage.rename(target)
             return
-        if target.is_symlink() or any(item.name not in names for item in target.iterdir()):
+        if not replaceable(target):
             raise ValueError(f"Refuse to replace unrelated files in {target}")
         # Darwin sys/stdio.h: RENAME_SWAP exchanges two directories in one operation.
         swap = ctypes.CDLL(None, use_errno=True).renamex_np
         swap.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint]
+        cleanup = False
         if swap(os.fsencode(stage), os.fsencode(target), 0x00000002) != 0:
+            cleanup = True
             code = ctypes.get_errno()
             raise OSError(code, os.strerror(code), target)
+        # A writer may have changed the previous set between the check and the swap.
+        try:
+            cleanup = replaceable(stage)
+        except (ValueError, OSError):
+            cleanup = False
+        if not cleanup:
+            print(f"Kept the previous set at {stage} because it changed during publication")
+    finally:
+        if cleanup:
+            shutil.rmtree(stage)
 
 
 def export(directory: Path) -> None:

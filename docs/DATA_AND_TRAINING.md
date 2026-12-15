@@ -6,7 +6,7 @@ This document describes the recorder, the recordings, the data splits, the train
 
 ## 1. Privacy rules
 
-- All recordings contain the face of the user. They stay on the local machine in `data/`, which Git ignores.
+- All recordings contain the face of the user. They stay on the local machine in `data/`, which Git ignores. Do not sync the directory with another machine or service. The recorder checks the volume and rejects known cloud storage paths. It cannot detect every custom sync rule.
 - Do not commit recordings, frames, model checkpoints, exported models, or calibration files.
 - Diagnostic logs contain timings, counters, and versions. They contain no images.
 - Use of a rented GPU sends recordings to a third party. The user makes this decision for each case.
@@ -24,7 +24,7 @@ The recorder stores for each frame:
 - the state of the macOS video effects;
 - the fixation target that the screen shows, with a timestamp from the same clock.
 
-The recorder shows the fixation targets on the screen. Thus the target events and the frames have one time base.
+The recorder shows the fixation targets on the screen. Thus the target events and the frames have one time base. Each complete stream identifies its session and records whether it has a target log. The stream checksum covers that identity and the target log checksum. See the [recorder format](specs/recorder.md#format).
 
 The recorder captures all supported cameras at the same time and stores one stream for each camera, with the host time of each frame. A flash of the screen at the start and at the end of a session is visible to all cameras and verifies the time alignment.
 

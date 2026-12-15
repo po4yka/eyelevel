@@ -1,7 +1,9 @@
+import CryptoKit
 import Foundation
 
 /// The display that showed the targets, and the clock of the frames. A later step needs them to make a gaze label from a screen position.
 struct TargetSession: Codable, Equatable {
+    let sessionID: UUID
     let displayName: String
     let widthPoints: Double
     let heightPoints: Double
@@ -32,6 +34,7 @@ final class TargetLog {
 
     private let handle: FileHandle
     private let encoder = JSONEncoder()
+    private var hash = SHA256()
     private var events = 0
 
     init(directory: URL, session: TargetSession) throws {
@@ -47,25 +50,37 @@ final class TargetLog {
     }
 
     /// Writes the end record. A log that stopped before its end does not have it.
-    func close() throws {
+    @discardableResult
+    func close() throws -> String {
         try write(TargetLine(end: events))
         try handle.close()
+        return hash.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
     private func write(_ line: TargetLine) throws {
         var data = try encoder.encode(line)
         data.append(0x0A)
         try handle.write(contentsOf: data)
+        hash.update(data: data)
+    }
+
+    struct Contents {
+        let session: TargetSession
+        let events: [TargetEvent]
+        let digest: String
     }
 
     /// Gives an error for a log that is not complete.
-    static func read(directory: URL) throws -> (session: TargetSession, events: [TargetEvent]) {
+    static func read(directory: URL) throws -> Contents {
+        var hash = SHA256()
         let decoder = JSONDecoder()
         var session: TargetSession?
         var events: [TargetEvent] = []
         var ended = false
         try RecordingLines.read(directory.appendingPathComponent(file)) { bytes in
             guard !ended, bytes.count < 8192 else { throw RecorderError.file("invalid target record") }
+            hash.update(data: bytes)
+            hash.update(data: Data([10]))
             let line = try decoder.decode(TargetLine.self, from: bytes)
             switch (line.session, line.event, line.end) {
             case (let header?, nil, nil) where session == nil:
@@ -87,15 +102,24 @@ final class TargetLog {
             }
         }
         guard let session, ended else { throw RecorderError.file("the target log is not complete") }
-        return (session, events)
+        return Contents(
+            session: session, events: events, digest: hash.finalize().map { String(format: "%02x", $0) }.joined())
+    }
+
+    private static func onGrid(_ value: Double) -> Bool {
+        FixationPlan.positions.contains { abs($0 - value) < 1e-12 }
     }
 
     private static func valid(_ event: TargetEvent, after previous: TargetEvent?, index: Int) -> Bool {
         guard event.hostSeconds >= (previous?.hostSeconds ?? 0), event.target.index == index,
-            (0...1).contains(event.target.x), (0...1).contains(event.target.y),
+            onGrid(event.target.x), onGrid(event.target.y),
             (event.kind == .answered) == (event.answer != nil)
         else { return false }
-        if event.kind == .shown { return previous?.kind != .shown && previous?.kind != .ended }
+        if event.kind == .shown {
+            guard let previous else { return true }
+            return previous.kind != .shown && previous.kind != .ended
+                && event.hostSeconds >= previous.hostSeconds + FixationPlan.pause
+        }
         guard let previous, previous.kind == .shown, previous.target == event.target else { return false }
         let expired = event.hostSeconds >= previous.hostSeconds + FixationPlan.timeout
         switch event.kind {

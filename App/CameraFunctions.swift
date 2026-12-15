@@ -118,12 +118,8 @@ enum CameraFunctions {
         guard CMIOObjectHasProperty(object, &address),
             CMIOObjectGetPropertyDataSize(object, &address, 0, nil, &size) == 0
         else { return [] }
-        let count = Int(size) / MemoryLayout<T>.stride
-        guard count > 0 else { return [] }
-        return [T](unsafeUninitializedCapacity: count) { buffer, initialized in
-            var used: UInt32 = 0
-            let status = CMIOObjectGetPropertyData(object, &address, 0, nil, size, &used, buffer.baseAddress)
-            initialized = status == 0 ? Int(used) / MemoryLayout<T>.stride : 0
+        return PropertyBuffer.read(T.self, bytes: size) { buffer, used in
+            CMIOObjectGetPropertyData(object, &address, 0, nil, size, &used, buffer)
         }
     }
 

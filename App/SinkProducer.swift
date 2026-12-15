@@ -83,10 +83,9 @@ final class SinkProducer: @unchecked Sendable {
         var address = address(selector)
         var size: UInt32 = 0
         guard CMIOObjectGetPropertyDataSize(object, &address, 0, nil, &size) == noErr, size > 0 else { return [] }
-        var result = [CMIOObjectID](repeating: 0, count: Int(size) / MemoryLayout<CMIOObjectID>.size)
-        var used: UInt32 = 0
-        guard CMIOObjectGetPropertyData(object, &address, 0, nil, size, &used, &result) == noErr else { return [] }
-        return Array(result.prefix(Int(used) / MemoryLayout<CMIOObjectID>.size))
+        return PropertyBuffer.read(CMIOObjectID.self, bytes: size) { buffer, used in
+            CMIOObjectGetPropertyData(object, &address, 0, nil, size, &used, buffer)
+        }
     }
 
     private static func number(of object: CMIOObjectID, _ selector: Int) -> UInt32? {
@@ -95,7 +94,7 @@ final class SinkProducer: @unchecked Sendable {
         var used: UInt32 = 0
         guard
             CMIOObjectGetPropertyData(object, &address, 0, nil, UInt32(MemoryLayout<UInt32>.size), &used, &value)
-                == noErr
+                == noErr, used == MemoryLayout<UInt32>.size
         else { return nil }
         return value
     }
@@ -108,7 +107,7 @@ final class SinkProducer: @unchecked Sendable {
             CMIOObjectGetPropertyData(
                 object, &address, 0, nil, UInt32(MemoryLayout<Unmanaged<CFString>?>.size), &used, $0)
         }
-        guard status == noErr, let value else { return nil }
+        guard status == noErr, used == MemoryLayout<Unmanaged<CFString>?>.size, let value else { return nil }
         return value.takeRetainedValue() as String
     }
 }

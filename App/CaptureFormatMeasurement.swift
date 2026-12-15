@@ -4,7 +4,7 @@ import os
 /// Measures the frame rate and the capture time of each capture format of each camera, and reads the color of its frames. It stores no frame.
 enum CaptureFormatMeasurement {
     static func run(seconds text: String) -> Never {
-        guard let seconds = Double(text), seconds.isFinite, seconds > 0 else {
+        guard let seconds = BenchmarkDuration.seconds(text) else {
             print("usage: --capture-formats <seconds for each format>")
             exit(2)
         }
@@ -38,8 +38,9 @@ enum CaptureFormatMeasurement {
     private static func measure(_ format: AVCaptureDevice.Format, of device: AVCaptureDevice, seconds: Double) -> String
     {
         let frames = OSAllocatedUnfairLock(initialState: Frames(window: CaptureWindow(duration: seconds)))
-        guard
-            let capture = FormatCapture(
+        let capture: FormatCapture
+        do {
+            capture = try FormatCapture(
                 format, of: device,
                 onDrop: { time in frames.withLock { $0.window.drop(at: time) } },
                 onFrame: { sample in
@@ -50,7 +51,7 @@ enum CaptureFormatMeasurement {
                         if $0.size.isEmpty, let first { ($0.size, $0.color) = first }
                     }
                 })
-        else { return "the session cannot use the camera" }
+        } catch { return error.localizedDescription }
         // The window starts at the first frame. A camera of a different device can need seconds for it.
         let limit = hostSeconds() + 10
         while frames.withLock({ $0.window.end == nil }), hostSeconds() < limit { Thread.sleep(forTimeInterval: 0.01) }

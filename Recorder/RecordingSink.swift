@@ -7,7 +7,25 @@ final class RecordingSink: @unchecked Sendable {
     private weak var capture: CameraCapture?
     private(set) var appendSeconds: [Double] = []
     /// The first error. The recording does not continue after it.
-    private(set) var error: Error?
+    private let lock = NSLock()
+    private var storageError: Error?
+    var error: Error? { lock.withLock { storageError } }
+
+    func failure(_ status: CaptureMonitor.Status) -> String? {
+        if let error { return error.localizedDescription }
+        switch status {
+        case .failed(let message): return message
+        case .interrupted: return "Camera capture was interrupted."
+        case .waiting, .running: return nil
+        }
+    }
+
+    func finish(status: CaptureMonitor.Status, failure: String?, targetsSHA256: String) throws {
+        if let reason = failure ?? self.failure(status) {
+            throw RecorderError.incomplete(reason)
+        }
+        try writer.close(targetsSHA256: targetsSHA256)
+    }
 
     private let window: RecordingWindow
 
@@ -22,10 +40,19 @@ final class RecordingSink: @unchecked Sendable {
         return camera
     }
 
+    func store(_ write: () throws -> Void) {
+        guard error == nil else { return }
+        do {
+            try write()
+        } catch {
+            lock.withLock { storageError = error }
+        }
+    }
+
     private func frame(_ sampleBuffer: CMSampleBuffer) {
         let arrival = hostSeconds()
-        guard error == nil, window.contains(arrival) else { return }
-        do {
+        guard window.contains(arrival) else { return }
+        store {
             guard let buffer = sampleBuffer.imageBuffer else {
                 return try writer.appendDrop(time: sampleBuffer.presentationTimeStamp, reason: "no image buffer")
             }
@@ -33,20 +60,16 @@ final class RecordingSink: @unchecked Sendable {
                 buffer, time: sampleBuffer.presentationTimeStamp, hostSeconds: arrival, effects: capture?.effects ?? [:]
             )
             appendSeconds.append(hostSeconds() - arrival)
-        } catch {
-            self.error = error
         }
     }
 
     private func drop(_ sampleBuffer: CMSampleBuffer) {
-        guard error == nil, window.contains(hostSeconds()) else { return }
+        guard window.contains(hostSeconds()) else { return }
         let reason =
             CMGetAttachment(sampleBuffer, key: kCMSampleBufferAttachmentKey_DroppedFrameReason, attachmentModeOut: nil)
             as? String ?? "unknown"
-        do {
+        store {
             try writer.appendDrop(time: sampleBuffer.presentationTimeStamp, reason: reason)
-        } catch {
-            self.error = error
         }
     }
 }

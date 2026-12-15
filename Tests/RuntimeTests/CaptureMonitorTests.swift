@@ -3,6 +3,17 @@ import Foundation
 import Testing
 
 struct CaptureMonitorTests {
+    @Test func stopOrder() {
+        let bypass = BypassSwitch()
+        let monitor = CaptureMonitor { bypass.set(.centerStage, $0["centerStage"] == true) }
+        monitor.refresh { ["centerStage": true] }
+        monitor.stop {
+            monitor.refresh { ["centerStage": false] }
+            #expect(bypass.cause == .centerStage)
+        }
+        #expect(bypass.cause == nil)
+    }
+
     @Test func oldObservation() {
         let bypass = BypassSwitch()
         let old = CaptureMonitor { bypass.set(.centerStage, $0["centerStage"] == true) }

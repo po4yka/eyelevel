@@ -12,7 +12,7 @@ enum InferenceMeasurement {
     ]
 
     static func run(arguments: [String]) -> Never {
-        guard arguments.count >= 2, let seconds = Double(arguments[1]), seconds > 0 else {
+        guard arguments.count >= 2, let seconds = BenchmarkDuration.seconds(arguments[1]) else {
             print("usage: --measure-inference <directory of the compiled proxy models> <seconds for each compute unit>")
             exit(2)
         }
@@ -49,11 +49,12 @@ enum InferenceMeasurement {
             let result = try frame.run()
             if deadline >= windowStart {
                 times.append(result)
-                if hostSeconds() > deadline + frameInterval { late += 1 }
+                if result.timing.late(deadline: deadline + frameInterval) { late += 1 }
             }
             // A camera gives its frames at fixed times. After a late frame the next start is the next of those times, not a series of calls without a pause.
             repeat { deadline += frameInterval } while deadline < hostSeconds()
         }
+        try BenchmarkDuration.requireSamples(times.count)
         return [
             "compute units \(name): load of three models \(String(format: "%.2f", loaded - loadStart)) s, frames \(times.count), late frames \(late)",
             "  start: \(start)",
@@ -63,6 +64,7 @@ enum InferenceMeasurement {
             line("generator", times.map(\.generator)),
             line("estimator and generator, two calls", times.map { $0.estimator + $0.generator }),
             line("dispatch proxy, one call with the tensors of the generator", times.map(\.dispatch)),
+            line("output validation", times.map(\.timing.validation)),
         ].joined(separator: "\n")
     }
 
@@ -80,6 +82,7 @@ private struct ProxyFrame {
         let estimator: Double
         let generator: Double
         let dispatch: Double
+        let timing: ProxyTiming
     }
 
     private let estimator: MLModel
@@ -119,7 +122,9 @@ private struct ProxyFrame {
         let dispatched = hostSeconds()
         _ = try ProxyContract(dispatchedOutput)
         state = try ProxyContract(generated).state
-        return Times(estimator: estimated - start, generator: done - estimated, dispatch: dispatched - done)
+        return Times(
+            estimator: estimated - start, generator: done - estimated, dispatch: dispatched - done,
+            timing: ProxyTiming(completed: dispatched, validated: hostSeconds()))
     }
 }
 
