@@ -4,7 +4,7 @@ Eyelevel is a personal macOS application that redirects the gaze of one person i
 
 ## Current state
 
-The repository contains documentation, the Python tool configuration, and the first part of the system prototype: a host application and a Camera Extension that publish camera frames through the Metal crop and composite, with the crop of the source as the generated image. [docs/specs/virtual-camera.md](docs/specs/virtual-camera.md) describes it. The only ML code is the export of untrained proxy graphs and a host mode that measures their calls: [docs/specs/proxy-graphs.md](docs/specs/proxy-graphs.md). There is no trained model. The recorder stores the frames of one camera without loss and shows fixation targets on the screen: [docs/specs/recorder.md](docs/specs/recorder.md).
+The repository contains documentation, the Python tool configuration, and the first part of the system prototype: a host application and a Camera Extension that publish camera frames through the Metal crop and composite, with the crop of the source as the generated image. [docs/specs/virtual-camera.md](docs/specs/virtual-camera.md) describes it. The only ML code is the export of untrained proxy graphs and a host mode that measures their calls: [docs/specs/proxy-graphs.md](docs/specs/proxy-graphs.md). There is no trained model. A proxy of the avatar render of candidate C draws Gaussians with no meaning in Metal, and a host mode measures it: [docs/specs/avatar-proxy.md](docs/specs/avatar-proxy.md). The recorder stores the frames of one camera without loss and shows fixation targets on the screen: [docs/specs/recorder.md](docs/specs/recorder.md).
 
 ## Swift checks
 
@@ -23,8 +23,8 @@ XcodeGen makes the Xcode project from `project.yml`. Git ignores `Eyelevel.xcode
 - Record: `open -n -W --stdout <log file> -a /Applications/Eyelevel.app --args --record <repository>/data/recordings <seconds>`. A recording has the face of the user: run it only when the user tells you to. Add `--targets <count>` to show fixation targets on the complete main screen: the user answers with the arrow keys, and Escape ends the recording. `--verify <stream directory>` runs the bit-exact test on a stream.
 - Extension log: `/usr/bin/log show --last 5m --info --predicate 'subsystem == "dev.po4yka.eyelevel.camera-extension"'`. In zsh, `log` without the path is a shell builtin.
 - Unit tests: `xcodebuild -project Eyelevel.xcodeproj -scheme Eyelevel -derivedDataPath .build/TestData -destination 'platform=macOS' test`. The tests are in `Tests/`.
-- Format: `xcrun swift-format format --in-place --recursive --parallel App Benchmarks Capture CameraExtension Recorder Render Runtime Shared Tests`. `.swift-format` holds the settings. swift-format comes with Xcode.
-- Lint: `xcrun swift-format lint --strict --recursive App Benchmarks Capture CameraExtension Recorder Render Runtime Shared Tests` and `swiftlint lint`. `.swiftlint.yml` holds the SwiftLint rules. Install SwiftLint with `brew install swiftlint`. The pre-commit hooks run both. A SwiftLint warning does not stop the commit; an error does.
+- Format: `xcrun swift-format format --in-place --recursive --parallel App Avatar Benchmarks Capture CameraExtension Recorder Render Runtime Shared Tests`. `.swift-format` holds the settings. swift-format comes with Xcode.
+- Lint: `xcrun swift-format lint --strict --recursive App Avatar Benchmarks Capture CameraExtension Recorder Render Runtime Shared Tests` and `swiftlint lint`. `.swiftlint.yml` holds the SwiftLint rules. Install SwiftLint with `brew install swiftlint`. The pre-commit hooks run both. A SwiftLint warning does not stop the commit; an error does.
 - The compiler treats Swift and Metal warnings as errors (`project.yml`).
 - Do not install a build that the test action made. The test action adds test entitlements to the extension, and an extension with them stops at launch in the sandbox setup. Thus the tests use a different derived data path. Before an install, `codesign -d --entitlements - <extension>` must show no `temporary-exception` key.
 
@@ -37,6 +37,7 @@ The Python project is `Training/`: CPython 3.13, uv, Ruff, Pyright, pytest. `Tra
 - From `Training/`, type check with `uv run pyright`.
 - From `Training/`, test with `uv run pytest`. Tests go in `Training/tests/`; none are committed yet.
 - The Core ML export is a second project, `Export/`, with PyTorch and coremltools. Set up: `uv sync --project Export`. From `Export/`, test with `uv run pytest`, type check with `uv run pyright`, and export the proxy graphs with `uv run python export_proxies.py`. Its Ruff settings come from `Training/pyproject.toml`.
+- Measure the avatar proxy: `open -n -W --stdout <log file> -a /Applications/Eyelevel.app --args --measure-avatar <seconds for each configuration>`, with a Release build. It uses no camera.
 - Measure the proxy graphs: `open -n -W --stdout <log file> -a /Applications/Eyelevel.app --args --measure-inference <repository>/models/proxy <seconds>`.
 - All hooks: `uv run --project Training pre-commit run --all-files`. The hooks remove notebook outputs and Colab metadata, because an output can contain a face image (invariant 9).
 - A notebook must have `metadata.language_info.name` set to `python`. Ruff skips a notebook without it, and a hook stops the commit.

@@ -17,3 +17,6 @@ Recorder/ docs/specs/recorder.md
 Tests/RecorderTests/ docs/specs/recorder.md
 App/Recording.swift docs/specs/recorder.md
 App/FixationRecording.swift docs/specs/recorder.md
+Avatar/ docs/specs/avatar-proxy.md
+Tests/AvatarTests/ docs/specs/avatar-proxy.md
+App/AvatarMeasurement.swift docs/specs/avatar-proxy.md

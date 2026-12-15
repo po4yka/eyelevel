@@ -1,6 +1,7 @@
 # SwiftLint checks code semantics. swift-format (.swift-format) owns the layout, so the layout rules that disagree with it are off.
 included:
   - App
+  - Avatar
   - Benchmarks
   - CameraExtension
   - Capture
