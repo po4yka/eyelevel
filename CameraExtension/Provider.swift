@@ -10,12 +10,13 @@ private func hostTimeNanoseconds() -> UInt64 {
 }
 
 final class ProviderSource: NSObject, CMIOExtensionProviderSource {
-    private(set) var provider: CMIOExtensionProvider!
+    private let clientQueue: DispatchQueue?
+    private(set) lazy var provider = CMIOExtensionProvider(source: self, clientQueue: clientQueue)
     private let deviceSource = DeviceSource()
 
     init(clientQueue: DispatchQueue?) {
+        self.clientQueue = clientQueue
         super.init()
-        provider = CMIOExtensionProvider(source: self, clientQueue: clientQueue)
         do {
             try provider.addDevice(deviceSource.device)
         } catch {
@@ -48,14 +49,28 @@ final class ProviderSource: NSObject, CMIOExtensionProviderSource {
 /// One device with a sink stream from the host and a source stream for clients.
 /// All mutable state is read and written on `queue`.
 final class DeviceSource: NSObject, CMIOExtensionDeviceSource, @unchecked Sendable {
-    private(set) var device: CMIOExtensionDevice!
-    private var sourceStream: CMIOExtensionStream!
-    private var sinkStream: CMIOExtensionStream!
-    private var sourceStreamSource: StreamSource!
-    private var sinkStreamSource: StreamSource!
+    // Each source needs self. Create all streams in init before the provider exposes the device.
+    private let format: CMIOExtensionStreamFormat
+    private(set) lazy var device = CMIOExtensionDevice(
+        localizedName: VirtualCamera.name, deviceID: VirtualCamera.deviceID, legacyDeviceID: nil, source: self)
+    private lazy var sourceStreamSource = StreamSource(direction: .source, format: format, device: self)
+    private lazy var sinkStreamSource = StreamSource(direction: .sink, format: format, device: self)
+    private lazy var sourceStream = CMIOExtensionStream(
+        localizedName: "\(VirtualCamera.name) Video",
+        streamID: VirtualCamera.sourceStreamID,
+        direction: .source,
+        clockType: .hostTime,
+        source: sourceStreamSource
+    )
+    private lazy var sinkStream = CMIOExtensionStream(
+        localizedName: "\(VirtualCamera.name) Sink",
+        streamID: VirtualCamera.sinkStreamID,
+        direction: .sink,
+        clockType: .hostTime,
+        source: sinkStreamSource
+    )
 
     private let queue = DispatchQueue(label: "eyelevel.extension.device")
-    private let formatDescription: CMFormatDescription
     private var producerID: UUID?
     /// The client whose buffers the consume loop reads.
     private var consumingID: UUID?
@@ -76,9 +91,9 @@ final class DeviceSource: NSObject, CMIOExtensionDeviceSource, @unchecked Sendab
     /// The host is absent when no producer frame arrived in this time.
     private static let producerTimeoutNanoseconds: UInt64 = 250_000_000
 
-    override init() {
+    private static func makeFormat() -> CMIOExtensionStreamFormat {
         var description: CMFormatDescription?
-        CMVideoFormatDescriptionCreate(
+        let status = CMVideoFormatDescriptionCreate(
             allocator: kCFAllocatorDefault,
             codecType: VirtualCamera.pixelFormat,
             width: Int32(VirtualCamera.width),
@@ -86,33 +101,20 @@ final class DeviceSource: NSObject, CMIOExtensionDeviceSource, @unchecked Sendab
             extensions: nil,
             formatDescriptionOut: &description
         )
-        formatDescription = description!
-        super.init()
-
-        device = CMIOExtensionDevice(
-            localizedName: VirtualCamera.name, deviceID: VirtualCamera.deviceID, legacyDeviceID: nil, source: self)
-        let format = CMIOExtensionStreamFormat(
-            formatDescription: formatDescription,
+        guard status == noErr, let description else {
+            fatalError("Cannot create the camera format: status \(status)")
+        }
+        return CMIOExtensionStreamFormat(
+            formatDescription: description,
             maxFrameDuration: VirtualCamera.frameDuration,
             minFrameDuration: VirtualCamera.frameDuration,
             validFrameDurations: nil
         )
-        sourceStreamSource = StreamSource(direction: .source, format: format, device: self)
-        sinkStreamSource = StreamSource(direction: .sink, format: format, device: self)
-        sourceStream = CMIOExtensionStream(
-            localizedName: "\(VirtualCamera.name) Video",
-            streamID: VirtualCamera.sourceStreamID,
-            direction: .source,
-            clockType: .hostTime,
-            source: sourceStreamSource
-        )
-        sinkStream = CMIOExtensionStream(
-            localizedName: "\(VirtualCamera.name) Sink",
-            streamID: VirtualCamera.sinkStreamID,
-            direction: .sink,
-            clockType: .hostTime,
-            source: sinkStreamSource
-        )
+    }
+
+    override init() {
+        format = Self.makeFormat()
+        super.init()
         do {
             try device.addStream(sourceStream)
             try device.addStream(sinkStream)

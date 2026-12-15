@@ -16,7 +16,7 @@ struct FrameRendererTests {
         try await Self.render(renderer, source, output, generated: nil)
 
         for plane in 0...1 {
-            let difference = Self.difference(source, output, plane: plane)
+            let difference = try Self.difference(source, output, plane: plane)
             #expect(difference.outsideBox == 0, "plane \(plane): pixels outside the box changed")
             #expect(difference.borderRing == 0, "plane \(plane): pixels where the mask is 0 changed")
             #expect(difference.insideBox <= 1, "plane \(plane): more than rounding inside the box")
@@ -43,7 +43,7 @@ struct FrameRendererTests {
         try await Self.render(renderer, source, outside, generated: target)
 
         for plane in 0...1 {
-            let difference = Self.difference(inside, outside, plane: plane)
+            let difference = try Self.difference(inside, outside, plane: plane)
             #expect(difference.outsideBox == 0 && difference.borderRing == 0 && difference.insideBox == 0)
         }
     }
@@ -59,7 +59,7 @@ struct FrameRendererTests {
         // The pixel center is 9.5 pixels from the left edge of the box: mask (9.5 - 2) / 16 = 0.46875.
         // Linear 0.46875 is Rec. 709 1.099 * 0.46875^0.45 - 0.099 = 0.6825: luma 16 + 219 * 0.6825 = 165.5.
         // A blend of the non-linear values gives 16 + 219 * 0.46875 = 118.7.
-        let luma = Self.pixel(output, plane: 0, x: Self.box.x + 9, y: Self.box.y + Self.box.height / 2, channel: 0)
+        let luma = try Self.pixel(output, plane: 0, x: Self.box.x + 9, y: Self.box.y + Self.box.height / 2, channel: 0)
         #expect(abs(Int(luma) - 165) <= 1)
     }
 
@@ -72,17 +72,17 @@ struct FrameRendererTests {
         try await Self.render(renderer, source, output, generated: gray)
 
         for plane in 0...1 {
-            let difference = Self.difference(source, output, plane: plane)
+            let difference = try Self.difference(source, output, plane: plane)
             #expect(difference.outsideBox == 0)
             #expect(difference.borderRing == 0)
             #expect(difference.insideBox > 1, "plane \(plane): the composite did not write the box")
         }
         // sRGB 0.5 is linear 0.2140, which is Rec. 709 0.4502: luma 16 + 219 * 0.4502 = 114.6. Gray has chroma 128.
         let center = (x: Self.box.x + Self.box.width / 2, y: Self.box.y + Self.box.height / 2)
-        let luma = Self.pixel(output, plane: 0, x: center.x, y: center.y, channel: 0)
+        let luma = try Self.pixel(output, plane: 0, x: center.x, y: center.y, channel: 0)
         #expect(abs(Int(luma) - 115) <= 1)
         for channel in 0...1 {
-            let chroma = Self.pixel(output, plane: 1, x: center.x / 2, y: center.y / 2, channel: channel)
+            let chroma = try Self.pixel(output, plane: 1, x: center.x / 2, y: center.y / 2, channel: channel)
             #expect(abs(Int(chroma) - 128) <= 1)
         }
     }
@@ -194,19 +194,31 @@ struct FrameRendererTests {
         return texture
     }
 
-    private static func pixel(_ buffer: CVPixelBuffer, plane: Int, x: Int, y: Int, channel: Int) -> UInt8 {
-        CVPixelBufferLockBaseAddress(buffer, .readOnly)
+    private static func pixel(_ buffer: CVPixelBuffer, plane: Int, x: Int, y: Int, channel: Int) throws -> UInt8 {
+        try #require(CVPixelBufferLockBaseAddress(buffer, .readOnly) == kCVReturnSuccess)
         defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
-        let base = CVPixelBufferGetBaseAddressOfPlane(buffer, plane)!.assumingMemoryBound(to: UInt8.self)
+        let base = try #require(CVPixelBufferGetBaseAddressOfPlane(buffer, plane)).assumingMemoryBound(to: UInt8.self)
         return base[y * CVPixelBufferGetBytesPerRowOfPlane(buffer, plane) + x * (plane + 1) + channel]
     }
 
-    /// The largest absolute difference of a plane in three regions: outside the box, the ring of the box where the mask is 0, and the rest of the box.
-    private static func difference(_ a: CVPixelBuffer, _ b: CVPixelBuffer, plane: Int) -> (
-        outsideBox: Int, borderRing: Int, insideBox: Int
-    ) {
+    private struct PlaneDifference {
+        var outsideBox = 0
+        var borderRing = 0
+        var insideBox = 0
+    }
+
+    /// Lock each plane once for the full comparison.
+    private static func difference(_ a: CVPixelBuffer, _ b: CVPixelBuffer, plane: Int) throws -> PlaneDifference {
+        try #require(CVPixelBufferLockBaseAddress(a, .readOnly) == kCVReturnSuccess)
+        defer { CVPixelBufferUnlockBaseAddress(a, .readOnly) }
+        try #require(CVPixelBufferLockBaseAddress(b, .readOnly) == kCVReturnSuccess)
+        defer { CVPixelBufferUnlockBaseAddress(b, .readOnly) }
+        let left = try #require(CVPixelBufferGetBaseAddressOfPlane(a, plane)).assumingMemoryBound(to: UInt8.self)
+        let right = try #require(CVPixelBufferGetBaseAddressOfPlane(b, plane)).assumingMemoryBound(to: UInt8.self)
+        let leftStride = CVPixelBufferGetBytesPerRowOfPlane(a, plane)
+        let rightStride = CVPixelBufferGetBytesPerRowOfPlane(b, plane)
         let scale = plane + 1  // The chroma plane has half the size and two channels.
-        var result = (outsideBox: 0, borderRing: 0, insideBox: 0)
+        var result = PlaneDifference()
         for y in 0..<height / scale {
             for x in 0..<width / scale {
                 let (lumaX, lumaY) = (x * scale, y * scale)
@@ -217,9 +229,8 @@ struct FrameRendererTests {
                     && (lumaX < box.x + 2 || lumaX >= box.x + box.width - 2 || lumaY < box.y + 2
                         || lumaY >= box.y + box.height - 2)
                 for channel in 0..<scale {
-                    let delta = abs(
-                        Int(pixel(a, plane: plane, x: x, y: y, channel: channel))
-                            - Int(pixel(b, plane: plane, x: x, y: y, channel: channel)))
+                    let column = x * scale + channel
+                    let delta = abs(Int(left[y * leftStride + column]) - Int(right[y * rightStride + column]))
                     if !inBox {
                         result.outsideBox = max(result.outsideBox, delta)
                     } else if inRing {

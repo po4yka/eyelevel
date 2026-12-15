@@ -1,4 +1,5 @@
 import AVFoundation
+import Combine
 import SwiftUI
 
 @main
@@ -48,6 +49,44 @@ struct EyelevelApp: App {
     }
 }
 
+/// All blocking setup and teardown run on this actor, away from the UI and the bypass shortcut.
+private actor CameraStream {
+    private let sink = SinkProducer()
+    private var passthrough: Passthrough?
+    private var capture: CameraCapture?
+
+    func start(cameraID: String, bypass: BypassSwitch) throws -> Timings {
+        let passthrough = try passthrough ?? Passthrough(sink: sink, bypass: bypass)
+        self.passthrough = passthrough
+        let capture = CameraCapture { passthrough.process($0) }
+        capture.onEffects = { effects in
+            bypass.set(.centerStage, effects["centerStage"] == true)
+        }
+        passthrough.advanceEpoch()
+        do {
+            try sink.start()
+            try capture.start(cameraID: cameraID)
+            self.capture = capture
+            return passthrough.timings
+        } catch {
+            stop()
+            throw error
+        }
+    }
+
+    func snapshot() -> (CaptureMonitor.Status, [String: Bool])? {
+        guard let capture else { return nil }
+        return (capture.status, capture.observedEffects)
+    }
+
+    func stop() {
+        capture?.stop()
+        capture = nil
+        passthrough?.advanceEpoch()
+        sink.stop()
+    }
+}
+
 @MainActor
 @Observable
 final class AppModel {
@@ -64,17 +103,17 @@ final class AppModel {
     var shortcutStatus = "Not registered"
 
     @ObservationIgnored private lazy var activator = ExtensionActivator { [weak self] in self?.extensionStatus = $0 }
-    @ObservationIgnored private let sink = SinkProducer()
+    @ObservationIgnored private let stream = CameraStream()
     @ObservationIgnored private let bypass = BypassSwitch()
     // The shortcut only starts the bypass. The end of a bypass is a soft transition (REQ-10), which is not built.
     @ObservationIgnored private lazy var hotKey = BypassHotKey { [weak self] in self?.isBypassed = true }
-    @ObservationIgnored private var isStarting = false
-    @ObservationIgnored private var passthrough: Passthrough?
-    @ObservationIgnored private var capture: CameraCapture?
+    private(set) var isChanging = false
+    @ObservationIgnored private var timings: Timings?
+    @ObservationIgnored private var supervisor: Task<Void, Never>?
 
     func refreshCameras() {
         cameras = CameraCapture.cameras()
-        if !cameras.contains(where: { $0.id == cameraID }) {
+        if !isRunning, !isChanging, !cameras.contains(where: { $0.id == cameraID }) {
             cameraID = cameras.first?.id ?? ""
         }
     }
@@ -88,45 +127,58 @@ final class AppModel {
     func deactivate() { activator.deactivate() }
 
     func start() async {
-        // A second selection of Start during the permission request must not configure the same session.
-        guard !isStarting, !isRunning else { return }
-        isStarting = true
-        defer { isStarting = false }
+        guard !isChanging, !isRunning else { return }
+        isChanging = true
+        defer {
+            isChanging = false
+            if !isRunning { refreshCameras() }
+        }
+        streamStatus = "Starting"
         guard await AVCaptureDevice.requestAccess(for: .video) else {
             streamStatus = "No camera permission"
             return
         }
         do {
-            let passthrough = try passthrough ?? Passthrough(sink: sink, bypass: bypass)
-            let capture = capture ?? CameraCapture { passthrough.process($0) }
-            (self.passthrough, self.capture) = (passthrough, capture)
-            capture.onEffects = { [bypass, weak self] effects in
-                // On the thread of the callback, so that the next frame sees the block.
-                bypass.set(.centerStage, effects["centerStage"] == true)
-                Task { @MainActor in self?.effects = effects }
-            }
-            // Before the sink starts: a frame from before this start must not reach the new stream.
-            passthrough.advanceEpoch()
-            try sink.start()
-            try capture.start(cameraID: cameraID)
+            timings = try await stream.start(cameraID: cameraID, bypass: bypass)
             isRunning = true
-            streamStatus = "Running"
+            streamStatus = "Waiting for frames"
+            // Keep supervision active even when the window is closed.
+            supervisor = Task { [weak self, stream] in
+                while !Task.isCancelled, let (status, effects) = await stream.snapshot() {
+                    guard !Task.isCancelled, let self else { return }
+                    self.effects = effects
+                    switch status {
+                    case .waiting: self.streamStatus = "Waiting for frames"
+                    case .running: self.streamStatus = "Running"
+                    case .interrupted: self.streamStatus = "Interrupted"
+                    case .failed(let reason):
+                        await self.stop(reason: reason)
+                        return
+                    }
+                    try? await Task.sleep(for: .seconds(1))
+                }
+            }
         } catch {
-            stop()
             streamStatus = error.localizedDescription
         }
     }
 
-    func stop() {
-        capture?.stop()
-        passthrough?.advanceEpoch()
-        sink.stop()
+    func stop(reason: String = "Stopped") async {
+        guard !isChanging, isRunning else { return }
+        isChanging = true
+        supervisor?.cancel()
+        supervisor = nil
+        streamStatus = "Stopping"
+        await stream.stop()
+        effects = [:]
         isRunning = false
-        streamStatus = "Stopped"
+        isChanging = false
+        streamStatus = reason
+        refreshCameras()
     }
 
     func refreshSummary() {
-        summary = passthrough?.timings.summary() ?? summary
+        summary = timings?.summary() ?? summary
     }
 }
 
@@ -161,12 +213,12 @@ struct ContentView: View {
                 Picker("Camera", selection: $model.cameraID) {
                     ForEach(model.cameras) { Text($0.name).tag($0.id) }
                 }
-                .disabled(model.isRunning)
+                .disabled(model.isRunning || model.isChanging)
                 LabeledContent("State", value: model.streamStatus)
                 Button(model.isRunning ? "Stop" : "Start") {
-                    if model.isRunning { model.stop() } else { Task { await model.start() } }
+                    Task { if model.isRunning { await model.stop() } else { await model.start() } }
                 }
-                .disabled(model.cameraID.isEmpty)
+                .disabled(model.isChanging || (!model.isRunning && model.cameraID.isEmpty))
             }
             bypass
             Section("Frames") {
@@ -183,6 +235,12 @@ struct ContentView: View {
         .formStyle(.grouped)
         .frame(width: 460)
         .monospacedDigit()
+        .onReceive(NotificationCenter.default.publisher(for: AVCaptureDevice.wasConnectedNotification)) { _ in
+            model.refreshCameras()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: AVCaptureDevice.wasDisconnectedNotification)) { _ in
+            model.refreshCameras()
+        }
         .task {
             model.registerShortcut()
             model.refreshCameras()

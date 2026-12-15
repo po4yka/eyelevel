@@ -76,15 +76,10 @@ final class ProxyStage: @unchecked Sendable {
                 "source_rgb": source, "input_mask": mask, "control": control, "state_in": state,
             ]))
         let generatedAt = hostSeconds()
-        guard let image = output.featureValue(for: "generated_rgb")?.multiArrayValue,
-            let next = output.featureValue(for: "state_out")?.multiArrayValue,
-            // The copy below reads planes without padding.
-            image.dataType == .float16,
-            image.strides.map(\.intValue) == [count * 3, count, FrameRenderer.cropWidth, 1]
-        else { throw RenderError.metal("the proxy generator gave no output with the layout of the contract") }
-        state = next
+        let validated = try ProxyContract(output)
+        state = validated.state
         pixels.withUnsafeMutableBufferPointer { pixels in
-            image.withUnsafeBufferPointer(ofType: Float16.self) { planes in
+            validated.image.withUnsafeBufferPointer(ofType: Float16.self) { planes in
                 for index in 0..<count {
                     for channel in 0..<3 { pixels[index * 4 + channel] = planes[channel * count + index] * 0.5 + 0.5 }
                     pixels[index * 4 + 3] = 1

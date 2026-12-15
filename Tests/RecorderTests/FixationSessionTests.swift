@@ -38,6 +38,8 @@ struct FixationSessionTests {
         #expect(session.tick(at: 10.1) == nil && session.answer(.up, at: 10.2) == nil)
         #expect(session.tick(at: 10.7) == TargetEvent(kind: .shown, hostSeconds: 10.7, target: targets[0]))
         #expect(session.visible == targets[0] && session.tick(at: 11) == nil)
+        #expect(session.answer(.up, at: 10.6) == nil)
+        #expect(session.visible == targets[0])
         let correct = session.answer(.up, at: 12)
         #expect(correct?.kind == .answered && correct?.isCorrect == true && correct?.hostSeconds == 12)
         // The symbol is not on the screen from the answer, and a second answer has no event.
@@ -88,8 +90,74 @@ struct FixationSessionTests {
         let file = directory.appendingPathComponent(TargetLog.file)
         let lines = try Data(contentsOf: file).split(separator: 0x0A)
         for kept in [Array(lines.dropLast()), [lines[0], lines[1], lines[3]]] {
-            try Data(kept.joined(separator: [0x0A])).write(to: file)
+            try (Data(kept.joined(separator: [0x0A])) + Data([10])).write(to: file)
             #expect(throws: RecorderError.self) { _ = try TargetLog.read(directory: directory) }
         }
+    }
+
+    @Test("The target log rejects impossible events even when the event count is correct")
+    func malformedEvents() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let session = TargetSession(
+            displayName: "Display", widthPoints: 100, heightPoints: 100, topInsetPoints: 0,
+            widthPixels: 100, heightPixels: 100, widthMillimeters: 100, heightMillimeters: 100,
+            symbolPoints: 28, captureTimestampsOnHostClock: true)
+        let target = FixationTarget(index: 0, x: 0.5, y: 0.5, orientation: .up)
+        let shown = TargetEvent(kind: .shown, hostSeconds: 1, target: target)
+        let response = TargetEvent(kind: .answered, hostSeconds: 2, target: target, answer: .up)
+        for events in [
+            [response], [shown], [shown, shown],
+            [shown, TargetEvent(kind: .answered, hostSeconds: 2, target: target)],
+            [shown, TargetEvent(kind: .answered, hostSeconds: 0, target: target, answer: .up)],
+            [shown, TargetEvent(kind: .answered, hostSeconds: 6, target: target, answer: .up)],
+        ] {
+            let path = directory.appendingPathComponent(UUID().uuidString)
+            let log = try TargetLog(directory: path, session: session)
+            for event in events { try log.append(event) }
+            try log.close()
+            #expect(throws: RecorderError.self) { _ = try TargetLog.read(directory: path) }
+        }
+    }
+
+    @Test("The recorder bounds duration and target count and checks physical paths")
+    func limits() throws {
+        for text in ["inf", "1e999", "nan", "0", "-1", "86401"] {
+            #expect(RecordingLimits(seconds: text, targets: nil) == nil)
+        }
+        for text in ["", "0", "-1", String(Int.max)] {
+            #expect(RecordingLimits(seconds: "60", targets: text) == nil)
+        }
+        #expect(RecordingLimits(seconds: "60", targets: "20")?.targets == 20)
+        let manager = FileManager.default
+        let dir = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? manager.removeItem(at: dir) }
+        let git = Process()
+        git.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+        git.arguments = ["init", "--quiet", dir.path]
+        git.environment = ProcessInfo.processInfo.environment.filter { !$0.key.hasPrefix("GIT_") }
+        try git.run()
+        git.waitUntilExit()
+        try #require(git.terminationStatus == 0)
+        let ignore = dir.appendingPathComponent(".gitignore")
+        try Data("!data/\n!data/**\n".utf8).write(to: ignore)
+        #expect(throws: RecorderError.self) { _ = try RecordingLimits.directory(dir.path + "/data/records") }
+        try Data("data/\n".utf8).write(to: ignore)
+        try manager.createDirectory(at: dir.appendingPathComponent("data"), withIntermediateDirectories: false)
+        try manager.createSymbolicLink(at: dir.appendingPathComponent("data/link"), withDestinationURL: dir)
+        for path in ["relative", dir.path, dir.path + "/App", dir.path + "/data/../App", dir.path + "/data/link/App"] {
+            #expect(throws: RecorderError.self) { _ = try RecordingLimits.directory(path) }
+        }
+        #expect(try RecordingLimits.directory(dir.path + "/data/records").lastPathComponent == "records")
+    }
+
+    @Test("Loss and recovery of keyboard focus cannot extend the recording or show a late target")
+    func deadline() {
+        let window = RecordingWindow(start: 10, seconds: 60)
+        #expect(window.action(at: 10, isKeyWindow: true) == .advance)
+        #expect(window.action(at: 69, isKeyWindow: false) == .interrupt)
+        #expect(window.action(at: 70, isKeyWindow: false) == .end)
+        #expect(window.action(at: 71, isKeyWindow: true) == .end)
+        #expect(!window.contains(70))
     }
 }

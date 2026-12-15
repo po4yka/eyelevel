@@ -13,7 +13,7 @@ enum ClientCheck {
 
         // A slow consumer: each callback holds the delivery queue for 6 frame periods, for a longer run.
         let isSlow = expectation == "slow"
-        let reader = Reader(delay: isSlow ? 0.2 : 0)
+        let reader = Reader(delay: isSlow ? 0.2 : 0, checkPattern: expectation == "pattern")
         let seconds = isSlow ? 10.0 : 3.0
         read(device, with: reader, seconds: seconds)
 
@@ -25,7 +25,7 @@ enum ClientCheck {
         )
         // 30 FPS for 3 s is 90 frames. The session start takes part of the time. A slow consumer gets at most 5 frames in each second.
         guard frames >= (isSlow ? 10 : 45) else { fail("too few frames") }
-        guard wrongFormat == 0 else { fail("frames with a wrong format") }
+        guard wrongFormat == 0 else { fail("frames with an invalid format or neutral color") }
         let isExpected =
             switch expectation {
             case "slow": neutral == 0 && frames <= 55
@@ -98,7 +98,12 @@ private final class Reader: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
     var rec709 = 0
     private let delay: TimeInterval
 
-    init(delay: TimeInterval) { self.delay = delay }
+    private let checkPattern: Bool
+
+    init(delay: TimeInterval, checkPattern: Bool) {
+        self.checkPattern = checkPattern
+        self.delay = delay
+    }
 
     func captureOutput(_: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from _: AVCaptureConnection) {
         guard let buffer = sampleBuffer.imageBuffer else { return }
@@ -106,32 +111,18 @@ private final class Reader: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
             CVPixelBufferGetPixelFormatType(buffer) == VirtualCamera.pixelFormat
             && CVPixelBufferGetWidth(buffer) == VirtualCamera.width
             && CVPixelBufferGetHeight(buffer) == VirtualCamera.height
-        var isNeutral = false
-        if formatOK {
-            CVPixelBufferLockBaseAddress(buffer, .readOnly)
-            if let luma = CVPixelBufferGetBaseAddressOfPlane(buffer, 0) {
-                let stride = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0)
-                let pixels = luma.assumingMemoryBound(to: UInt8.self)
-                // The neutral frame has luma 16 in each pixel. A grid of samples is sufficient to tell it from camera video.
-                isNeutral = Swift.stride(from: 0, to: VirtualCamera.height, by: 40).allSatisfy { y in
-                    Swift.stride(from: 0, to: VirtualCamera.width, by: 40).allSatisfy { x in
-                        pixels[y * stride + x] == 16
-                    }
-                }
-            }
-            CVPixelBufferUnlockBaseAddress(buffer, .readOnly)
-        }
-        let isPattern = TestPattern.wrongBars(in: buffer) == 0
+        let state: NeutralFrame.State = formatOK && !checkPattern ? NeutralFrame.inspect(buffer) : .live
+        let isPattern = !checkPattern || (formatOK && TestPattern.wrongBars(in: buffer) == 0)
         Thread.sleep(forTimeInterval: delay)
         lock.withLock {
             frames += 1
-            if !formatOK { wrongFormat += 1 }
+            if !formatOK || state == .invalid { wrongFormat += 1 }
             if CVBufferCopyAttachment(buffer, kCVImageBufferYCbCrMatrixKey, nil) as? String
                 == kCVImageBufferYCbCrMatrix_ITU_R_709_2 as String
             {
                 rec709 += 1
             }
-            if isNeutral { neutral += 1 }
+            if state == .neutral { neutral += 1 }
             if !isPattern { notPattern += 1 }
         }
     }

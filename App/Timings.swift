@@ -4,7 +4,12 @@ import os
 struct TimingSummary {
     var outcomes: [FrameOutcome: Int] = [:]
     /// Milliseconds, p50 and p95 of the last window, by stage name.
-    var stages: [(name: String, p50: Double, p95: Double)] = []
+    struct Stage {
+        let name: String
+        let p50: Double
+        let p95: Double
+    }
+    var stages: [Stage] = []
 }
 
 /// Frame counters and stage durations of the last frames. The capture queue writes, the UI reads.
@@ -35,9 +40,12 @@ final class Timings: Sendable {
 
     func summary() -> TimingSummary {
         let snapshot = state.withLock { $0 }
-        let stages = snapshot.samples.keys.sorted().compactMap { name -> (name: String, p50: Double, p95: Double)? in
-            guard let sorted = snapshot.samples[name]?.sorted(), !sorted.isEmpty else { return nil }
-            return (name, sorted[sorted.count / 2], sorted[min(sorted.count - 1, sorted.count * 95 / 100)])
+        let stages = snapshot.samples.keys.sorted().compactMap { name -> TimingSummary.Stage? in
+            guard let values = snapshot.samples[name],
+                let p50 = FrameStatistics.percentile(values, 0.5),
+                let p95 = FrameStatistics.percentile(values, 0.95)
+            else { return nil }
+            return TimingSummary.Stage(name: name, p50: p50, p95: p95)
         }
         return TimingSummary(outcomes: snapshot.outcomes, stages: stages)
     }

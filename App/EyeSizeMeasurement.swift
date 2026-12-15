@@ -4,7 +4,7 @@ import Vision
 /// Measures the size of the eyes in pixels at each capture format of each camera. It stores no frame.
 enum EyeSizeMeasurement {
     static func run(seconds text: String) -> Never {
-        guard let seconds = Double(text), seconds > 0 else {
+        guard let seconds = Double(text), seconds.isFinite, seconds > 0 else {
             print("usage: --eye-size <seconds for each format>")
             exit(2)
         }
@@ -41,39 +41,32 @@ enum EyeSizeMeasurement {
 
         // The window starts at the first frame. A camera of a different device can need seconds for it.
         var end = hostSeconds() + 10
-        var (frames, sizes, frameSize, misses) = (0, [EyeSize](), CGSize.zero, [String: Int]())
+        var observations = EyeObservations()
+        var frameSize = CGSize.zero
         while hostSeconds() < end {
             guard let buffer = latest.take() else {
                 try? await Task.sleep(for: .milliseconds(5))
                 continue
             }
-            if frames == 0 { end = hostSeconds() + seconds }
-            frames += 1
+            if observations.frames == 0 { end = hostSeconds() + seconds }
             frameSize = CGSize(width: CVPixelBufferGetWidth(buffer), height: CVPixelBufferGetHeight(buffer))
             do {
-                sizes.append(try await eyeSize(in: buffer, frameSize, with: request))
+                observations.record(try await eyeSize(in: buffer, frameSize, with: request))
             } catch {
-                misses[(error as? Miss)?.rawValue ?? "Vision error: \(error.localizedDescription)", default: 0] += 1
+                observations.failed(error)
             }
         }
         capture.stop()
-        let causes = misses.sorted { $0.key < $1.key }.map { ", \($0.value) \($0.key)" }.joined()
-        print("  \(label): " + report(frames: frames, sizes: sizes, frameSize: frameSize) + causes)
-    }
-
-    /// Why a frame gave no eye size.
-    private enum Miss: String, Error {
-        case noFace = "with no face"
-        case manyFaces = "with more than one face"
-        case noLandmarks = "with no eye landmarks"
+        let causes = observations.misses.sorted { $0.key < $1.key }.map { ", \($0.value) \($0.key)" }.joined()
+        print("  \(label): " + observations.report(frameSize: frameSize) + causes)
     }
 
     private static func eyeSize(
         in buffer: CVPixelBuffer, _ frameSize: CGSize, with request: DetectFaceLandmarksRequest
     ) async throws -> EyeSize {
         let faces = try await request.perform(on: buffer)
-        guard let face = faces.first else { throw Miss.noFace }
-        guard faces.count == 1 else { throw Miss.manyFaces }
+        guard let face = faces.first else { throw EyeMiss.noFace }
+        guard faces.count == 1 else { throw EyeMiss.manyFaces }
         func points(_ region: FaceObservation.Landmarks2D.Region?) -> [CGPoint] {
             region?.pointsInImageCoordinates(frameSize, origin: .upperLeft) ?? []
         }
@@ -81,18 +74,10 @@ enum EyeSizeMeasurement {
         guard let left = points(marks?.leftPupil).first, let right = points(marks?.rightPupil).first,
             let size = EyeSize(
                 leftEye: points(marks?.leftEye), rightEye: points(marks?.rightEye), leftPupil: left, rightPupil: right)
-        else { throw Miss.noLandmarks }
+        else { throw EyeMiss.noLandmarks }
         return size
     }
 
-    private static func report(frames: Int, sizes: [EyeSize], frameSize: CGSize) -> String {
-        func median(_ value: (EyeSize) -> Double) -> String {
-            FrameStatistics.percentile(sizes.map(value), 0.5).map { String(format: "%.1f", $0) } ?? "none"
-        }
-        return "frames \(Int(frameSize.width))x\(Int(frameSize.height)), \(frames) read, \(sizes.count) with one face, "
-            + "medians in pixels: eye width \(median(\.eyeWidth)), pupil distance \(median(\.pupilDistance)), "
-            + "box of the two eyes \(median { $0.box.width }) x \(median { $0.box.height })"
-    }
 }
 
 /// Holds the newest frame of a capture. A reader that is slower than the camera thus skips frames.

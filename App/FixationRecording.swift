@@ -3,13 +3,13 @@ import AppKit
 /// The recording with fixation targets: a window on the complete screen with the menu bar shows one symbol at a time, and the arrow keys give the answers (DATA_AND_TRAINING.md section 3.1).
 /// The window shows no camera image.
 enum FixationRecording {
-    static func run(_ run: RecordingRun, session: URL, targets: Int, seconds: Double) -> Never {
+    static func run(_ run: RecordingRun, session: URL, targets: Int) -> Never {
         MainActor.assumeIsolated {
             let application = NSApplication.shared
             application.setActivationPolicy(.regular)
             do {
                 let controller = try FixationController(
-                    run: run, directory: session, targets: targets, seconds: seconds)
+                    run: run, directory: session, targets: targets)
                 application.delegate = controller
                 application.run()
             } catch {
@@ -31,13 +31,12 @@ private final class FixationController: NSObject, NSApplicationDelegate {
     private let run: RecordingRun
     private let log: TargetLog
     private var session: FixationSession
-    private let deadline: Double
     private var lastKeyWindow: Double
     private let view = FixationView()
     private let window: NSWindow
     private var activity: NSObjectProtocol?
 
-    init(run: RecordingRun, directory: URL, targets: Int, seconds: Double) throws {
+    init(run: RecordingRun, directory: URL, targets: Int) throws {
         // The first screen has the menu bar. `NSScreen.main` is the screen of the key window, which can be a different application.
         guard let screen = NSScreen.screens.first,
             let display = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID,
@@ -56,7 +55,6 @@ private final class FixationController: NSObject, NSApplicationDelegate {
         var generator = SystemRandomNumberGenerator()
         let now = hostSeconds()
         session = FixationSession(targets: FixationPlan.targets(count: targets, using: &generator), start: now)
-        deadline = now + seconds
         lastKeyWindow = now
         window = KeyWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
         super.init()
@@ -87,24 +85,26 @@ private final class FixationController: NSObject, NSApplicationDelegate {
 
     @objc private func tick() {
         let now = hostSeconds()
-        // Without the key window the answers do not come, so no target is shown.
-        guard window.isKeyWindow else {
+        switch run.window.action(at: now, isKeyWindow: window.isKeyWindow) {
+        case .end: end()
+        case .interrupt:
             record(session.interrupt(at: now))
+            if session.isFinished { end() }
             if now - lastKeyWindow >= Self.keyWindowSeconds {
-                print("FAIL: the target window was not the key window for \(Self.keyWindowSeconds) s")
-                exit(1)
+                end(failure: "the target window was not the key window for \(Self.keyWindowSeconds) s")
             }
-            return
+        case .advance:
+            lastKeyWindow = now
+            record(session.tick(at: now))
         }
-        lastKeyWindow = now
-        record(session.tick(at: now))
-        if session.isFinished || now >= deadline { end() }
+        if session.isFinished { end() }
     }
 
     /// No orientation is the Escape key, which ends the recording.
     private func key(_ orientation: Orientation?, at time: Double) {
-        guard let orientation else { end() }
+        guard let orientation, run.window.contains(hostSeconds()) else { end() }
         record(session.answer(orientation, at: time))
+        if session.isFinished { end() }
     }
 
     private func record(_ event: TargetEvent?) {
@@ -118,7 +118,7 @@ private final class FixationController: NSObject, NSApplicationDelegate {
         view.target = session.visible
     }
 
-    private func end() -> Never {
+    private func end(failure: String? = nil) -> Never {
         record(session.finish(at: hostSeconds()))
         window.orderOut(nil)
         do {
@@ -127,7 +127,7 @@ private final class FixationController: NSObject, NSApplicationDelegate {
             print("FAIL: \(error.localizedDescription)")
             exit(1)
         }
-        Recording.end(run)
+        Recording.end(run, failure: failure)
     }
 }
 

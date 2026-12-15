@@ -8,12 +8,12 @@ The recordings for training need the exact pixels of the capture buffer and thei
 
 ## Invariants
 
-- A recording has the face of the user. It starts only on the explicit launch argument `--record`, and the user gives the directory. The user gives an absolute path of a directory that Git ignores, for example `data/` ([DATA_AND_TRAINING.md](../DATA_AND_TRAINING.md) section 1). The recorder does not check that Git ignores it. The files are readable only by the user. The recorder sends nothing and logs no image.
+- A recording has the face of the user. It starts only on the explicit launch argument `--record`, and the user gives the directory. The user gives an absolute local path without parent references ([DATA_AND_TRAINING.md](../DATA_AND_TRAINING.md) section 1). The recorder resolves symbolic links before it requests camera access. In a checkout, it accepts only a directory in the top-level `data/` tree that passes `git check-ignore`. It also accepts a local directory outside a checkout. Git ignores each recording file name in this project. The files are readable only by the user. The recorder sends nothing and logs no image.
 - The stored pixels are the rows of each plane of the buffer that the capture output gives, without the row padding. The capture output can scale or convert the camera format before that (see the not goals). Each plane is stored with LZFSE, or without compression when LZFSE does not make it smaller. The recorder adds no lossy step.
 - Each frame has the SHA-256 of its plane rows before compression. The bit-exact test decodes each frame and compares the hash.
 - The recorder stores the frames in the capture callback, on the capture queue. It has no queue of frames. When the disk is slow, the capture session drops frames, and the recorder writes each dropped frame to the index.
 - A recording is never written over. A directory that has a file of a recording is refused.
-- A complete stream ends with an end record. A stream that stopped at an error or before its end has none, and the bit-exact test fails for it.
+- A complete stream ends with an end record. A stream that stopped before its end has none, and the bit-exact test fails for it. A loss of focus that exceeds the limit closes both files and the target log before the command reports a failure.
 - The recorder does not run Vision and does not change the frame.
 
 ## Not goals of this part
@@ -34,7 +34,7 @@ The recordings for training need the exact pixels of the capture buffer and thei
 A stream is one directory with two files.
 
 - `frames.bin`: the planes of all frames, one after the other.
-- `index.jsonl`: one JSON object on each line, in capture order. An object has `frame` or `dropped`. The last line of a complete stream has `end`, with the count of frames, the count of dropped frames, and the size of `frames.bin`.
+- `index.jsonl`: one JSON object on each line, in capture order. An object has `frame` or `dropped`. The last line of a complete stream has `end`, with the count of frames, the count of dropped frames, the size of `frames.bin`, and `indexSHA256`. This field is the lowercase hexadecimal SHA-256 of the exact bytes of all previous lines, including each LF. Each line ends with LF. The reader rejects previous streams without this field. The hash detects accidental changes. It does not authenticate the writer.
 
 A `frame` has `index`, the presentation timestamp as `presentationValue` and `presentationTimescale`, `hostSeconds` (the host clock at the capture callback), `pixelFormat` (the four-character code as a number), `sha256`, `attachments` (the propagated attachments of the buffer as text, with the color keys), `effects` (the state of the macOS video effects on the camera), and `planes`. A plane has `width`, `height`, `bytesPerRow`, `offset` and `storedLength` in `frames.bin`, and `rawLength`. When `storedLength` is equal to `rawLength`, the plane has no compression.
 
@@ -66,6 +66,13 @@ The stream writer accepts the 8-bit and the 10-bit bi-planar YCbCr 4:2:0 formats
 - Then the reader reports a fault of the stream structure
 - Test: `incomplete` in `Tests/RecorderTests/FrameStreamTests.swift`
 
+#### Scenario: invalid frame metadata or file ranges
+
+- When a record is empty, has more than one kind, has a bad timestamp or has incorrect plane dimensions, lengths, format or offsets
+- Then the reader rejects the record before it allocates memory for its pixels. It checks two planes, the row sizes of the format, and consecutive byte ranges within the file. It limits each dimension to 8192 pixels and each index line to 1 MiB
+- The reader processes one frame at a time. It counts all failed frames and retains at most ten example indexes. A change to other frame metadata also fails the index checksum
+- Test: `FrameStreamTests.invalidIndex`, `FrameStreamTests.bitExact`
+
 #### Scenario: a recording is not written over and a packed format is refused
 
 - When a second writer opens the directory of a recording, or a frame has the format 32BGRA
@@ -94,6 +101,18 @@ With `--targets <count>` after the arguments of `--record`, a window on the comp
 - Then the first read gives the session and the events, each later read gives an error, and a second log in the directory is refused
 - Test: `log` in `Tests/RecorderTests/FixationSessionTests.swift`
 
+#### Scenario: a delayed key or an invalid target sequence
+
+- When a key press precedes the current symbol, the recorder ignores it
+- When the log has a missing event, a different target in a pair, an invalid answer field, a time that goes backwards or an answer at or after the timeout, verification fails even if the count is correct
+- Test: `FixationSessionTests.session`, `FixationSessionTests.malformedEvents`
+
+#### Scenario: the deadline occurs while a different window has the keyboard
+
+- When the recording reaches its deadline, the timer ends the session before it checks focus or shows a new symbol. The deadline includes camera startup. The capture callbacks independently reject frames and drops from the deadline onwards
+- When the window gets the keyboard again after the deadline, no new target appears
+- Test: `FixationSessionTests.deadline`
+
 #### Scenario: targets on the screen
 
 - When the user runs a recording with targets
@@ -104,8 +123,20 @@ With `--targets <count>` after the arguments of `--record`, a window on the comp
 
 The launch argument `--record <directory> <seconds>` starts the host without a window, or with the target window when `--targets` is given. It records the first camera to `<directory>/<start time>/<camera name>/`, then prints the count of frames and of dropped frames, the raw size and the stored size, the time to store one frame, and the result of the bit-exact test on the new stream. The launch argument `--verify <stream directory>` runs only the bit-exact test. When the session of the stream has a target log, the test reads it too. The process ends with status 0 only when each frame passes, the stream structure has no fault, the target log is complete or absent, and the stream has a frame. A frame without an image buffer goes to the index as a dropped frame.
 
+#### Scenario: the recorder checks the request before it asks for camera access
+
+- When the duration is nonfinite, nonpositive or longer than one day, the target count is outside 1 through 10000, or the path is invalid, the recorder rejects the request
+- The duration and count limits are design values that bound the timer and the target plan
+- Test: `FixationSessionTests.limits`
+
 #### Scenario: a recording from the camera
 
 - When the user runs the recorder with the built-in camera
 - Then the report ends with `PASS`, and the index has one line for each frame and each dropped frame
 - Test: the run on the machine, on a command of the user. It is not run yet
+
+#### Scenario: release the capture and the writer
+
+- When the owner releases a capture and its recording sink
+- Then the callbacks keep neither object alive. The sink uses a weak reference to read effects
+- Test: `RecordingSinkTests.lifetime` constructs the capture without starting a camera

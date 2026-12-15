@@ -5,15 +5,19 @@ import Foundation
 /// A recording has the face of the user. It runs only on this explicit command, and the directory must be one that Git ignores (DATA_AND_TRAINING.md section 1).
 enum Recording {
     static func record(arguments: [String]) -> Never {
-        guard arguments.count >= 2, let seconds = Double(arguments[1]), seconds > 0 else {
-            print("usage: --record <directory> <seconds> [--targets <count>]")
+        let all = CommandLine.arguments
+        let count = all.firstIndex(of: "--targets").map { all.dropFirst($0 + 1).first ?? "" }
+        guard arguments.count >= 2, let limits = RecordingLimits(seconds: arguments[1], targets: count) else {
+            print(
+                "usage: --record <directory> <seconds up to 86400> [--targets <count up to \(RecordingLimits.maxTargets)>]"
+            )
             exit(2)
         }
-        let all = CommandLine.arguments
-        let targets = all.firstIndex(of: "--targets").map { Int(all.dropFirst($0 + 1).first ?? "") ?? 0 }
-        // A wrong count must not give a recording without targets.
-        if let targets, targets <= 0 {
-            print("usage: --targets <count>")
+        let directory: URL
+        do {
+            directory = try RecordingLimits.directory(arguments[0])
+        } catch {
+            print("FAIL: \(error.localizedDescription)")
             exit(2)
         }
         let granted = DispatchSemaphore(value: 0)
@@ -23,15 +27,14 @@ enum Recording {
             guard AVCaptureDevice.authorizationStatus(for: .video) == .authorized,
                 let camera = CameraCapture.cameras().first
             else { throw CaptureError.cameraNotFound }
-            // A relative path would be relative to the directory of the launch, which is not the repository.
-            guard arguments[0].hasPrefix("/") else {
-                throw RecorderError.file("the directory must be an absolute path")
-            }
             let name = Date().formatted(.iso8601.timeSeparator(.omitted).dateSeparator(.omitted))
-            let session = URL(fileURLWithPath: arguments[0], isDirectory: true).appendingPathComponent(name)
-            let run = try RecordingRun(camera: camera, session: session)
-            if let targets { FixationRecording.run(run, session: session, targets: targets, seconds: seconds) }
-            Thread.sleep(forTimeInterval: seconds)
+            let session = directory.appendingPathComponent(name)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(
+                at: session, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+            let run = try RecordingRun(camera: camera, session: session, seconds: limits.seconds)
+            if let targets = limits.targets { FixationRecording.run(run, session: session, targets: targets) }
+            Thread.sleep(forTimeInterval: max(0, run.window.deadline - hostSeconds()))
             end(run)
         } catch {
             print("FAIL: \(error.localizedDescription)")
@@ -48,11 +51,15 @@ enum Recording {
     }
 
     /// Stops the recording, prints its report, runs the bit-exact test, and ends the process.
-    static func end(_ run: RecordingRun) -> Never {
+    static func end(_ run: RecordingRun, failure: String? = nil) -> Never {
         do {
             print(try run.stop())
         } catch {
             print("FAIL: \(error.localizedDescription)")
+            exit(1)
+        }
+        if let failure {
+            print("FAIL: \(failure)")
             exit(1)
         }
         finish(run.stream)
@@ -81,14 +88,13 @@ enum Recording {
     /// Runs the bit-exact test on a stream and ends the process.
     private static func finish(_ stream: URL) -> Never {
         do {
-            let reader = try FrameStreamReader(directory: stream)
-            let failed = reader.framesThatFailVerification()
-            let faults = reader.structureFaults() + targetFaults(stream)
+            let report = try FrameStreamReader(directory: stream).verify()
+            let faults = targetFaults(stream)
             for fault in faults { print("stream fault: \(fault)") }
-            print(
-                "bit-exact test: \(reader.frames.count) frames, \(failed.count) with a difference \(failed.prefix(10))")
-            print(failed.isEmpty && faults.isEmpty && !reader.frames.isEmpty ? "PASS" : "FAIL")
-            exit(failed.isEmpty && faults.isEmpty && !reader.frames.isEmpty ? 0 : 1)
+            print("bit-exact test: \(report.frames) frames, \(report.failed) with a difference \(report.examples)")
+            let passed = report.failed == 0 && faults.isEmpty && report.frames > 0
+            print(passed ? "PASS" : "FAIL")
+            exit(passed ? 0 : 1)
         } catch {
             print("FAIL: \(error.localizedDescription)")
             exit(1)
@@ -102,26 +108,26 @@ final class RecordingRun: @unchecked Sendable {
     private let camera: CameraChoice
     private let sink: RecordingSink
     private let capture: CameraCapture
-    private let start: Double
+    let window: RecordingWindow
 
     var usesHostClock: Bool { capture.usesHostClock }
 
-    init(camera: CameraChoice, session: URL) throws {
+    init(camera: CameraChoice, session: URL, seconds: Double) throws {
         self.camera = camera
         stream = session.appendingPathComponent(
             String(camera.name.map { $0.isLetter || $0.isNumber || $0 == " " ? $0 : "-" }))
-        let sink = try RecordingSink(directory: stream)
-        let capture = CameraCapture(onFrame: { sink.frame($0) }, onDrop: { sink.drop($0) })
-        sink.effects = { capture.effects }
+        window = RecordingWindow(start: hostSeconds(), seconds: seconds)
+        let sink = try RecordingSink(directory: stream, window: window)
+        let capture = sink.makeCapture()
         try capture.start(cameraID: camera.id)
-        (self.sink, self.capture, start) = (sink, capture, hostSeconds())
+        (self.sink, self.capture) = (sink, capture)
     }
 
     /// Stops the capture, closes the stream, and gives the report.
     func stop() throws -> String {
         // `stop` returns after the last callback, so the sink has no other user from here.
         capture.stop()
-        let elapsed = hostSeconds() - start
+        let elapsed = hostSeconds() - window.start
         let writer = sink.writer
         // A recording that stopped at an error gets no end record, so the bit-exact test fails for it later too.
         if let error = sink.error { throw error }
@@ -144,45 +150,5 @@ final class RecordingRun: @unchecked Sendable {
                 format: "store of one frame, ms: p50 / p95 / max %.2f / %.2f / %.2f", percentile(0.5), percentile(0.95),
                 (sink.appendSeconds.max() ?? 0) * 1000),
         ].joined(separator: "\n")
-    }
-}
-
-/// Stores each frame on the capture queue. Only that queue uses it until the capture stops.
-private final class RecordingSink: @unchecked Sendable {
-    let writer: FrameStreamWriter
-    var effects: @Sendable () -> [String: Bool] = { [:] }
-    private(set) var appendSeconds: [Double] = []
-    /// The first error. The recording does not continue after it.
-    private(set) var error: Error?
-
-    init(directory: URL) throws {
-        writer = try FrameStreamWriter(directory: directory)
-    }
-
-    func frame(_ sampleBuffer: CMSampleBuffer) {
-        let arrival = hostSeconds()
-        guard error == nil else { return }
-        do {
-            guard let buffer = sampleBuffer.imageBuffer else {
-                return try writer.appendDrop(time: sampleBuffer.presentationTimeStamp, reason: "no image buffer")
-            }
-            try writer.append(
-                buffer, time: sampleBuffer.presentationTimeStamp, hostSeconds: arrival, effects: effects())
-            appendSeconds.append(hostSeconds() - arrival)
-        } catch {
-            self.error = error
-        }
-    }
-
-    func drop(_ sampleBuffer: CMSampleBuffer) {
-        guard error == nil else { return }
-        let reason =
-            CMGetAttachment(sampleBuffer, key: kCMSampleBufferAttachmentKey_DroppedFrameReason, attachmentModeOut: nil)
-            as? String ?? "unknown"
-        do {
-            try writer.appendDrop(time: sampleBuffer.presentationTimeStamp, reason: reason)
-        } catch {
-            self.error = error
-        }
     }
 }

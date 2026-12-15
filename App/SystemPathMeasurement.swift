@@ -13,7 +13,7 @@ enum SystemPathMeasurement {
     private static let throughputWindow = 60.0
 
     static func run(seconds text: String) -> Never {
-        guard let seconds = Double(text), seconds > 0 else {
+        guard let seconds = Double(text), seconds.isFinite, seconds > 0 else {
             print("usage: --measure <seconds>")
             exit(2)
         }
@@ -30,8 +30,9 @@ enum SystemPathMeasurement {
             exit(1)
         }
         do {
-            print(try measure(seconds: seconds))
-            exit(0)
+            let result = try measure(seconds: seconds)
+            print(result.text)
+            exit(result.exitStatus)
         } catch {
             print("FAIL: \(error.localizedDescription)")
             exit(1)
@@ -76,7 +77,7 @@ enum SystemPathMeasurement {
         return client
     }
 
-    private static func measure(seconds: Double) throws -> String {
+    private static func measure(seconds: Double) throws -> MeasurementReport {
         guard let camera = CameraCapture.cameras().first,
             let virtual = AVCaptureDevice(uniqueID: VirtualCamera.deviceID.uuidString)
         else { throw CaptureError.cameraNotFound }
@@ -97,8 +98,9 @@ enum SystemPathMeasurement {
 
         Thread.sleep(forTimeInterval: warmUp)
         let (start, before) = (hostSeconds(), Conditions())
-        let thermal = waitWithThermalStates(until: start + seconds)
-        let (end, after) = (hostSeconds(), Conditions())
+        let end = start + seconds
+        let thermal = waitWithThermalStates(until: end)
+        let after = Conditions()
         // The last frames of the window need time to reach the client.
         Thread.sleep(forTimeInterval: 0.5)
         let effects = CameraCapture.names(of: capture.effects)
@@ -107,23 +109,21 @@ enum SystemPathMeasurement {
         passthrough.advanceEpoch()
         sink.stop()
 
-        return [
+        let report = recorder.report(start: start, end: end, window: throughputWindow)
+        let text = [
             "MEASURED \(Date().formatted(.iso8601)), window \(seconds) s after \(warmUp) s of warm-up",
             "camera: \(camera.name), \(VirtualCamera.width) x \(VirtualCamera.height), capture timestamps on the host clock",
             "proxy graphs in the frame path: \(proxies.map { "compute units \($0.name)" } ?? "none"), bypass: \(CommandLine.arguments.contains("--bypass"))",
             "video effects of macOS at the end of the window: \(effects)",
             Conditions.fixed, "start: \(before.text)", "end: \(after.text)",
             "thermal state at the start, after each minute, and at the end: \(FrameStatistics.runs(thermal))",
-            recorder.report(start: start, end: end, window: throughputWindow),
+            report.text,
             "host outcomes of the complete run: "
                 + passthrough.timings.summary().outcomes.sorted { $0.key.rawValue < $1.key.rawValue }
                 .map { "\($0.key.rawValue) \($0.value)" }.joined(separator: ", "),
         ].joined(separator: "\n")
+        return MeasurementReport(text: text, valid: report.valid)
     }
-}
-
-func hostSeconds() -> Double {
-    CMClockGetTime(CMClockGetHostTimeClock()).seconds
 }
 
 /// The times of one published frame, in seconds of the host clock.
@@ -145,42 +145,36 @@ private final class Recorder: NSObject, AVCaptureVideoDataOutputSampleBufferDele
     private let lock = NSLock()
     private var published: [Int64: PublishedFrame] = [:]
     /// The first time that the client received each timestamp.
-    private var received: [Int64: Double] = [:]
-    private var repeated = 0
+    private var receipts = ClientReceipts()
 
     /// A timestamp that is not a number gets a key that no published frame has, so the report fails.
     private static func key(_ timestamp: CMTime) -> Int64 {
-        timestamp.isNumeric ? Int64((timestamp.seconds * 1e6).rounded()) : .min
+        Int64(exactly: (timestamp.seconds * 1e6).rounded()) ?? .min
     }
 
     func published(_ frame: PublishedFrame) {
-        lock.withLock { published[Self.key(frame.timestamp)] = frame }
+        let key = Self.key(frame.timestamp)
+        guard key != .min else { return }
+        lock.withLock { published[key] = frame }
     }
 
     func captureOutput(_: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from _: AVCaptureConnection) {
         let now = hostSeconds()
         let key = Self.key(sampleBuffer.presentationTimeStamp)
-        lock.withLock {
-            // A repeated old frame is not a new frame.
-            if received[key] == nil { received[key] = now } else { repeated += 1 }
-        }
+        lock.withLock { receipts.record(key, at: now) }
     }
 
-    func report(start: Double, end: Double, window: Double) -> String {
-        let (published, received, repeated) = lock.withLock { (self.published, self.received, self.repeated) }
+    func report(start: Double, end: Double, window: Double) -> MeasurementReport {
+        let (published, received, repeated) = lock.withLock {
+            (self.published, receipts.first, receipts.repeated)
+        }
         let frames = published.filter { $0.value.arrival >= start && $0.value.arrival < end }
         let matched = frames.compactMap { key, frame in received[key].map { (frame, $0) } }
-        let clientInWindow = received.filter { $0.value >= start && $0.value < end }
-        let unknown = clientInWindow.count { published[$0.key] == nil }
-        let receipts = matched.map(\.1)
-        let perWindow = FrameStatistics.framesPerWindow(receipts, start: start, end: end, window: window)
-        // With the start and the end of the window, so that a time without frames at an edge is a gap too.
-        let gap =
-            FrameStatistics.longestGap([start] + receipts + [end]).map { String(format: "%.1f ms", $0 * 1000) }
-            ?? "none"
-        return [
-            "frames: published by the host \(frames.count), received by the client with the same timestamp \(matched.count), client frames with an unknown timestamp \(unknown), repeated client frames in the complete run \(repeated)",
-            "new client frames in each \(Int(window)) s window: \(perWindow), longest gap between new client frames or an edge of the window: \(gap)",
+        let client = ClientWindow(published: published, received: received, interval: start..<end, window: window)
+        let gap = String(format: "%.1f ms", client.gap * 1000)
+        let text = [
+            "frames: published by the host \(frames.count), received by the client with the same timestamp \(matched.count), client frames with an unknown timestamp \(client.unknown), repeated client frames in the complete run \(repeated)",
+            "new client frames in each \(Int(window)) s window: \(client.counts), longest gap between new client frames or an edge of the window: \(gap)",
             // The footprint of the process includes these records.
             "records of the measurement in the complete run: \(published.count) published frames, \(received.count) client frames",
             "stage, ms: p50 / p95 / max",
@@ -202,10 +196,11 @@ private final class Recorder: NSObject, AVCaptureVideoDataOutputSampleBufferDele
                 matched.map { $1 - $0.timestamp.seconds }),
             "published frames that did not reach the client: \(frames.count - matched.count)",
             // The join by timestamp is valid only when the client shows no frame that the host did not publish.
-            unknown == 0 && !matched.isEmpty
+            client.valid
                 ? "PASS: each client frame has the timestamp of a published frame"
                 : "FAIL: the client frames do not agree with the published frames",
         ].joined(separator: "\n")
+        return MeasurementReport(text: text, valid: client.valid)
     }
 
     private func line(_ name: String, _ seconds: [Double]) -> String {

@@ -41,6 +41,7 @@ struct StreamEnd: Codable, Equatable {
     let dropped: Int
     /// The size of `frames.bin`.
     let bytes: UInt64
+    let indexSHA256: String
 }
 
 /// One line of `index.jsonl`: a frame or a dropped frame, in capture order, or the end record.

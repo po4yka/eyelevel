@@ -1,5 +1,8 @@
 # Face recordings, calibration, training runs, and model artifacts stay local.
 data/
+frames.bin
+index.jsonl
+targets.jsonl
 runs/
 models/
 *.mlpackage

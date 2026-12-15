@@ -2,7 +2,7 @@
 
 This document describes the recorder, the recordings, the data splits, the training method, the export, and the environments. The model contract is in [ARCHITECTURE.md](ARCHITECTURE.md). Target numbers are in [REQUIREMENTS.md](REQUIREMENTS.md).
 
-**Status:** design. No recording, training run, or export exists. References "v1.5 §N" and "v1.6 §22.N" point to the documents in [reference/](reference/). They give background. [ARCHITECTURE.md](ARCHITECTURE.md) section 15 lists the parts of them that are cancelled.
+**Status:** stage 0. The project has a single-camera recorder and an export for untrained proxy graphs. It has no trained model. References "v1.5 §N" and "v1.6 §22.N" point to the documents in [reference/](reference/). They give background. [ARCHITECTURE.md](ARCHITECTURE.md) section 15 lists the parts of them that are cancelled.
 
 ## 1. Privacy rules
 
@@ -40,7 +40,7 @@ Raw 1080p frames in 8-bit 4:2:0 use approximately 93 MB for each second, which i
 
 The recorder has the first candidate: LZFSE on each plane ([specs/recorder.md](specs/recorder.md)). Its compression ratio and write speed are not measured, and the decision stays open.
 
-The bit-exact test compares the decoded data with the captured buffer. It applies to all data that is stored without loss: the complete frame for the first candidate, the face region for the hybrid. The recorder reports each dropped frame.
+The bit-exact test checks the structure of the index and its SHA-256. It compares the decoded pixels with the hash of each captured frame. See [the recorder format](specs/recorder.md#format) for the file contract. It applies to all data that is stored without loss: the complete frame for the first candidate, the face region for the hybrid. The recorder reports each dropped frame.
 
 ## 3. Recordings
 

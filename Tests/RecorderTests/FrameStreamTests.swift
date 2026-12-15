@@ -27,29 +27,39 @@ struct FrameStreamTests {
         try writer.close()
         #expect(writer.frames == 3 && writer.dropped == 1 && writer.storedBytes < writer.rawBytes)
 
-        let reader = try FrameStreamReader(directory: directory)
-        #expect(reader.entries.count == 5 && reader.entries[1].dropped?.reason == "late")
-        #expect(reader.structureFaults().isEmpty)
-        for (frame, buffer) in zip(reader.frames, buffers) {
+        var entries: [StreamEntry] = []
+        var decoded: [[Data]] = []
+        let report = try FrameStreamReader(directory: directory).verify { entry, planes in
+            entries.append(entry)
+            if entry.frame != nil { decoded.append(planes) }
+        }
+        let frames = entries.compactMap(\.frame)
+        #expect(entries.count == 5 && entries[1].dropped?.reason == "late")
+        #expect(report.frames == 3 && report.dropped == 1)
+        for (frame, buffer) in zip(frames, buffers) {
             // 1270 samples in each row of each plane: luma, and 635 pairs of chroma. The 10-bit format has two bytes for each.
             let rowBytes = frame.index == 2 ? 2540 : 1270
             #expect(frame.planes.map(\.rawLength) == [rowBytes * 718, rowBytes * 359])
-            #expect(try reader.planes(of: frame) == Self.rows(of: buffer, rowBytes: rowBytes))
+            #expect(try decoded[frame.index] == Self.rows(of: buffer, rowBytes: rowBytes))
             #expect(frame.pixelFormat == CVPixelBufferGetPixelFormatType(buffer))
             #expect(frame.planes.map(\.bytesPerRow) == [rowBytes, rowBytes])
             #expect(frame.presentationTimescale == 30000 && frame.hostSeconds == Double(frame.index))
         }
-        #expect(reader.frames[1].presentationValue == 1001 && reader.frames[1].effects == ["portrait": true])
-        #expect(reader.frames[0].planes[0].storedLength == reader.frames[0].planes[0].rawLength)
-        #expect(reader.framesThatFailVerification().isEmpty)
+        #expect(frames[1].presentationValue == 1001 && frames[1].effects == ["portrait": true])
+        #expect(frames[0].planes[0].storedLength == frames[0].planes[0].rawLength)
+        #expect(report.failed == 0)
 
+        try checkCorruption(in: directory)
+    }
+
+    private func checkCorruption(in directory: URL) throws {
         // One changed byte in the last plane of the last frame.
         let file = directory.appendingPathComponent(FrameStreamWriter.framesFile)
         var bytes = try Data(contentsOf: file)
         bytes[bytes.count - 1] ^= 0xFF
         try bytes.write(to: file)
-        let changed = try FrameStreamReader(directory: directory)
-        #expect(changed.framesThatFailVerification() == [2] && changed.structureFaults().isEmpty)
+        let changed = try FrameStreamReader(directory: directory).verify()
+        #expect(changed.examples == [2] && changed.failed == 1)
 
     }
 
@@ -63,18 +73,49 @@ struct FrameStreamTests {
             try writer.append(buffer, time: .zero, hostSeconds: Double(index), effects: [:])
         }
         try writer.close()
-        #expect(try FrameStreamReader(directory: directory).structureFaults().isEmpty)
+        #expect(try FrameStreamReader(directory: directory).verify().frames == 2)
         let file = directory.appendingPathComponent(FrameStreamWriter.framesFile)
         let bytes = try Data(contentsOf: file)
         let index = directory.appendingPathComponent(FrameStreamWriter.indexFile)
         let lines = try Data(contentsOf: index).split(separator: 0x0A)
         for kept in [Array(lines.dropLast()), Array(lines.dropFirst())] {
-            try Data(kept.joined(separator: [0x0A])).write(to: index)
-            #expect(try !FrameStreamReader(directory: directory).structureFaults().isEmpty)
+            try (Data(kept.joined(separator: [0x0A])) + Data([10])).write(to: index)
+            #expect(throws: RecorderError.self) { _ = try FrameStreamReader(directory: directory).verify() }
         }
-        try Data(lines.joined(separator: [0x0A])).write(to: index)
+        try (Data(lines.joined(separator: [0x0A])) + Data([10])).write(to: index)
         try bytes.dropLast().write(to: file)
-        #expect(try !FrameStreamReader(directory: directory).structureFaults().isEmpty)
+        #expect(throws: RecorderError.self) { _ = try FrameStreamReader(directory: directory).verify() }
+    }
+
+    @Test("A damaged index fails before invalid sizes can reach the decoder")
+    func invalidIndex() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let writer = try FrameStreamWriter(directory: directory)
+        let buffer = try Self.makeBuffer(kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange) { _ in 128 }
+        try writer.append(buffer, time: .zero, hostSeconds: 0, effects: ["portrait": true])
+        try writer.close()
+        let file = directory.appendingPathComponent(FrameStreamWriter.indexFile)
+        let original = try String(contentsOf: file, encoding: .utf8)
+        let edits = [
+            (#""width":1270"#, #""width":-1"#),
+            (#""pixelFormat":875704438"#, #""pixelFormat":0"#),
+            (#""frames":1"#, #""frames":-1"#),
+            (#""offset":0"#, #""offset":1"#),
+            (#""bytesPerRow":1270"#, #""bytesPerRow":0"#),
+            (#""rawLength":911860"#, #""rawLength":9223372036854775807"#),
+            (#""presentationTimescale":1"#, #""presentationTimescale":0"#),
+            (#""portrait":true"#, #""portrait":false"#),
+            ("\n", "\n{}\n"),
+        ]
+        for (key, replacement) in edits {
+            let changed = original.replacingOccurrences(of: key, with: replacement)
+            try #require(changed != original)
+            try Data(changed.utf8).write(to: file)
+            #expect(throws: RecorderError.self) { _ = try FrameStreamReader(directory: directory).verify() }
+        }
+        try Data(repeating: 65, count: RecordingLines.limit + 1).write(to: file)
+        #expect(throws: RecorderError.self) { _ = try FrameStreamReader(directory: directory).verify() }
     }
 
     @Test("A recording is not written over, and a packed format is not stored")

@@ -27,7 +27,7 @@ targets:
   RenderTests:
     type: bundle.unit-test
     platform: macOS
-    sources: [Avatar, Benchmarks, Recorder, Render, Runtime, Shared, Tests/AvatarTests, Tests/BenchmarksTests, Tests/RecorderTests, Tests/RenderTests, Tests/RuntimeTests]
+    sources: [App/Timings.swift, App/ProxyContract.swift, Avatar, Benchmarks, Capture, Recorder, Render, Runtime, Shared, Tests/AvatarTests, Tests/BenchmarksTests, Tests/RecorderTests, Tests/RenderTests, Tests/RuntimeTests]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.po4yka.eyelevel.render-tests

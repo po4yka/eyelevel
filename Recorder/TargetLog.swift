@@ -61,12 +61,48 @@ final class TargetLog {
     /// Gives an error for a log that is not complete.
     static func read(directory: URL) throws -> (session: TargetSession, events: [TargetEvent]) {
         let decoder = JSONDecoder()
-        let lines = try Data(contentsOf: directory.appendingPathComponent(file)).split(separator: 0x0A)
-            .map { try decoder.decode(TargetLine.self, from: $0) }
-        let events = lines.dropFirst().dropLast().compactMap(\.event)
-        guard lines.count >= 2, let session = lines.first?.session, lines.last?.end == events.count,
-            events.count == lines.count - 2
-        else { throw RecorderError.file("the target log is not complete") }
+        var session: TargetSession?
+        var events: [TargetEvent] = []
+        var ended = false
+        try RecordingLines.read(directory.appendingPathComponent(file)) { bytes in
+            guard !ended, bytes.count < 8192 else { throw RecorderError.file("invalid target record") }
+            let line = try decoder.decode(TargetLine.self, from: bytes)
+            switch (line.session, line.event, line.end) {
+            case (let header?, nil, nil) where session == nil:
+                guard header.widthPoints > 0, header.heightPoints > header.topInsetPoints, header.topInsetPoints >= 0,
+                    header.widthPixels > 0, header.heightPixels > 0, header.symbolPoints > 0
+                else { throw RecorderError.file("invalid display geometry") }
+                session = header
+            case (nil, let event?, nil) where session != nil:
+                guard events.count < 2 * RecordingLimits.maxTargets,
+                    valid(event, after: events.last, index: events.count / 2)
+                else { throw RecorderError.file("invalid target event") }
+                events.append(event)
+            case (nil, nil, let count?) where session != nil:
+                guard count == events.count, events.last?.kind != .shown else {
+                    throw RecorderError.file("incomplete target sequence")
+                }
+                ended = true
+            default: throw RecorderError.file("invalid target log")
+            }
+        }
+        guard let session, ended else { throw RecorderError.file("the target log is not complete") }
         return (session, events)
+    }
+
+    private static func valid(_ event: TargetEvent, after previous: TargetEvent?, index: Int) -> Bool {
+        guard event.hostSeconds >= (previous?.hostSeconds ?? 0), event.target.index == index,
+            (0...1).contains(event.target.x), (0...1).contains(event.target.y),
+            (event.kind == .answered) == (event.answer != nil)
+        else { return false }
+        if event.kind == .shown { return previous?.kind != .shown && previous?.kind != .ended }
+        guard let previous, previous.kind == .shown, previous.target == event.target else { return false }
+        let expired = event.hostSeconds >= previous.hostSeconds + FixationPlan.timeout
+        switch event.kind {
+        case .answered: return !expired
+        case .timeout: return expired
+        case .interrupted, .ended: return true
+        case .shown: return false
+        }
     }
 }

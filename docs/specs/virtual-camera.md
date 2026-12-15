@@ -67,8 +67,8 @@ The neutral frame has the Rec. 709 attachments for the matrix, the primaries, an
 
 - Given the stream of the host is stopped
 - When a client reads the camera
-- Then each frame is black
-- Test: client check `neutral`
+- Then each visible luma and chroma byte is video range black. The matrix, primaries and transfer function must all be Rec. 709. A buffer that the client cannot read fails the check
+- Tests: client check `neutral` and `NeutralFrameTests.neutral`
 
 ### Requirement: the host publishes camera frames without a change
 
@@ -99,6 +99,19 @@ The capture sets the minimum and the maximum frame duration of the camera to the
 - Then the extension reads the sink again after the last start, and a client receives live frames
 - The start and stop events can reach the extension in a different order than the requests of the host. Thus the extension reads the sink of the client that streams at the time of each event
 - Test: twelve changes with no pause, then the client check `live`. There is no unit test: the logic uses the clients of the CMIO stream
+
+#### Scenario: a session stops or has no frames
+
+- When the user starts a stream, the host sets up and stops the camera on a separate actor. The window shows Running only after the first frame. The host checks the session each second
+- During a system interruption the window shows Interrupted. After the interruption the host waits for a new frame
+- On a runtime error, disconnection, session stop or ten seconds of awake time without a frame outside an interruption, the host stops the stream and shows the cause. The picker tracks camera connections. The user can select a camera and start again
+- Test: `CaptureMonitorTests.health` checks the state changes. Manual test with a camera: disconnect and reconnect it, start again and check the shortcut during startup
+
+#### Scenario: an old camera reports an effect or a frame has unknown color
+
+- When a notification from a previous session arrives after a restart, or a more recent observation finishes first, the old value cannot change the bypass
+- When the host rejects a frame for color, it logs only its pixel format and known color names. It hides other attachment values
+- Tests: `CaptureMonitorTests.oldObservation` and `CaptureMonitorTests.colorPrivacy`
 
 ### Requirement: the composite preserves the frame outside the mask
 
@@ -170,14 +183,20 @@ The launch argument `--measure <seconds>` starts the host without a window. One 
 
 - When the measurement runs with the built-in camera
 - Then the report gives p50, p95, and the maximum of each stage, the new client frames in each window of 60 seconds, the longest gap between them or an edge of the window, the count of the records that the measurement holds, and the count of published frames that did not reach the client
-- The report is valid only when no client frame has a timestamp that the host did not publish. The report then shows `PASS`
+- The report is valid when the client receives at least one new frame in the window and the host published each new client timestamp in that window. A valid report shows `PASS` and returns status 0. An invalid report shows `FAIL` and returns status 1. This check does not certify the performance targets
 - Test: the run on the machine
 
 #### Scenario: the statistics
 
 - When the statistics get a list of values or of frame times
 - Then the percentile is the nearest rank, frames are counted in complete windows only, and a repeated frame is not a new frame
-- Test: `Tests/BenchmarksTests/FrameStatisticsTests.swift`. The count of repeated frames has no unit test
+- Test: `Tests/BenchmarksTests/FrameStatisticsTests.swift`. The stage times in the window also use nearest rank. Test: `MeasurementWindowTests.stageTimes`
+
+#### Scenario: a frame crosses a measurement boundary
+
+- When the first delivery of a published frame is in the window, count it for throughput and gaps even if capture was before the window. Include the start and exclude the end. A repeat does not change the first delivery time
+- For latency and loss, select frames by the time of the capture callback. A delivery after the end can complete this match without changing throughput or gaps
+- Tests: `MeasurementWindowTests.clientBoundaries`, `repeated` and `exitStatus`
 
 ### Requirement: a global shortcut starts the bypass
 
@@ -223,6 +242,12 @@ REQ-18 of [REQUIREMENTS.md](../REQUIREMENTS.md) and [ARCHITECTURE.md](../ARCHITE
 
 The launch argument `--pattern <seconds>` starts the host without a window and without a camera. It publishes the test pattern in the pixel format of the source profile, with the Rec. 709 attachments. The pattern has eight bars: white, yellow, cyan, green, magenta, red, blue, and black. The pattern formats are the candidates of open decision 3 of the roadmap: `420v`, `420f`, and BGRA. Client check `pattern` reads the frames in the pixel format of the device and compares the center of each bar with the pattern. A screen capture of a target client that shows the pattern has no face, so it can be compared with the bars.
 
+#### Scenario: the sink accepts no pattern frame
+
+- When the run ends without an accepted frame
+- Then the report shows `FAIL` and the process returns status 1. An accepted frame indicates success at the sink only
+- Test: `MeasurementWindowTests.exitStatus`
+
 #### Scenario: the values of the pattern
 
 - When the pattern makes a buffer in each candidate format
@@ -246,6 +271,12 @@ The launch argument `--capture-formats <seconds for each format>` starts the hos
 - Then each format of each camera has a line with the values, or with the cause when the camera gave no frame
 - Test: the run on the machine. The results are in [ROADMAP.md](../ROADMAP.md) section 2.2
 
+#### Scenario: the camera sends one frame and stops
+
+- When the first frame arrives, include it in the window. Count drops only from that instant up to the end, exclusive
+- Then the final gap extends to the end of the window. For one frame the gap is the full window
+- Test: `MeasurementWindowTests.captureBoundaries`
+
 ### Requirement: the host reports the camera functions
 
 The launch argument `--camera-functions` starts the host without a window. The report gives the Center Stage control mode and the system settings of the video effects. For each physical camera it gives the model, the maker, the transport type, the count of formats that support Center Stage with their zoom range for Center Stage, the active state of each video effect, and the display zoom multiplier. It then finds the CoreMediaIO device with the identifier of the camera and gives each stream and each control object of the device: the class, the name, and each control value that the object has, with the access that the system reports for the value. The mode sets no function, so it does not show that a set has an effect. It stores no frame.
@@ -259,6 +290,12 @@ The launch argument `--camera-functions` starts the host without a window. The r
 ### Requirement: the host measures the eye size at each capture format
 
 The launch argument `--eye-size <seconds for each format>` starts the host without a window. For each physical camera it uses one capture format for each frame size: the first format that supports the frame rate of the source profile. It finds the face landmarks of Vision, with an explicit revision, in the newest frame, and it stores no frame. The window of a format starts at its first frame. The report gives, for each format, the frame size that the camera supplied, the count of frames, the count of frames with one face, and the medians in pixels of the eye width, of the distance between the pupils, and of the box of the two eyes. A frame with no face, with more than one face, or with no eye landmarks gives no size, and the report counts each cause. The distance between the user and the camera is not measured.
+
+#### Scenario: one face has no eye landmarks
+
+- When Vision finds one face without usable eye landmarks
+- Then the report counts one face and one missing set of landmarks. Only frames with eye sizes contribute to the medians
+- Test: `MeasurementWindowTests.faceCounts`
 
 #### Scenario: the size from the landmarks
 

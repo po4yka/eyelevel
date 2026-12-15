@@ -115,9 +115,10 @@ private struct ProxyFrame {
         ])
         let generated = try generator.prediction(from: inputs)
         let done = hostSeconds()
-        _ = try dispatch.prediction(from: inputs)
+        let dispatchedOutput = try dispatch.prediction(from: inputs)
         let dispatched = hostSeconds()
-        if let next = generated.featureValue(for: "state_out")?.multiArrayValue { state = next }
+        _ = try ProxyContract(dispatchedOutput)
+        state = try ProxyContract(generated).state
         return Times(estimator: estimated - start, generator: done - estimated, dispatch: dispatched - done)
     }
 }

@@ -12,6 +12,8 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     private let onFrame: @Sendable (CMSampleBuffer) -> Void
     private let onDrop: (@Sendable (CMSampleBuffer) -> Void)?
     private var device: AVCaptureDevice?
+    private var monitor = CaptureMonitor()
+    private var notifications: [NSObjectProtocol] = []
     private var observations: [NSKeyValueObservation] = []
 
     /// Gets the state of the video effects after the start and at each change, on a thread of the system. Set it before `start`.
@@ -72,18 +74,50 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         session.commitConfiguration()
         _ = Self.holdFrameRate(of: device)
         self.device = device
-        // Before the session runs, so that the first frame sees the state. The handlers use no mutable state of this object: an observation can call one while `stop` runs.
-        let handler = onEffects
-        // The headers of the SDK give these properties as key-value observable. They do not say that for Studio Light, and Edge Light is a class property that this code does not observe.
-        observations = [
-            Self.watch(\.isCenterStageActive, on: device, handler),
-            Self.watch(\.isPortraitEffectActive, on: device, handler),
-            Self.watch(\.isStudioLightActive, on: device, handler),
-            Self.watch(\.isBackgroundReplacementActive, on: device, handler),
-            Self.watch(\.reactionEffectsInProgress, on: device, handler),
-        ]
-        handler?(Self.effects(of: device))
+        observe(device)
         session.startRunning()
+        if case .failed(let reason) = status {
+            stop()
+            throw CaptureError.session(reason)
+        }
+    }
+
+    /// Read only from the owner of the session.
+    var status: CaptureMonitor.Status {
+        monitor.status(running: session.isRunning, now: ProcessInfo.processInfo.systemUptime)
+    }
+
+    var observedEffects: [String: Bool] { monitor.effects }
+
+    private func observe(_ device: AVCaptureDevice) {
+        let monitor = CaptureMonitor(handler: onEffects)
+        self.monitor = monitor
+        let center = NotificationCenter.default
+        let runtimeError = AVCaptureSession.runtimeErrorNotification
+        let resumed = AVCaptureSession.interruptionEndedNotification
+        notifications = [
+            center.addObserver(forName: runtimeError, object: session, queue: nil) { event in
+                let error = event.userInfo?[AVCaptureSessionErrorKey] as? NSError
+                monitor.fail(error?.localizedDescription ?? "The camera session failed.")
+            },
+            center.addObserver(forName: AVCaptureDevice.wasDisconnectedNotification, object: device, queue: nil) { _ in
+                monitor.fail("The camera disconnected.")
+            },
+            center.addObserver(forName: AVCaptureSession.wasInterruptedNotification, object: session, queue: nil) { _ in
+                monitor.interrupt(true)
+            },
+            center.addObserver(forName: resumed, object: session, queue: nil) { _ in
+                monitor.interrupt(false)
+            },
+        ]
+        observations = [
+            Self.watch(\.isCenterStageActive, on: device, monitor),
+            Self.watch(\.isPortraitEffectActive, on: device, monitor),
+            Self.watch(\.isStudioLightActive, on: device, monitor),
+            Self.watch(\.isBackgroundReplacementActive, on: device, monitor),
+            Self.watch(\.reactionEffectsInProgress, on: device, monitor),
+        ]
+        monitor.refresh { Self.effects(of: device) }
     }
 
     /// Without this, the camera can decrease its frame rate for a longer exposure in low light. Returns false when the active format does not support the frame duration of the source profile.
@@ -103,9 +137,9 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
 
     private static func watch<Value>(
         _ keyPath: KeyPath<AVCaptureDevice, Value>, on device: AVCaptureDevice,
-        _ handler: (@Sendable ([String: Bool]) -> Void)?
+        _ monitor: CaptureMonitor
     ) -> NSKeyValueObservation {
-        device.observe(keyPath) { device, _ in handler?(effects(of: device)) }
+        device.observe(keyPath) { device, _ in monitor.refresh { effects(of: device) } }
     }
 
     /// The capture timestamps are on the host clock. A measurement compares them with host times.
@@ -133,6 +167,9 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     /// Returns after the last frame callback.
     func stop() {
         dispatchPrecondition(condition: .notOnQueue(queue))
+        monitor.stop()
+        for token in notifications { NotificationCenter.default.removeObserver(token) }
+        notifications = []
         for observation in observations { observation.invalidate() }
         observations = []
         session.stopRunning()
@@ -140,13 +177,11 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         session.outputs.forEach(session.removeOutput)
         // No output can add a callback now, so this waits for the last one.
         queue.sync {}
-        // No camera captures now: a block from its Center Stage must not stay.
-        // shortcut: an observation that is in its handler during this call can report the old state after this line, add a generation count when a run shows it.
         device = nil
-        onEffects?([:])
     }
 
     func captureOutput(_: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from _: AVCaptureConnection) {
+        monitor.frame(at: ProcessInfo.processInfo.systemUptime)
         onFrame(sampleBuffer)
     }
 
@@ -156,11 +191,13 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
 }
 
 enum CaptureError: LocalizedError {
+    case session(String)
     case cameraNotFound
     case cannotConfigure
 
     var errorDescription: String? {
         switch self {
+        case .session(let reason): reason
         case .cameraNotFound: "The camera is not available."
         case .cannotConfigure: "The capture session does not accept the 1280 x 720 configuration."
         }

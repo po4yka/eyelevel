@@ -2,7 +2,7 @@
 
 Eyelevel is a personal macOS application that redirects the gaze of one person in live video. During a video call, the eyes in the output video look at a selected gaze target, usually the camera, while the person looks at a different place. The result is published as a virtual camera.
 
-**Status:** design phase. The repository contains documentation and the first part of the stage 0 system prototype. There is no ML code, no trained model, and no measurement on the target hardware. All numbers in the documentation are requirements or design values.
+**Status:** stage 0 prototype. The host sends camera frames through a Metal crop and composite to the Camera Extension. The recorder stores frames and fixation events. The project also includes untrained Core ML proxy graphs, a Metal avatar proxy, and measurement tools. There is no trained model or gaze correction yet. See [ROADMAP.md](docs/ROADMAP.md) for measurements and their test conditions.
 
 ## What the project must do
 

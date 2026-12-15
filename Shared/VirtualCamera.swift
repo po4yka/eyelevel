@@ -6,9 +6,13 @@ import Foundation
 enum VirtualCamera {
     static let name = "Eyelevel"
     static let extensionBundleID = "dev.po4yka.eyelevel.camera-extension"
-    static let deviceID = UUID(uuidString: "6F1D2C0A-3B5E-4C7A-9E21-5A7B0E1C4D10")!
-    static let sourceStreamID = UUID(uuidString: "6F1D2C0A-3B5E-4C7A-9E21-5A7B0E1C4D11")!
-    static let sinkStreamID = UUID(uuidString: "6F1D2C0A-3B5E-4C7A-9E21-5A7B0E1C4D12")!
+    static let deviceID = identifier(0x10)
+    static let sourceStreamID = identifier(0x11)
+    static let sinkStreamID = identifier(0x12)
+
+    private static func identifier(_ suffix: UInt8) -> UUID {
+        UUID(uuid: (0x6F, 0x1D, 0x2C, 0x0A, 0x3B, 0x5E, 0x4C, 0x7A, 0x9E, 0x21, 0x5A, 0x7B, 0x0E, 0x1C, 0x4D, suffix))
+    }
 
     static let width = 1280
     static let height = 720

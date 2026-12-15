@@ -4,7 +4,7 @@ import os
 /// Measures the frame rate and the capture time of each capture format of each camera, and reads the color of its frames. It stores no frame.
 enum CaptureFormatMeasurement {
     static func run(seconds text: String) -> Never {
-        guard let seconds = Double(text), seconds > 0 else {
+        guard let seconds = Double(text), seconds.isFinite, seconds > 0 else {
             print("usage: --capture-formats <seconds for each format>")
             exit(2)
         }
@@ -30,48 +30,52 @@ enum CaptureFormatMeasurement {
     }
 
     private struct Frames {
-        var arrivals: [Double] = []
-        var captureSeconds: [Double] = []
+        var window: CaptureWindow
         var size = ""
         var color = ""
     }
 
     private static func measure(_ format: AVCaptureDevice.Format, of device: AVCaptureDevice, seconds: Double) -> String
     {
-        let frames = OSAllocatedUnfairLock(initialState: Frames())
+        let frames = OSAllocatedUnfairLock(initialState: Frames(window: CaptureWindow(duration: seconds)))
         guard
             let capture = FormatCapture(
                 format, of: device,
+                onDrop: { time in frames.withLock { $0.window.drop(at: time) } },
                 onFrame: { sample in
                     let now = hostSeconds()
                     let first = sample.imageBuffer.map { (size(of: $0), color(of: $0)) }
                     frames.withLock {
-                        $0.arrivals.append(now)
-                        $0.captureSeconds.append(now - sample.presentationTimeStamp.seconds)
+                        $0.window.append(at: now, delay: now - sample.presentationTimeStamp.seconds)
                         if $0.size.isEmpty, let first { ($0.size, $0.color) = first }
                     }
                 })
         else { return "the session cannot use the camera" }
         // The window starts at the first frame. A camera of a different device can need seconds for it.
         let limit = hostSeconds() + 10
-        while frames.withLock({ $0.arrivals.isEmpty }), hostSeconds() < limit { Thread.sleep(forTimeInterval: 0.01) }
-        let start = hostSeconds()
-        Thread.sleep(forTimeInterval: seconds)
-        let end = hostSeconds()
+        while frames.withLock({ $0.window.end == nil }), hostSeconds() < limit { Thread.sleep(forTimeInterval: 0.01) }
+        guard let end = frames.withLock({ $0.window.end }) else {
+            capture.stop()
+            return "no frame in 10 s"
+        }
+        Thread.sleep(forTimeInterval: max(0, end - hostSeconds()))
         let onHostClock = capture.usesHostClock
         capture.stop()
         let result = frames.withLock { $0 }
-        let arrivals = result.arrivals.filter { $0 >= start && $0 < end }
-        guard !arrivals.isEmpty else { return "no frame in 10 s" }
+        return report(result, onHostClock: onHostClock, held: capture.holdsFrameRate)
+    }
+
+    private static func report(_ result: Frames, onHostClock: Bool, held: Bool) -> String {
         func milliseconds(_ fraction: Double, of values: [Double]) -> String {
             FrameStatistics.percentile(values, fraction).map { String(format: "%.1f", $0 * 1000) } ?? "none"
         }
-        let times = zip(result.arrivals, result.captureSeconds).filter { $0.0 >= start && $0.0 < end }.map(\.1)
+        let times = result.window.delays
         return [
-            "frames \(result.size)", String(format: "%.1f frames in 1 s", Double(arrivals.count) / (end - start)),
-            "longest gap \(milliseconds(1, of: [FrameStatistics.longestGap(arrivals) ?? 0])) ms",
-            "dropped by the session \(capture.dropped)",
-            "frame rate held \(capture.holdsFrameRate)",
+            "frames \(result.size)",
+            String(format: "%.1f frames in 1 s", Double(result.window.arrivals.count) / result.window.duration),
+            "longest gap \(milliseconds(1, of: [result.window.longestGap ?? 0])) ms",
+            "dropped by the session \(result.window.dropped)",
+            "frame rate held \(held)",
             // The time is valid only when the capture timestamps are on the host clock.
             onHostClock
                 ? "capture timestamp to callback p50 / p95 \(milliseconds(0.5, of: times)) / \(milliseconds(0.95, of: times)) ms"

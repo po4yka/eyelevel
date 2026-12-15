@@ -3,12 +3,15 @@
 /// Publishes the test pattern to the sink in the pixel format of the source profile, without a camera. Client check `pattern` and a call client read it.
 enum PatternRun {
     static func run(seconds text: String) -> Never {
-        guard let seconds = Double(text), seconds > 0 else {
+        guard let seconds = Double(text), seconds.isFinite, seconds > 0 else {
             print("usage: --pattern <seconds>")
             exit(2)
         }
         // The sink is a device of the camera system, so the process needs the camera permission.
-        _ = CameraCapture.waitForAccess()
+        guard CameraCapture.waitForAccess() else {
+            print("FAIL: no camera permission")
+            exit(1)
+        }
         guard
             let buffer = TestPattern.makeBuffer(
                 format: VirtualCamera.pixelFormat, width: VirtualCamera.width, height: VirtualCamera.height,
@@ -25,6 +28,15 @@ enum PatternRun {
             print("FAIL: \(error.localizedDescription)")
             exit(1)
         }
+        let result = publish(buffer, format: format, to: sink, seconds: seconds)
+        sink.stop()
+        print(result.text)
+        exit(result.exitStatus)
+    }
+
+    private static func publish(
+        _ buffer: CVPixelBuffer, format: CMVideoFormatDescription, to sink: SinkProducer, seconds: Double
+    ) -> MeasurementReport {
         let end = hostSeconds() + seconds
         var (accepted, refused) = (0, 0)
         while hostSeconds() < end {
@@ -41,8 +53,6 @@ enum PatternRun {
             }
             Thread.sleep(forTimeInterval: VirtualCamera.frameDuration.seconds)
         }
-        sink.stop()
-        print("test pattern: \(accepted) frames accepted by the sink, \(refused) refused")
-        exit(0)
+        return MeasurementReport.pattern(accepted: accepted, refused: refused)
     }
 }

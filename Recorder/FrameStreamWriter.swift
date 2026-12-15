@@ -19,6 +19,7 @@ final class FrameStreamWriter {
     private let data: FileHandle
     private let index: FileHandle
     private let encoder = JSONEncoder()
+    private var indexHash = SHA256()
     private var offset: UInt64 = 0
     private var packed: [UInt8] = []
 
@@ -64,14 +65,17 @@ final class FrameStreamWriter {
 
     /// Writes the end record. Call it only after a recording without an error.
     func close() throws {
-        try write(StreamEntry(end: StreamEnd(frames: frames, dropped: dropped, bytes: offset)))
         try data.close()
+        let digest = indexHash.finalize().map { String(format: "%02x", $0) }.joined()
+        try write(StreamEntry(end: StreamEnd(frames: frames, dropped: dropped, bytes: offset, indexSHA256: digest)))
         try index.close()
     }
 
     private func write(_ entry: StreamEntry) throws {
         var line = try encoder.encode(entry)
+        guard line.count <= RecordingLines.limit else { throw RecorderError.file("index line too long") }
         line.append(0x0A)
+        if entry.end == nil { indexHash.update(data: line) }
         try index.write(contentsOf: line)
     }
 
@@ -91,18 +95,19 @@ struct PlaneRows {
     let bytesPerRow: Int
     let bytes: [UInt8]
 
-    static func copy(_ buffer: CVPixelBuffer) throws -> [PlaneRows] {
-        let format = CVPixelBufferGetPixelFormatType(buffer)
-        // Bytes for each sample of the bi-planar YCbCr formats. Plane 1 has two samples for each position.
-        let sampleBytes: Int
+    static func sampleBytes(_ format: UInt32) throws -> Int {
         switch format {
-        case kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange:
-            sampleBytes = 1
-        case kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange, kCVPixelFormatType_420YpCbCr10BiPlanarFullRange:
-            sampleBytes = 2
+        case kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange: return 1
+        case kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange, kCVPixelFormatType_420YpCbCr10BiPlanarFullRange: return 2
         default: throw RecorderError.unsupportedPixelFormat(format)
         }
-        CVPixelBufferLockBaseAddress(buffer, .readOnly)
+    }
+
+    static func copy(_ buffer: CVPixelBuffer) throws -> [PlaneRows] {
+        let sampleBytes = try sampleBytes(CVPixelBufferGetPixelFormatType(buffer))
+        guard (1...8192).contains(CVPixelBufferGetWidth(buffer)), (1...8192).contains(CVPixelBufferGetHeight(buffer)),
+            CVPixelBufferLockBaseAddress(buffer, .readOnly) == kCVReturnSuccess
+        else { throw RecorderError.file("invalid frame dimensions or buffer lock") }
         defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
         return try (0..<2).map { plane in
             let width = CVPixelBufferGetWidthOfPlane(buffer, plane)

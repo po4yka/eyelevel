@@ -44,7 +44,9 @@ vertex SplatVertex splatVertex(uint vertexID [[vertex_id]], uint instanceID [[in
     float radius = length(float2(0.5 * (a - c), b));
     float major = mid + radius;
     float minor = max(mid - radius, 0.1);
-    float2 axis = abs(b) < 1e-6 ? float2(1.0, 0.0) : normalize(float2(b, major - a));
+    // Select the longer eigenvector formula. For a diagonal matrix the larger variance selects the axis.
+    float2 axis = radius == 0.0 ? float2(1.0, 0.0)
+        : normalize(a >= c ? float2(radius + 0.5 * (a - c), b) : float2(b, radius + 0.5 * (c - a)));
     float2 corner = float2((vertexID & 1) ? 1.0 : -1.0, (vertexID & 2) ? 1.0 : -1.0);
     float2 offset = 3.0 * (corner.x * sqrt(major) * axis + corner.y * sqrt(minor) * float2(-axis.y, axis.x));
     float2 center = u.focal * p.xy / p.z;

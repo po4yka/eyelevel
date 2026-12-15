@@ -60,6 +60,7 @@ struct FixationSession {
     private var remaining: ArraySlice<FixationTarget>
     /// With a symbol: the time of the timeout. Without a symbol: the time to show the next one.
     private var changeAt: Double
+    private var shownAt = 0.0
 
     var isFinished: Bool { visible == nil && remaining.isEmpty }
 
@@ -77,13 +78,14 @@ struct FixationSession {
         }
         guard let next = remaining.popFirst() else { return nil }
         visible = next
+        shownAt = now
         changeAt = now + FixationPlan.timeout
         return TargetEvent(kind: .shown, hostSeconds: now, target: next)
     }
 
     /// An answer without a symbol on the screen has no event.
     mutating func answer(_ orientation: Orientation, at now: Double) -> TargetEvent? {
-        guard let target = visible else { return nil }
+        guard let target = visible, now >= shownAt else { return nil }
         // An answer after the time for an answer is a timeout.
         if now >= changeAt { return tick(at: now) }
         visible = nil

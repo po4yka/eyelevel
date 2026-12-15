@@ -20,3 +20,5 @@ App/FixationRecording.swift docs/specs/recorder.md
 Avatar/ docs/specs/avatar-proxy.md
 Tests/AvatarTests/ docs/specs/avatar-proxy.md
 App/AvatarMeasurement.swift docs/specs/avatar-proxy.md
+App/ProxyContract.swift docs/specs/proxy-graphs.md
+Tests/AvatarTests/ProxyContractTests.swift docs/specs/proxy-graphs.md

@@ -4,23 +4,6 @@ import CoreVideo
 import Foundation
 import os
 
-enum FrameOutcome: String, CaseIterable {
-    case published
-    /// Published as the source frame without correction.
-    case bypassed
-    /// Published as the source frame because Center Stage is active (REQ-18). The frame is not applicable for correction.
-    case blocked
-    case formatMismatch
-    case colorUnsupported
-    /// A newer frame took the place of this pending frame.
-    case replaced
-    /// The camera started or stopped while this frame was in work or pending.
-    case stale
-    case poolFull
-    case renderFailed
-    case sinkFull
-}
-
 /// The data of one captured frame that the stages after capture use.
 private struct CapturedFrame {
     let source: CVPixelBuffer
@@ -230,8 +213,8 @@ final class Passthrough: @unchecked Sendable {
                 return !logged
             })
         else { return }
-        let attachments = CVBufferCopyAttachments(source, .shouldPropagate) as? [String: Any] ?? [:]
-        log.error("Unsupported frame color. Attachments: \(String(describing: attachments), privacy: .public)")
+        let description = CaptureColor.description(of: source)
+        log.error("Unsupported frame color: \(description, privacy: .public)")
     }
 }
 

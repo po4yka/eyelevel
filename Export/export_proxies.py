@@ -3,14 +3,20 @@
 Run from Export/: uv run python export_proxies.py. Git ignores the output directory, models/proxy/.
 """
 
+import ctypes
+import os
 import shutil
+import tempfile
 from collections import Counter
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 import coremltools as ct
 import numpy as np
 import torch
 from coremltools.models.compute_plan import MLComputePlan
+from coremltools.proto import FeatureTypes_pb2
 
 from proxy_graphs import ProxyDispatch, ProxyEstimator, ProxyGenerator, generator_inputs
 
@@ -81,6 +87,34 @@ def devices(compiled: str, unit: ct.ComputeUnit) -> Counter[str]:
     return usage
 
 
+def array_type(name: str) -> int:
+    """Resolve a dynamically generated protobuf enum by name."""
+    message = FeatureTypes_pb2.DESCRIPTOR.message_types_by_name["ArrayFeatureType"]
+    return message.enum_types_by_name["ArrayDataType"].values_by_name[name].number
+
+
+def check_types(types: dict[str, int], names: tuple[str, ...]) -> None:
+    """The package declares the tensor type. Python can return FP16 values as FP32."""
+    if types != dict.fromkeys(names, array_type("FLOAT16")):
+        raise ValueError(f"Expected FP16 outputs {names}, got {types}")
+
+
+def difference(output: np.ndarray, reference: np.ndarray) -> float:
+    """Reject a wrong output layout and non-finite values before comparison."""
+    if output.shape != reference.shape or output.dtype not in (np.float16, np.float32):
+        raise ValueError(f"Unexpected output shape or type: {output.shape}, {output.dtype}")
+    delta = float(np.abs(output.astype(np.float32) - reference).max())
+    if not np.isfinite(delta):
+        raise ValueError("Non-finite output difference")
+    return delta
+
+
+def check_state(result: np.ndarray, again: np.ndarray, other: np.ndarray) -> None:
+    """Require a response larger than twice the noise of two identical calls."""
+    if difference(other, result) <= 2 * difference(again, result):
+        raise ValueError("The output does not depend on state_in above device noise")
+
+
 def report(name: str, path: Path, model: torch.nn.Module, inputs: tuple[torch.Tensor, ...]) -> None:
     _, input_names, output_names = GRAPHS[name]
     with torch.no_grad():
@@ -88,39 +122,68 @@ def report(name: str, path: Path, model: torch.nn.Module, inputs: tuple[torch.Te
     feed = {n: t.numpy().astype(np.float16) for n, t in zip(input_names, inputs, strict=True)}
     for unit in UNITS:
         compiled = ct.models.MLModel(str(path), compute_units=unit)
+        outputs = compiled.get_spec().description.output
+        check_types(
+            {item.name: item.type.multiArrayType.dataType for item in outputs}, output_names
+        )
         result = compiled.predict(feed)
-        parity = {n: float(np.abs(result[n] - e).max()) for n, e in expected.items()}
+        parity = {n: difference(result[n], e) for n, e in expected.items()}
         print(f"  {unit.name}: largest difference from PyTorch FP32 {parity}")
         if "state_in" in feed:
             # A second call with the same inputs gives the noise of the device.
             again = compiled.predict(feed)
             other = compiled.predict({**feed, "state_in": feed["state_in"] * 0.5})
             for n in output_names:
-                noise = float(np.abs(again[n] - result[n]).max())
-                used = float(np.abs(other[n] - result[n]).max()) > 2 * noise
-                print(f"  {unit.name}: {n} depends on state_in: {used}")
+                try:
+                    check_state(result[n], again[n], other[n])
+                except ValueError as error:
+                    raise ValueError(f"{name}, {unit.name}, {n}: {error}") from error
+                print(f"  {unit.name}: {n} depends on state_in: True")
         usage = devices(compiled.get_compiled_model_path(), unit)
         print(f"  {unit.name}: operations {dict(sorted(usage.items()))}")
 
 
-def main() -> None:
-    OUTPUT.mkdir(parents=True, exist_ok=True)
+@contextmanager
+def staged_export(target: Path) -> Iterator[Path]:
+    """Keep the previous models until the complete export is ready on the same volume."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    names = {f"{name}.{suffix}" for name in GRAPHS for suffix in ("mlmodelc", "mlpackage")}
+    with tempfile.TemporaryDirectory(dir=target.parent) as directory:
+        stage = Path(directory) / target.name
+        stage.mkdir()
+        yield stage
+        if {item.name for item in stage.iterdir() if item.is_dir()} != names:
+            raise ValueError("Incomplete proxy export")
+        if not target.exists():
+            stage.rename(target)
+            return
+        if target.is_symlink() or any(item.name not in names for item in target.iterdir()):
+            raise ValueError(f"Refuse to replace unrelated files in {target}")
+        # Darwin sys/stdio.h: RENAME_SWAP exchanges two directories in one operation.
+        swap = ctypes.CDLL(None, use_errno=True).renamex_np
+        swap.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint]
+        if swap(os.fsencode(stage), os.fsencode(target), 0x00000002) != 0:
+            code = ctypes.get_errno()
+            raise OSError(code, os.strerror(code), target)
+
+
+def export(directory: Path) -> None:
     print(f"torch {torch.__version__}, coremltools {ct.__version__}")
     for name, (graph, input_names, _) in GRAPHS.items():
         torch.manual_seed(0)
         model = graph().eval()
         inputs = generator_inputs()[: len(input_names)]
-        path = OUTPUT / f"{name}.mlpackage"
+        path = directory / f"{name}.mlpackage"
         parameters, macs = size(model, inputs)
-        print(f"{name}: {parameters} parameters, {macs / 1e9:.2f} GMAC, {path}")
+        print(f"{name}: {parameters} parameters, {macs / 1e9:.2f} GMAC, {OUTPUT / path.name}")
         convert(model, inputs, GRAPHS[name][1:], path)
         report(name, path, model, inputs)
         # The host loads a compiled model. The model object owns its compiled directory.
         loaded = ct.models.MLModel(str(path))
         target = path.with_suffix(".mlmodelc")
-        shutil.rmtree(target, ignore_errors=True)
         shutil.copytree(loaded.get_compiled_model_path(), target)
 
 
 if __name__ == "__main__":
-    main()
+    with staged_export(OUTPUT) as stage:
+        export(stage)

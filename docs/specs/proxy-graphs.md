@@ -32,6 +32,12 @@ A proxy graph has the tensors and the operators of a planned network, and weight
 
 `uv run python export_proxies.py` in `Export/` writes a package and a compiled model for the proxy generator, the proxy estimator, and the dispatch proxy. The dispatch proxy has the tensors of the generator and almost no calculation. For each model the report gives the count of parameters and of multiply-accumulate operations. For each model and each compute unit the report gives the largest difference of each output from PyTorch FP32, the device that Core ML prefers for each operation, and, for a graph with a state, a check that each output changes when `state_in` changes. The change must be larger than two times the difference between two calls with the same inputs.
 
+#### Scenario: the export rejects a failed check
+
+- When a package does not declare the required FP16 outputs, a prediction has the wrong shape, a difference is not finite, or the change from the state is too small
+- Then the export fails and keeps the previous set of models. The exporter first writes all packages and compiled models to a temporary directory. It replaces the complete set in one operation on macOS. It refuses to replace a directory with unrelated files
+- Tests: `test_state_signal_above_noise`, `test_invalid_outputs`, and `test_publish_complete_set` in `Export/tests/test_export.py`
+
 #### Scenario: the contract and the state branch in PyTorch
 
 - When the proxy generator or the dispatch proxy gets the fixed inputs
@@ -47,6 +53,12 @@ A proxy graph has the tensors and the operators of a planned network, and weight
 ### Requirement: the host measures the calls of the proxies
 
 The launch argument `--measure-inference <directory> <seconds>` starts the host without a window and without a camera. For each of the compute units `cpuOnly`, `cpuAndGPU`, `cpuAndNeuralEngine`, and `all`, the host loads the three compiled models and starts one frame each 1/30 s. A frame is one estimator call, then one generator call, then one call of the dispatch proxy. The `state_out` of a generator call is the `state_in` of the next one. The time of the estimator call and of the generator call includes the construction of its input provider. The dispatch proxy uses the provider of the generator. The report gives p50, p95, and the maximum of each call and of the first two calls together, the count of frames whose three calls are not complete at the next start, and the test conditions at the start and at the end of each compute unit. The measured values are in [ROADMAP.md](../ROADMAP.md) section 2.2. After a frame that ends after the start time of the next frame, the next start is the first start time that is not in the past, so the calls do not run as a series without a pause.
+
+#### Scenario: the generator has an invalid output
+
+- When the generator or dispatch proxy omits an output or gives a wrong type, shape, element count, or stride for the image or state
+- Then the inference measurement fails. In the frame path the host rejects that frame before it copies pixels or updates the state. Both outputs must be contiguous FP16 tensors in the order of the contract
+- Test: `ProxyContractTests.tensors`
 
 #### Scenario: a measurement of the four compute units
 

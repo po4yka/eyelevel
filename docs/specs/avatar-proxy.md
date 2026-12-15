@@ -34,6 +34,14 @@ Candidate C renders the avatar for each frame, inside the generator budget toget
 - Then the indices are from far to near, and equal depths keep their source order
 - Test: `SplatOrderTests.order`
 
+### Requirement: the quad follows the projected covariance
+
+#### Scenario: the projected covariance is diagonal
+
+- When a Gaussian has a larger variance on the horizontal or vertical axis
+- Then the longer side of its quad follows that axis
+- Test: `SplatAxisTests.diagonal` draws both cases with the Metal vertex shader and checks the pixels
+
 ### Requirement: the host measures the avatar proxy
 
 The launch argument `--measure-avatar <seconds for each configuration>` starts the host without a window. A configuration is a number of Gaussians, an image size, and a spread. The image sizes are the crop size of the model contract draft and two times that size. For each configuration the host renders one frame at each frame interval of the source profile, with a model that turns between frames, and it waits for the GPU in each frame. The report gives the number of quads on one pixel, the count of frames, the count of late frames, and the p50 and p95 of the sort, of the encode, of the GPU time that Metal reports, and of the total time of a frame. The first second of a configuration is not in the statistics.

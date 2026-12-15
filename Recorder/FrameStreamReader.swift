@@ -2,66 +2,139 @@ import Compression
 import CryptoKit
 import Foundation
 
-/// Reads a camera stream that `FrameStreamWriter` made, and runs the bit-exact test.
+/// Read one bounded record at a time. A damaged file without line breaks cannot grow the buffer without a limit.
+enum RecordingLines {
+    static let limit = 1_048_576
+
+    static func read(_ url: URL, visit: (Data) throws -> Void) throws {
+        let file = try FileHandle(forReadingFrom: url)
+        defer { try? file.close() }
+        var line = Data()
+        while let chunk = try file.read(upToCount: 64 * 1024), !chunk.isEmpty {
+            var tail = chunk[...]
+            while let newline = tail.firstIndex(of: 10) {
+                line.append(tail[..<newline])
+                guard !line.isEmpty, line.count <= limit else { throw RecorderError.file("invalid line length") }
+                try autoreleasepool { try visit(line) }
+                line.removeAll(keepingCapacity: true)
+                tail = tail[(newline + 1)...]
+            }
+            line.append(tail)
+            guard line.count <= limit else { throw RecorderError.file("line too long") }
+        }
+        guard line.isEmpty else { throw RecorderError.file("incomplete last line") }
+    }
+}
+
+/// Validates the index and reads one frame at a time.
 struct FrameStreamReader {
-    let entries: [StreamEntry]
-    private let data: FileHandle
+    struct Report {
+        var frames = 0
+        var dropped = 0
+        var failed = 0
+        var examples: [Int] = []
+    }
 
-    var frames: [StoredFrame] { entries.compactMap(\.frame) }
+    let directory: URL
 
-    init(directory: URL) throws {
-        let index = try Data(contentsOf: directory.appendingPathComponent(FrameStreamWriter.indexFile))
+    func verify(visit: (StreamEntry, [Data]) throws -> Void = { _, _ in }) throws -> Report {
+        let data = try FileHandle(forReadingFrom: directory.appendingPathComponent(FrameStreamWriter.framesFile))
+        defer { try? data.close() }
+        let size = try data.seekToEnd()
         let decoder = JSONDecoder()
-        entries = try index.split(separator: 0x0A).map { try decoder.decode(StreamEntry.self, from: $0) }
-        data = try FileHandle(forReadingFrom: directory.appendingPathComponent(FrameStreamWriter.framesFile))
-    }
-
-    /// The rows of each plane, as the capture buffer had them.
-    func planes(of frame: StoredFrame) throws -> [Data] {
-        try frame.planes.map { plane in
-            try data.seek(toOffset: plane.offset)
-            guard let stored = try data.read(upToCount: plane.storedLength), stored.count == plane.storedLength else {
-                throw RecorderError.file("frame \(frame.index) is not complete")
-            }
-            if plane.storedLength == plane.rawLength { return stored }
-            var raw = Data(count: plane.rawLength)
-            let count = raw.withUnsafeMutableBytes { target in
-                stored.withUnsafeBytes { source in
-                    compression_decode_buffer(
-                        target.bindMemory(to: UInt8.self).baseAddress.unsafelyUnwrapped, plane.rawLength,
-                        source.bindMemory(to: UInt8.self).baseAddress.unsafelyUnwrapped, stored.count, nil,
-                        COMPRESSION_LZFSE)
+        var indexHash = SHA256()
+        var report = Report()
+        var offset: UInt64 = 0
+        var ended = false
+        var lastTime = 0.0
+        try RecordingLines.read(directory.appendingPathComponent(FrameStreamWriter.indexFile)) { bytes in
+            let entry = try decoder.decode(StreamEntry.self, from: bytes)
+            guard !ended else { throw RecorderError.file("record after end") }
+            switch (entry.frame, entry.dropped, entry.end) {
+            case (let frame?, nil, nil):
+                guard frame.index == report.frames, frame.hostSeconds >= lastTime, frame.presentationTimescale > 0
+                else { throw RecorderError.file("invalid frame index or time") }
+                lastTime = frame.hostSeconds
+                try Self.validate(frame, offset: &offset, size: size)
+                try Self.check(frame, entry: entry, data: data, report: &report, visit: visit)
+            case (nil, let drop?, nil):
+                guard drop.presentationTimescale > 0, !drop.reason.isEmpty else {
+                    throw RecorderError.file("invalid drop")
                 }
+                report.dropped += 1
+                try visit(entry, [])
+            case (nil, nil, let end?):
+                guard report.frames == end.frames, report.dropped == end.dropped, size == offset, end.bytes == size,
+                    end.indexSHA256 == indexHash.finalize().map({ String(format: "%02x", $0) }).joined()
+                else { throw RecorderError.file("index, end record and data do not agree") }
+                ended = true
+                try visit(entry, [])
+                return
+            default: throw RecorderError.file("expected one record per line")
             }
-            guard count == plane.rawLength else { throw RecorderError.file("frame \(frame.index) does not decode") }
-            return raw
+            indexHash.update(data: bytes)
+            indexHash.update(data: Data([10]))
+        }
+        guard ended else { throw RecorderError.file("missing end record") }
+        return report
+    }
+
+    private static func validate(_ frame: StoredFrame, offset: inout UInt64, size: UInt64) throws {
+        let sample = try PlaneRows.sampleBytes(frame.pixelFormat)
+        guard frame.planes.count == 2, let y = frame.planes.first,
+            (1...8192).contains(y.width), (1...8192).contains(y.height)
+        else { throw RecorderError.file("invalid frame dimensions") }
+        for (index, plane) in frame.planes.enumerated() {
+            let width = index == 0 ? y.width : (y.width + 1) / 2
+            let height = index == 0 ? y.height : (y.height + 1) / 2
+            let row = width * sample * (index == 0 ? 1 : 2)
+            guard plane.width == width, plane.height == height, plane.bytesPerRow == row,
+                plane.rawLength == row * height, (1...plane.rawLength).contains(plane.storedLength),
+                plane.offset == offset, UInt64(plane.storedLength) <= size - offset
+            else { throw RecorderError.file("invalid plane in frame \(frame.index)") }
+            offset += UInt64(plane.storedLength)
         }
     }
 
-    /// The faults of the stream structure. A stream that stopped before its end, or that lost a line, has one.
-    func structureFaults() -> [String] {
-        guard let end = entries.last?.end, !entries.dropLast().contains(where: { $0.end != nil }) else {
-            return ["the index does not end with one end record"]
-        }
-        var faults: [String] = []
-        if frames.map(\.index) != Array(0..<end.frames) {
-            faults.append("the frame indexes are not 0 to \(end.frames - 1)")
-        }
-        let dropped = entries.filter { $0.dropped != nil }.count
-        if dropped != end.dropped { faults.append("\(dropped) dropped frames, the end record has \(end.dropped)") }
-        let size = (try? data.seekToEnd()) ?? 0
-        if size != end.bytes { faults.append("frames.bin has \(size) bytes, the end record has \(end.bytes)") }
-        return faults
-    }
-
-    /// The bit-exact test: the indexes of the frames whose decoded data does not have the hash of the captured data.
-    func framesThatFailVerification() -> [Int] {
-        frames.filter { frame in
-            guard let planes = try? planes(of: frame) else { return true }
+    private static func check(
+        _ frame: StoredFrame, entry: StreamEntry, data: FileHandle, report: inout Report,
+        visit: (StreamEntry, [Data]) throws -> Void
+    ) throws {
+        report.frames += 1
+        let planes: [Data]
+        do {
+            planes = try frame.planes.map { try read($0, from: data) }
             var hash = SHA256()
             for plane in planes { hash.update(data: plane) }
-            return hash.finalize().map { String(format: "%02x", $0) }.joined() != frame.sha256
+            guard hash.finalize().map({ String(format: "%02x", $0) }).joined() == frame.sha256 else {
+                throw RecorderError.file("frame checksum")
+            }
+        } catch {
+            report.failed += 1
+            if report.examples.count < 10 { report.examples.append(frame.index) }
+            return
         }
-        .map(\.index)
+        try visit(entry, planes)
+    }
+
+    private static func read(_ plane: StoredPlane, from data: FileHandle) throws -> Data {
+        try data.seek(toOffset: plane.offset)
+        guard let stored = try data.read(upToCount: plane.storedLength), stored.count == plane.storedLength else {
+            throw RecorderError.file("short plane")
+        }
+        if plane.storedLength == plane.rawLength { return stored }
+        // One extra byte distinguishes a longer decoded plane from an exact fit.
+        var raw = Data(count: plane.rawLength + 1)
+        let count = raw.withUnsafeMutableBytes { target in
+            stored.withUnsafeBytes { source in
+                guard let dst = target.bindMemory(to: UInt8.self).baseAddress,
+                    let src = source.bindMemory(to: UInt8.self).baseAddress
+                else { return 0 }
+                return compression_decode_buffer(dst, target.count, src, source.count, nil, COMPRESSION_LZFSE)
+            }
+        }
+        guard count == plane.rawLength else { throw RecorderError.file("invalid plane length") }
+        raw.removeLast()
+        return raw
     }
 }
