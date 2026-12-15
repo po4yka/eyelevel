@@ -19,7 +19,7 @@ enum EyeSizeMeasurement {
             for camera in CameraCapture.cameras() {
                 guard let device = AVCaptureDevice(uniqueID: camera.id) else { continue }
                 print("camera: \(camera.name)")
-                for format in formats(of: device) {
+                for format in FormatCapture.formats(of: device) {
                     await measure(format, of: device, with: request, seconds: seconds)
                 }
             }
@@ -28,43 +28,16 @@ enum EyeSizeMeasurement {
         dispatchMain()
     }
 
-    /// One format for each frame size: the first that supports the frame rate of the virtual camera.
-    private static func formats(of device: AVCaptureDevice) -> [AVCaptureDevice.Format] {
-        let rate = 1 / VirtualCamera.frameDuration.seconds
-        var sizes = Set<String>()
-        return device.formats.filter { format in
-            // The tolerance is for a format that gives its maximum as 29.97.
-            format.videoSupportedFrameRateRanges.contains { $0.minFrameRate <= rate && $0.maxFrameRate >= rate - 0.1 }
-                && sizes.insert(name(format.formatDescription.dimensions)).inserted
-        }
-    }
-
-    private static func name(_ size: CMVideoDimensions) -> String { "\(size.width)x\(size.height)" }
-
     private static func measure(
         _ format: AVCaptureDevice.Format, of device: AVCaptureDevice, with request: DetectFaceLandmarksRequest,
         seconds: Double
     ) async {
-        let label = name(format.formatDescription.dimensions)
-        let session = AVCaptureSession()
+        let label = FormatCapture.name(format.formatDescription.dimensions)
         let latest = LatestFrame()
-        let output = AVCaptureVideoDataOutput()
-        output.alwaysDiscardsLateVideoFrames = true
-        // No size key: the output gives the frame size of the format.
-        output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: VirtualCamera.pixelFormat]
-        output.setSampleBufferDelegate(latest, queue: latest.queue)
-        guard let input = try? AVCaptureDeviceInput(device: device), session.canAddInput(input),
-            session.canAddOutput(output), (try? device.lockForConfiguration()) != nil
-        else {
+        guard let capture = FormatCapture(format, of: device, onFrame: { latest.put($0.imageBuffer) }) else {
             print("  \(label): the session cannot use the camera")
             return
         }
-        session.addInput(input)
-        session.addOutput(output)
-        // The lock stays until the session runs, so that the session preset does not replace the format.
-        device.activeFormat = format
-        session.startRunning()
-        device.unlockForConfiguration()
 
         // The window starts at the first frame. A camera of a different device can need seconds for it.
         var end = hostSeconds() + 10
@@ -83,7 +56,7 @@ enum EyeSizeMeasurement {
                 misses[(error as? Miss)?.rawValue ?? "Vision error: \(error.localizedDescription)", default: 0] += 1
             }
         }
-        session.stopRunning()
+        capture.stop()
         let causes = misses.sorted { $0.key < $1.key }.map { ", \($0.value) \($0.key)" }.joined()
         print("  \(label): " + report(frames: frames, sizes: sizes, frameSize: frameSize) + causes)
     }
@@ -122,14 +95,13 @@ enum EyeSizeMeasurement {
     }
 }
 
-/// Holds the newest frame of a capture session. A reader that is slower than the camera thus skips frames.
-private final class LatestFrame: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
-    let queue = DispatchQueue(label: "eyelevel.eye-size")
+/// Holds the newest frame of a capture. A reader that is slower than the camera thus skips frames.
+private final class LatestFrame: @unchecked Sendable {
     private let lock = NSLock()
     private var buffer: CVPixelBuffer?
 
-    func captureOutput(_: AVCaptureOutput, didOutput sample: CMSampleBuffer, from _: AVCaptureConnection) {
-        lock.withLock { buffer = sample.imageBuffer }
+    func put(_ new: CVPixelBuffer?) {
+        lock.withLock { buffer = new }
     }
 
     func take() -> CVPixelBuffer? {

@@ -236,6 +236,16 @@ The launch argument `--pattern <seconds>` starts the host without a window and w
 - Then each frame has the exact values of the pattern
 - Test: the run on the machine. Measured on 14 December 2026 for `420v` with the committed extension, and for `420f` and BGRA with temporary builds of the extension that are not committed. Each of the three runs had the result PASS. Not run: a target client
 
+### Requirement: the host measures each capture format
+
+The launch argument `--capture-formats <seconds for each format>` starts the host without a window. For each physical camera it uses one capture format for each frame size: the first format that supports the frame rate of the source profile. It asks for frames in the pixel format of the source profile and sets the frame durations as the capture of the stream does. Before each format it waits until the camera is connected, not suspended, and not in use by a different application. The window of a format starts at its first frame. The report gives, for each format, the pixel format of the camera format, the frame size that the camera supplied, the frames in one second, the longest gap, the frames that the session dropped, the capture timestamp to the callback at p50 and p95 when the timestamps are on the host clock, and the matrix, the primaries, and the transfer function of the first frame. It stores no frame. The measurement of the eye size uses the same capture.
+
+#### Scenario: a run with the cameras
+
+- When the measurement runs
+- Then each format of each camera has a line with the values, or with the cause when the camera gave no frame
+- Test: the run on the machine. The results are in [ROADMAP.md](../ROADMAP.md) section 2.2
+
 ### Requirement: the host measures the eye size at each capture format
 
 The launch argument `--eye-size <seconds for each format>` starts the host without a window. For each physical camera it uses one capture format for each frame size: the first format that supports the frame rate of the source profile. It finds the face landmarks of Vision, with an explicit revision, in the newest frame, and it stores no frame. The window of a format starts at its first frame. The report gives, for each format, the frame size that the camera supplied, the count of frames, the count of frames with one face, and the medians in pixels of the eye width, of the distance between the pupils, and of the box of the two eyes. A frame with no face, with more than one face, or with no eye landmarks gives no size, and the report counts each cause. The distance between the user and the camera is not measured.

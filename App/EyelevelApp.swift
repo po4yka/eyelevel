@@ -10,6 +10,9 @@ enum Main {
         if let flag = CommandLine.arguments.firstIndex(of: "--pattern") {
             PatternRun.run(seconds: CommandLine.arguments.dropFirst(flag + 1).first ?? "")
         }
+        if let flag = CommandLine.arguments.firstIndex(of: "--capture-formats") {
+            CaptureFormatMeasurement.run(seconds: CommandLine.arguments.dropFirst(flag + 1).first ?? "")
+        }
         if let flag = CommandLine.arguments.firstIndex(of: "--eye-size") {
             EyeSizeMeasurement.run(seconds: CommandLine.arguments.dropFirst(flag + 1).first ?? "")
         }
