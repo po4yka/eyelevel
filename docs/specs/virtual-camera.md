@@ -246,6 +246,16 @@ The launch argument `--capture-formats <seconds for each format>` starts the hos
 - Then each format of each camera has a line with the values, or with the cause when the camera gave no frame
 - Test: the run on the machine. The results are in [ROADMAP.md](../ROADMAP.md) section 2.2
 
+### Requirement: the host reports the camera functions
+
+The launch argument `--camera-functions` starts the host without a window. The report gives the Center Stage control mode and the system settings of the video effects. For each physical camera it gives the model, the maker, the transport type, the count of formats that support Center Stage with their zoom range for Center Stage, the active state of each video effect, and the display zoom multiplier. It then finds the CoreMediaIO device with the identifier of the camera and gives each stream and each control object of the device: the class, the name, and each control value that the object has, with the access that the system reports for the value. The mode sets no function, so it does not show that a set has an effect. It stores no frame.
+
+#### Scenario: a run with the cameras
+
+- When the report runs
+- Then each camera has its lines, and a camera with no control object shows only its streams
+- Test: the run on the machine. The results are in [ROADMAP.md](../ROADMAP.md) section 2.2
+
 ### Requirement: the host measures the eye size at each capture format
 
 The launch argument `--eye-size <seconds for each format>` starts the host without a window. For each physical camera it uses one capture format for each frame size: the first format that supports the frame rate of the source profile. It finds the face landmarks of Vision, with an explicit revision, in the newest frame, and it stores no frame. The window of a format starts at its first frame. The report gives, for each format, the frame size that the camera supplied, the count of frames, the count of frames with one face, and the medians in pixels of the eye width, of the distance between the pupils, and of the box of the two eyes. A frame with no face, with more than one face, or with no eye landmarks gives no size, and the report counts each cause. The distance between the user and the camera is not measured.

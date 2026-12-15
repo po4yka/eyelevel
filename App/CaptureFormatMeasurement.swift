@@ -90,7 +90,7 @@ enum CaptureFormatMeasurement {
             .map { CVBufferCopyAttachment(buffer, $0, nil) as? String ?? "absent" }.joined(separator: " / ")
     }
 
-    private static func fourCC(_ code: UInt32) -> String {
+    static func fourCC(_ code: UInt32) -> String {
         String(bytes: (0..<4).map { UInt8(truncatingIfNeeded: code >> (24 - 8 * $0)) }, encoding: .ascii) ?? "\(code)"
     }
 }
