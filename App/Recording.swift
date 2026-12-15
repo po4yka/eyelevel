@@ -13,8 +13,10 @@ enum Recording {
             )
             exit(2)
         }
+        let request: CaptureRequest
         let directory: URL
         do {
+            request = try CaptureRequest(arguments: all)
             directory = try RecordingLimits.directory(arguments[0])
         } catch {
             print("FAIL: \(error.localizedDescription)")
@@ -24,11 +26,11 @@ enum Recording {
         AVCaptureDevice.requestAccess(for: .video) { _ in granted.signal() }
         granted.wait()
         do {
-            guard AVCaptureDevice.authorizationStatus(for: .video) == .authorized,
-                let camera = CameraCapture.cameras().first
+            guard AVCaptureDevice.authorizationStatus(for: .video) == .authorized
             else { throw CaptureError.cameraNotFound }
+            let camera = try request.camera(in: CameraCapture.cameras())
             let session = try createSession(in: directory)
-            let run = try RecordingRun(camera: camera, session: session, seconds: limits.seconds)
+            let run = try RecordingRun(camera: camera, mode: request.mode, session: session, seconds: limits.seconds)
             if let targets = limits.targets { FixationRecording.run(run, session: session, targets: targets) }
             while run.window.contains(hostSeconds()) {
                 if let failure = run.failure { end(run, failure: failure) }
@@ -109,14 +111,14 @@ final class RecordingRun: @unchecked Sendable {
     var sessionID: UUID { sink.writer.sessionID }
     var usesHostClock: Bool { capture.usesHostClock }
 
-    init(camera: CameraChoice, session: URL, seconds: Double) throws {
+    init(camera: CameraChoice, mode: CaptureMode, session: URL, seconds: Double) throws {
         self.camera = camera
         stream = session.appendingPathComponent(
             String(camera.name.map { $0.isLetter || $0.isNumber || $0 == " " ? $0 : "-" }))
         window = RecordingWindow(start: hostSeconds(), seconds: seconds)
         let sink = try RecordingSink(directory: stream, window: window)
         let capture = sink.makeCapture()
-        try capture.start(cameraID: camera.id)
+        try capture.start(cameraID: camera.id, mode: mode)
         (self.sink, self.capture) = (sink, capture)
     }
 
@@ -134,6 +136,7 @@ final class RecordingRun: @unchecked Sendable {
             (FrameStatistics.percentile(sink.appendSeconds, value) ?? 0) * 1000
         }
         return [
+            capture.configuration, capture.firstFrame,
             "RECORDED \(camera.name) to \(stream.path)",
             String(
                 format: "frames %d in %.1f s, %.2f frames per second, dropped frames %d", writer.frames, elapsed,

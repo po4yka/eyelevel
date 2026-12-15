@@ -144,7 +144,8 @@ struct FrameRendererTests {
     // MARK: Helpers
 
     private static func render(
-        _ renderer: FrameRenderer, _ source: CVPixelBuffer, _ output: CVPixelBuffer, generated: MTLTexture?
+        _ renderer: FrameRenderer, _ source: CVPixelBuffer, _ output: CVPixelBuffer, generated: MTLTexture?,
+        box: RenderBox = Self.box
     ) async throws {
         nonisolated(unsafe) let (source, output, generated) = (source, output, generated)
         _ = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Double, Error>) in
@@ -167,8 +168,13 @@ struct FrameRendererTests {
     }
 
     /// A video range frame.
-    private static func makeBuffer(_ content: Content, withColor: Bool = true) throws -> CVPixelBuffer {
-        let attributes = VirtualCamera.pixelBufferAttributes
+    private static func makeBuffer(_ content: Content, withColor: Bool = true, size: CaptureSize = .hd) throws
+        -> CVPixelBuffer
+    {
+        let (width, height) = (size.width, size.height)
+        var attributes = VirtualCamera.pixelBufferAttributes
+        attributes[kCVPixelBufferWidthKey] = width
+        attributes[kCVPixelBufferHeightKey] = height
         var created: CVPixelBuffer?
         CVPixelBufferCreate(
             kCFAllocatorDefault, width, height, VirtualCamera.pixelFormat, attributes as CFDictionary, &created)
@@ -267,4 +273,62 @@ struct FrameRendererTests {
         }
         return result
     }
+}
+
+extension FrameRendererTests {
+    @Test("Scale both views after the full-size composite and select the source for a late bypass")
+    func publicationScale() async throws {
+        let renderer = try FrameRenderer()
+        let source = try Self.makeBuffer(.black, size: .fullHD)
+        let composite = try Self.makeBuffer(.empty, size: .fullHD)
+        let white = try Self.makeGeneratedTexture(renderer.device, value: 1)
+        try await Self.render(renderer, source, composite, generated: white, box: CaptureSize.fullHD.box)
+        FrameColor.copyAttachments(from: source, to: composite)
+        let buffers = PublicationBuffers(
+            source: try Self.makeBuffer(.empty, withColor: false),
+            composite: try Self.makeBuffer(.empty, withColor: false))
+        try await Self.scale(renderer, source, composite, buffers)
+        let normal = buffers.select(bypass: false)
+        let bypass = buffers.select(bypass: true)
+        #expect(try Self.pixel(normal, plane: 0, x: 640, y: 360, channel: 0) == 235)
+        #expect(try Self.pixel(normal, plane: 0, x: 740, y: 360, channel: 0) == 16)
+        #expect(try Self.pixel(bypass, plane: 0, x: 640, y: 360, channel: 0) == 16)
+        #expect(try FrameColor(buffer: normal) == FrameColor(buffer: source))
+        #expect(try FrameColor(buffer: bypass) == FrameColor(buffer: source))
+    }
+
+    @Test("A frame that starts in bypass needs only one scaled copy and keeps both chroma channels")
+    func scaledBypass() async throws {
+        let renderer = try FrameRenderer()
+        let bars = try #require(
+            TestPattern.makeBuffer(
+                format: VirtualCamera.pixelFormat,
+                width: 1920, height: 1080,
+                attributes: [
+                    kCVPixelBufferIOSurfacePropertiesKey: [:],
+                    kCVPixelBufferMetalCompatibilityKey: true,
+                ]))
+        let output = try Self.makeBuffer(.black)
+        let buffers = PublicationBuffers(source: output, composite: output)
+        try await Self.scale(renderer, bars, bars, buffers)
+        #expect(TestPattern.wrongBars(in: output) == 0)
+        #expect(throws: RenderError.self) {
+            try renderer.downscale(source: output, composite: output, into: buffers) { _ in }
+        }
+    }
+
+    private static func scale(
+        _ renderer: FrameRenderer, _ source: CVPixelBuffer, _ composite: CVPixelBuffer,
+        _ buffers: PublicationBuffers
+    ) async throws {
+        nonisolated(unsafe) let work = (source, composite, buffers)
+        _ = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Double, Error>) in
+            do {
+                try renderer.downscale(source: work.0, composite: work.1, into: work.2) {
+                    continuation.resume(with: $0)
+                }
+            } catch { continuation.resume(throwing: error) }
+        }
+    }
+
 }

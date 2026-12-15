@@ -133,3 +133,11 @@ fragment float4 chromaFragment(VertexOut in [[stage_in]],
     }
     return float4(sourceChroma + change * 0.25 * 224.0 / 255.0, 0.0, 1.0);
 }
+
+// Scale each plane in its own pixel coordinates. The pixel centers map to the same image area.
+fragment float4 scalePlane(VertexOut in [[stage_in]],
+                           texture2d<float> plane [[texture(0)]],
+                           constant float2 &destinationSize [[buffer(0)]]) {
+    constexpr sampler linearSampler(coord::normalized, address::clamp_to_edge, filter::linear);
+    return plane.sample(linearSampler, in.position.xy / destinationSize);
+}

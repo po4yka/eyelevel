@@ -5,7 +5,6 @@ import IOKit.ps
 
 /// Measures the cost of the system path for each frame: capture, frame preparation, sink, and transport to a client.
 /// One process is the producer and the client, so that all times are on one clock. Run: see AGENTS.md.
-/// shortcut: the first camera only, add a camera argument for work 0.11 of the roadmap.
 enum SystemPathMeasurement {
     /// Seconds before the window starts. Frames of this time are not in the statistics.
     private static let warmUp = 10.0
@@ -22,6 +21,11 @@ enum SystemPathMeasurement {
             print("usage: --proxies <directory> \(InferenceMeasurement.units.map(\.0).joined(separator: "|"))")
             exit(2)
         }
+        let request: CaptureRequest
+        do { request = try CaptureRequest(arguments: CommandLine.arguments) } catch {
+            print("FAIL: \(error.localizedDescription)")
+            exit(2)
+        }
         let granted = DispatchSemaphore(value: 0)
         AVCaptureDevice.requestAccess(for: .video) { _ in granted.signal() }
         granted.wait()
@@ -30,7 +34,7 @@ enum SystemPathMeasurement {
             exit(1)
         }
         do {
-            let result = try measure(seconds: seconds)
+            let result = try measure(seconds: seconds, request: request)
             print(result.text)
             exit(result.exitStatus)
         } catch {
@@ -83,15 +87,20 @@ enum SystemPathMeasurement {
         }
     }
 
-    private static func measure(seconds: Double) throws -> MeasurementReport {
-        guard let camera = CameraCapture.cameras().first,
-            let virtual = AVCaptureDevice(uniqueID: VirtualCamera.deviceID.uuidString)
+    private static func outcomes(_ timings: Timings) -> String {
+        timings.summary().outcomes.sorted { $0.key.rawValue < $1.key.rawValue }
+            .map { "\($0.key.rawValue) \($0.value)" }.joined(separator: ", ")
+    }
+
+    private static func measure(seconds: Double, request: CaptureRequest) throws -> MeasurementReport {
+        let camera = try request.camera(in: CameraCapture.cameras())
+        guard let virtual = AVCaptureDevice(uniqueID: VirtualCamera.deviceID.uuidString)
         else { throw CaptureError.cameraNotFound }
         let recorder = Recorder()
         let sink = SinkProducer()
-        let passthrough = try Passthrough(sink: sink, bypass: bypass, proxies: proxies?.models) {
-            recorder.published($0)
-        }
+        let passthrough = try Passthrough(
+            sink: sink, bypass: bypass, size: request.mode.size, proxies: proxies?.models,
+            onPublished: recorder.published)
         let capture = CameraCapture { passthrough.process($0) }
         capture.onEffects = { bypass.set(.centerStage, $0["centerStage"] == true) }
         capture.onDrain = { passthrough.advanceEpoch() }
@@ -103,24 +112,24 @@ enum SystemPathMeasurement {
                 capture.stop()
                 sink.stop()
             }
-            try capture.start(cameraID: camera.id)
-            guard capture.usesHostClock else { throw CaptureError.cannotConfigure }
+            try capture.start(cameraID: camera.id, mode: request.mode)
+            guard capture.usesHostClock else { throw CaptureError.session("Capture does not use the host clock.") }
             let client = try CameraClient(device: virtual, delegate: recorder, label: "measure.client")
             readings = Readings(seconds: seconds, capture: capture, client: client)
         }
 
+        if case .failed(let reason) = capture.finalStatus { throw CaptureError.session(reason) }
         let report = recorder.report(start: readings.start, end: readings.start + seconds, window: throughputWindow)
         let text = [
             "MEASURED \(Date().formatted(.iso8601)), window \(seconds) s after \(warmUp) s of warm-up",
-            "camera: \(camera.name), \(VirtualCamera.width) x \(VirtualCamera.height), capture timestamps on the host clock",
+            "camera: \(camera.name), publication \(VirtualCamera.width) x \(VirtualCamera.height), capture timestamps on the host clock",
+            capture.configuration, capture.firstFrame,
             "proxy graphs in the frame path: \(proxies.map { "compute units \($0.name)" } ?? "none"), bypass: \(CommandLine.arguments.contains("--bypass"))",
             "video effects of macOS at the end of the window: \(readings.snapshot.effects)",
             Conditions.fixed, "start: \(readings.before.text)", "end: \(readings.snapshot.conditions.text)",
             "thermal state at the start, after each minute, and at the end: \(FrameStatistics.runs(readings.thermal))",
             report.text,
-            "host outcomes of the complete run: "
-                + passthrough.timings.summary().outcomes.sorted { $0.key.rawValue < $1.key.rawValue }
-                .map { "\($0.key.rawValue) \($0.value)" }.joined(separator: ", "),
+            "host outcomes of the complete run: " + outcomes(passthrough.timings),
         ].joined(separator: "\n")
         return MeasurementReport(text: text, valid: report.valid)
     }

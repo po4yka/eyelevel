@@ -22,6 +22,8 @@ final class CaptureMonitor: @unchecked Sendable {
         self.handler = handler
     }
 
+    var failureReason: String? { lock.withLock { failure } }
+
     var effects: [String: Bool] { lock.withLock { currentEffects } }
 
     /// Read the camera outside the lock. Discard a read if a newer observation began while it ran.

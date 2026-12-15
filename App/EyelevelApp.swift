@@ -5,6 +5,7 @@ import SwiftUI
 @main
 enum Main {
     static func main() {
+        cameraCommands()
         if let flag = CommandLine.arguments.firstIndex(of: "--check") {
             ClientCheck.run(expectation: CommandLine.arguments.dropFirst(flag + 1).first ?? "")
         }
@@ -13,15 +14,6 @@ enum Main {
         }
         if let flag = CommandLine.arguments.firstIndex(of: "--measure-avatar") {
             AvatarMeasurement.run(seconds: CommandLine.arguments.dropFirst(flag + 1).first ?? "")
-        }
-        if CommandLine.arguments.contains("--camera-functions") {
-            CameraFunctions.run()
-        }
-        if let flag = CommandLine.arguments.firstIndex(of: "--capture-formats") {
-            CaptureFormatMeasurement.run(seconds: CommandLine.arguments.dropFirst(flag + 1).first ?? "")
-        }
-        if let flag = CommandLine.arguments.firstIndex(of: "--eye-size") {
-            EyeSizeMeasurement.run(seconds: CommandLine.arguments.dropFirst(flag + 1).first ?? "")
         }
         if let flag = CommandLine.arguments.firstIndex(of: "--measure") {
             SystemPathMeasurement.run(seconds: CommandLine.arguments.dropFirst(flag + 1).first ?? "")
@@ -35,6 +27,19 @@ enum Main {
             }
         }
         EyelevelApp.main()
+    }
+
+    private static func cameraCommands() {
+        if CommandLine.arguments.contains("--list-cameras") { CaptureMode.list() }
+        if CommandLine.arguments.contains("--camera-functions") {
+            CameraFunctions.run()
+        }
+        if let flag = CommandLine.arguments.firstIndex(of: "--capture-formats") {
+            CaptureFormatMeasurement.run(seconds: CommandLine.arguments.dropFirst(flag + 1).first ?? "")
+        }
+        if let flag = CommandLine.arguments.firstIndex(of: "--eye-size") {
+            EyeSizeMeasurement.run(seconds: CommandLine.arguments.dropFirst(flag + 1).first ?? "")
+        }
     }
 }
 

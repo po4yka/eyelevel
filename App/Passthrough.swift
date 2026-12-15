@@ -30,22 +30,33 @@ final class Passthrough: @unchecked Sendable {
     /// More buffers than this in flight means a consumer does not return them. The frame fails, the pool does not grow.
     private let poolLimit = [kCVPixelBufferPoolAllocationThresholdKey: 6] as CFDictionary
     /// Proxy for the eye region: a box of the crop size in the center of the frame.
-    private let box = RenderBox(
-        x: (VirtualCamera.width - FrameRenderer.cropWidth) / 2,
-        y: (VirtualCamera.height - FrameRenderer.cropHeight) / 2,
-        width: FrameRenderer.cropWidth,
-        height: FrameRenderer.cropHeight
-    )
+    private let size: CaptureSize
+    private var box: RenderBox { size.box }
+    // The scheduler permits only one active frame. This buffer never goes to the sink.
+    private let scratch: CVPixelBuffer?
     private let log = Logger(subsystem: "dev.po4yka.eyelevel", category: "passthrough")
     private let loggedColorError = OSAllocatedUnfairLock(initialState: false)
     /// A frame from before a sleep must not be published after the wake.
     private var power: PowerEvents?
 
     init(
-        sink: SinkProducer, bypass: BypassSwitch = BypassSwitch(),
+        sink: SinkProducer, bypass: BypassSwitch = BypassSwitch(), size: CaptureSize = .hd,
         proxies: (directory: URL, units: MLComputeUnits)? = nil,
         onPublished: (@Sendable (PublishedFrame) -> Void)? = nil
     ) throws {
+        self.size = size
+        var buffer: CVPixelBuffer?
+        if size != .hd {
+            var attributes = VirtualCamera.pixelBufferAttributes
+            attributes[kCVPixelBufferWidthKey] = size.width
+            attributes[kCVPixelBufferHeightKey] = size.height
+            guard
+                CVPixelBufferCreate(
+                    nil, size.width, size.height, VirtualCamera.pixelFormat,
+                    attributes as CFDictionary, &buffer) == kCVReturnSuccess, buffer != nil
+            else { throw RenderError.metal("no capture-size composite buffer") }
+        }
+        scratch = buffer
         self.sink = sink
         self.bypass = bypass
         self.onPublished = onPublished
@@ -71,9 +82,7 @@ final class Passthrough: @unchecked Sendable {
         let arrival = ContinuousClock.now
         let captureToHost = hostSeconds() - sampleBuffer.presentationTimeStamp.seconds
         guard let source = sampleBuffer.imageBuffer,
-            CVPixelBufferGetPixelFormatType(source) == VirtualCamera.pixelFormat,
-            CVPixelBufferGetWidth(source) == VirtualCamera.width,
-            CVPixelBufferGetHeight(source) == VirtualCamera.height,
+            size.accepts(source),
             let timing = try? sampleBuffer.sampleTimingInfo(at: 0)
         else { return timings.count(.formatMismatch) }
 
@@ -94,13 +103,15 @@ final class Passthrough: @unchecked Sendable {
     private func start(_ frame: ScheduledFrame<CapturedFrame>) -> ScheduledFrame<CapturedFrame>? {
         let began = ContinuousClock.now
         let source = frame.payload.source
-        // In bypass a frame has no GPU work and no inference: the source buffer is the published frame.
-        if bypass.cause != nil { return complete(frame, output: source, result: .success(0)) }
+        if bypass.cause != nil {
+            return prepare(frame, output: source, result: .success(0), proxy: nil)
+        }
         do {
-            guard let output = makeOutput(like: source) else {
+            guard let output = scratch ?? makeOutput() else {
                 timings.count(.poolFull)
                 return scheduler.complete(frame.identity).next
             }
+            FrameColor.copyAttachments(from: source, to: output)
             nonisolated(unsafe) let work = (frame: frame, output: output)
             if let proxies {
                 // The inference does not run on the Metal thread of the completion.
@@ -141,13 +152,12 @@ final class Passthrough: @unchecked Sendable {
         }
     }
 
-    private func makeOutput(like source: CVPixelBuffer) -> CVPixelBuffer? {
+    private func makeOutput() -> CVPixelBuffer? {
         var created: CVPixelBuffer?
         guard
             CVPixelBufferPoolCreatePixelBufferWithAuxAttributes(kCFAllocatorDefault, pool, poolLimit, &created)
                 == kCVReturnSuccess, let output = created
         else { return nil }
-        FrameColor.copyAttachments(from: source, to: output)
         return output
     }
 
@@ -156,32 +166,57 @@ final class Passthrough: @unchecked Sendable {
         _ frame: ScheduledFrame<CapturedFrame>, output: CVPixelBuffer, result: Result<Double, Error>,
         proxy: ProxyStage.Times? = nil
     ) {
-        run(complete(frame, output: output, result: result, proxy: proxy))
+        run(prepare(frame, output: output, result: result, proxy: proxy))
+    }
+
+    private func prepare(
+        _ frame: ScheduledFrame<CapturedFrame>, output: CVPixelBuffer, result: Result<Double, Error>,
+        proxy: ProxyStage.Times?
+    ) -> ScheduledFrame<CapturedFrame>? {
+        let source = frame.payload.source
+        let original = PublicationBuffers(source: source, composite: output)
+        guard size != .hd, case .success(let seconds) = result else {
+            return complete(frame, buffers: original, result: result, proxy: proxy)
+        }
+        guard let bypassBuffer = makeOutput(), let published = source === output ? bypassBuffer : makeOutput() else {
+            timings.count(.poolFull)
+            return scheduler.complete(frame.identity).next
+        }
+        nonisolated(unsafe) let buffers = PublicationBuffers(source: bypassBuffer, composite: published)
+        nonisolated(unsafe) let pending = frame
+        do {
+            try renderer.downscale(source: source, composite: output, into: buffers) { [self] scaled in
+                run(complete(pending, buffers: buffers, result: scaled.map { $0 + seconds }, proxy: proxy))
+            }
+            return nil
+        } catch {
+            return complete(frame, buffers: original, result: .failure(error), proxy: proxy)
+        }
     }
 
     /// Publishes the frame when the scheduler permits it, counts its outcome, and returns the next frame.
     private func complete(
-        _ frame: ScheduledFrame<CapturedFrame>, output: CVPixelBuffer, result: Result<Double, Error>,
+        _ frame: ScheduledFrame<CapturedFrame>, buffers: PublicationBuffers, result: Result<Double, Error>,
         proxy: ProxyStage.Times? = nil
     ) -> ScheduledFrame<CapturedFrame>? {
         let prepared = hostSeconds()
         var outcome: FrameOutcome = if case .failure = result { .renderFailed } else { .stale }
         let completion = scheduler.complete(frame.identity) {
-            outcome = publish(frame.payload, output, result, times: (prepared, proxy))
+            outcome = publish(frame.payload, buffers, result, times: (prepared, proxy))
         }
         timings.count(outcome)
         return completion.next
     }
 
     private func publish(
-        _ frame: CapturedFrame, _ output: CVPixelBuffer, _ result: Result<Double, Error>,
+        _ frame: CapturedFrame, _ buffers: PublicationBuffers, _ result: Result<Double, Error>,
         times: (prepared: Double, proxy: ProxyStage.Times?)
     ) -> FrameOutcome {
         guard case .success(let gpuSeconds) = result else { return .renderFailed }
         // The hard cut of REQ-14: a frame that was in work when the bypass started is published as its source too.
         let outcome: FrameOutcome = bypass.withCause { cause in
-            let bypassed = cause != nil || output === frame.source
-            let buffer = bypassed ? frame.source : output
+            let bypassed = cause != nil || buffers.source === buffers.composite
+            let buffer = buffers.select(bypass: bypassed)
             guard let format = try? CMVideoFormatDescription(imageBuffer: buffer),
                 let sample = try? CMSampleBuffer(
                     imageBuffer: buffer, formatDescription: format, sampleTiming: frame.timing),

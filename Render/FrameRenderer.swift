@@ -81,8 +81,9 @@ final class FrameRenderer: @unchecked Sendable {
     static let generatedPixelFormat = MTLPixelFormat.rgba16Float
 
     let device: MTLDevice
-    private let commandQueue: MTLCommandQueue
+    let commandQueue: MTLCommandQueue
     private let textureCache: CVMetalTextureCache
+    let scalePipelines: [MTLRenderPipelineState]
     private let cropPipeline: MTLRenderPipelineState
     private let lumaPipeline: MTLRenderPipelineState
     private let chromaPipeline: MTLRenderPipelineState
@@ -123,6 +124,7 @@ final class FrameRenderer: @unchecked Sendable {
             descriptor.colorAttachments[0].pixelFormat = format
             return try device.makeRenderPipelineState(descriptor: descriptor)
         }
+        scalePipelines = try [pipeline("scalePlane", .r8Unorm), pipeline("scalePlane", .rg8Unorm)]
         cropPipeline = try pipeline("cropFragment", Self.generatedPixelFormat)
         lumaPipeline = try pipeline("lumaFragment", .r8Unorm)
         chromaPipeline = try pipeline("chromaFragment", .rg8Unorm)
@@ -201,7 +203,7 @@ final class FrameRenderer: @unchecked Sendable {
     }
 
     /// The buffers and their textures in `keepAlive` live until the GPU completes.
-    private func commit(
+    func commit(
         _ commands: MTLCommandBuffer, keepAlive: [Any], completion: @escaping @Sendable (Result<Double, Error>) -> Void
     ) {
         nonisolated(unsafe) let keepAlive = keepAlive
@@ -284,7 +286,7 @@ final class FrameRenderer: @unchecked Sendable {
         encoder.endEncoding()
     }
 
-    private func texture(_ buffer: CVPixelBuffer, plane: Int, format: MTLPixelFormat, usage: MTLTextureUsage) throws
+    func texture(_ buffer: CVPixelBuffer, plane: Int, format: MTLPixelFormat, usage: MTLTextureUsage) throws
         -> CVMetalTexture
     {
         var texture: CVMetalTexture?

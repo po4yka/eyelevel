@@ -23,7 +23,6 @@ The recordings for training need the exact pixels of the capture buffer and thei
 - The calibration of the display geometry. The target log has the size that the display reports, which is not a calibration.
 - The time when the display shows a change. A `shown`, `timeout`, `interrupted`, or `ended` event has the time when the recorder asked for the change, and that delay is not measured. An `answered` event has the time of the key press that the system gives.
 - More than one camera at the same time, and the screen flash check. They are work 0.13 of the roadmap.
-- The selection of the camera, the capture format, and the capture resolution. The recorder uses the first camera and the capture configuration of the virtual camera path.
 - The selection of the storage format. LZFSE on each plane is the first candidate of open decision 5 of the roadmap. Its compression ratio and write speed are not measured.
 - A hybrid format, a video codec, and packed pixel formats.
 - A tool that reads a recording in Python. The attachments are text now and get a typed form with that tool.
@@ -119,9 +118,14 @@ With `--targets <count>` after the arguments of `--record`, a window on the comp
 - Then each symbol is visible at its position with the gap on the side of its orientation, each arrow key gives an answer, and the report has the counts of the targets and of the answers
 - Test: the run on the machine, on a command of the user. It is not run yet
 
-### Requirement: the host records the first camera on a command
+### Requirement: the host records the selected camera on a command
 
-The launch argument `--record <directory> <seconds>` starts the host without a window, or with the target window when `--targets` is given. It records the first camera to `<directory>/<start time>/<camera name>/`, then prints the count of frames and of dropped frames, the raw size and the stored size, the time to store one frame, and the result of the bit-exact test on the new stream. The launch argument `--verify <stream directory>` runs only the bit-exact test. When the session of the stream has a target log, the test reads it too. The process ends with status 0 only when each frame passes, the stream structure has no fault, the target log agrees with the end record, and the stream has a frame. A frame without an image buffer goes to the index as a dropped frame.
+The launch argument `--record <directory> <seconds>` starts the host without a window, or with the target window when `--targets` is given. Use the [capture selection options](virtual-camera.md#requirement-select-a-camera-and-capture-mode) to select a camera and format. The recorder writes the selected camera to `<directory>/<start time>/<camera name>/`, then prints the count of frames and of dropped frames, the raw size and the stored size, the time to store one frame, and the result of the bit-exact test on the new stream. The launch argument `--verify <stream directory>` runs only the bit-exact test. When the session of the stream has a target log, the test reads it too. The process ends with status 0 only when each frame passes, the stream structure has no fault, the target log agrees with the end record, and the stream has a frame. A frame without an image buffer goes to the index as a dropped frame.
+
+#### Scenario: record at capture resolution
+
+- When the capture size exceeds the publication size, the writer receives the complete capture buffer before any scaling. A size or pixel format mismatch fails the session
+- Test: `CaptureModeTests.recording` checks both plane lengths and the bit-exact read. A recording with a physical camera requires an explicit user request
 
 #### Scenario: the target file belongs to this recording
 

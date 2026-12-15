@@ -27,3 +27,6 @@ Benchmarks/BenchmarkDuration.swift docs/specs/proxy-graphs.md
 Benchmarks/BenchmarkDuration.swift docs/specs/avatar-proxy.md
 Tests/BenchmarksTests/BenchmarkDurationTests.swift docs/specs/proxy-graphs.md
 Tests/BenchmarksTests/BenchmarkDurationTests.swift docs/specs/avatar-proxy.md
+Capture/CaptureMode.swift docs/specs/recorder.md
+Capture/CameraCapture.swift docs/specs/recorder.md
+Tests/RuntimeTests/CaptureModeTests.swift docs/specs/recorder.md

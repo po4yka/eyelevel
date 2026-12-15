@@ -16,10 +16,10 @@ A call client selects the camera "Eyelevel" and receives the video that the host
 - Each frame gets a frame identity when the scheduler receives it: `sessionID`, `epoch`, and a monotonic `frameID`. The output of a frame is published only when the scheduler confirms that the frame with this identity is the active frame and that its epoch is the current epoch.
 - Each start and each stop of the camera increases the epoch. Each sleep and each wake of the system increases it too. A frame of an old epoch is not published and is counted as `stale`. It stays the active frame until its GPU work completes.
 - The host publishes a frame only after the GPU wrote its output buffer.
-- The planes outside the composite bounding box are a copy without conversion. In the box, the composite adds only the change of the blend to the source values. Thus a pixel where the mask is 0 keeps its exact value.
+- Before downscaling, the planes outside the composite bounding box are a copy without conversion. In the box, the composite adds only the change of the blend to the source values. Thus a pixel where the mask is 0 keeps its exact value.
 - The color of a frame comes from its attachments. The range comes from the pixel format. Outside bypass, a frame without a supported pixel format, matrix, transfer function, and primaries is dropped and counted. There is no default.
 - The virtual camera is not a capture input of the host.
-- In bypass the published frame is the buffer of the capture, not a copy and not a render. It keeps its own attachments, and the host does not examine its color. The bypass has two causes: the user, and Center Stage on the camera. The frame path reads the bypass state when it starts a frame and again when it publishes it. Thus a frame that was in work when the bypass started is published as its source too, and a frame that started in bypass stays the source. In bypass the client holds buffers of the capture session, not of the output pool with its limit.
+- In bypass the host publishes the source without inference or color conversion. At the publication size it uses the capture buffer. For larger input it scales both source planes to the publication size. The bypass has two causes: the user, and Center Stage on the camera. The frame path reads the bypass state when it starts a frame and again when it publishes it. Thus a frame that was in work when the bypass started is published as its source too, and a frame that started in bypass stays the source.
 
 ## Not goals of this part
 
@@ -28,10 +28,10 @@ A call client selects the camera "Eyelevel" and receives the video that the host
 - A wider gamut than Rec. 709, and a matrix other than Rec. 709 and Rec. 601.
 - The parts of the frame context of [ARCHITECTURE.md](../ARCHITECTURE.md) section 3.1 that have no code: the camera identifier, orientation, transforms, geometry, and versions.
 - The clock generation of [ARCHITECTURE.md](../ARCHITECTURE.md) section 3.2. There is no temporal state to reset.
-- A change of epoch for a change of format, model, or profile. These changes do not exist.
+- A change of format during capture. Stop and start a new session to select a different format.
 - The handshake and the ledger of `frameID` of [ARCHITECTURE.md](../ARCHITECTURE.md) section 10.1.
 - The stop of the physical camera when there is no client.
-- Measurements with a call client, on battery power, for the test duration of [REQUIREMENTS.md](../REQUIREMENTS.md) section 3, and with a camera other than the first one. The added video delay of section 3.2 is work 0.5 of the roadmap.
+- Measurements with a call client, on battery power, or for the test duration of [REQUIREMENTS.md](../REQUIREMENTS.md) section 3. The added video delay of section 3.2 is work 0.5 of the roadmap.
 - The end of a bypass as a soft transition (REQ-10). The pipeline has no correction yet, so the switch in the window ends a bypass in the next frame.
 - A shortcut that the user selects. The shortcut is a design value in the code.
 - The stage times in the window of the host. They are not a measurement.
@@ -82,9 +82,24 @@ The neutral frame has the Rec. 709 attachments for the matrix, the primaries, an
 - Then each visible luma and chroma byte is video range black. The matrix, primaries and transfer function must all be Rec. 709. A buffer that the client cannot read fails the check
 - Tests: client check `neutral` and `NeutralFrameTests.neutral`
 
-### Requirement: the host publishes camera frames without a change
+### Requirement: select a camera and capture mode
 
-The capture sets the minimum and the maximum frame duration of the camera to the frame duration of the source profile, when the active format of the camera supports it. Without that, the built-in camera decreases its frame rate in low light.
+Use `--list-cameras` to list local device IDs and candidate formats. The list does not start capture. Use `--camera <ID>` and `--format <width>x<height>[:<index>]` with `--measure` or `--record`. The default is the first camera and the source profile size. The window uses its selected camera and the source profile size. The larger candidate is Full HD. The index is the position in the current device format list. List formats again after a device change. Without an index, the host selects the first format of that size that supports the exact frame duration. The format survey can also show rates near the target.
+
+The host sets the active format and both frame durations under the configuration lock. It checks them after startup. The report gives the device subtype, active size, index, frame durations and the size and color of the first delivered frame. The recorder and the host request video-range bi-planar capture buffers. The device subtype can differ from the output buffer format.
+
+#### Scenario: select a device with the same name as another device
+
+- When an ID and a format index are given, use only that device and index. Reject unknown IDs, Eyelevel itself, unsupported sizes, a wrong index or a mismatch between the index and size
+- Tests: `CaptureModeTests.selection` and `CaptureModeTests.invalid`
+
+#### Scenario: publish a larger capture
+
+- When the host receives a larger frame, it takes the crop and makes the composite at capture resolution. Metal scales each plane of the complete image once with a bilinear filter. One reusable buffer holds the large composite. The bounded output pool supplies the scaled buffers
+- When processing starts in bypass, scale only the source. Otherwise prepare both views of the same frame so a late bypass can select the source at publication
+- Tests: `FrameRendererTests.publicationScale` and `FrameRendererTests.scaledBypass`. Repeat `--measure` with each listed mode, with and without `--bypass`, and check the client profile with `--check live`. Hardware tests pending
+
+### Requirement: the host publishes camera frames
 
 #### Scenario: the host publishes
 
@@ -95,9 +110,8 @@ The capture sets the minimum and the maximum frame duration of the camera to the
 
 #### Scenario: the camera gives a different format
 
-- When a captured frame does not have the size and the pixel format of the source profile
-- Then the host drops the frame and counts it as `formatMismatch`
-- Test: none yet
+- When a delivered image has the wrong size or pixel format, the capture monitor reports a failure and the host does not forward that image
+- Test: `CaptureModeTests.recording` checks the size predicate. A physical camera that changes format during a run remains untested
 
 #### Scenario: stop and start
 
@@ -237,7 +251,7 @@ REQ-14 of [REQUIREMENTS.md](../REQUIREMENTS.md). The host registers one shortcut
 #### Scenario: frames in bypass
 
 - When a measurement runs with `--bypass`
-- Then each frame of the host has the outcome `bypassed`, the GPU time is 0, and each client frame has the timestamp of a published frame
+- Then each frame of the host has the outcome `bypassed`, the GPU time is zero at the source profile size and includes only scaling for larger input, and each client frame has the timestamp of a published frame
 - Test: the run on the machine
 
 #### Scenario: the shortcut with a different application in front

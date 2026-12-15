@@ -52,36 +52,53 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         .map { CameraChoice(id: $0.uniqueID, name: $0.localizedName) }
     }
 
-    func start(cameraID: String) throws {
+    private var size = CaptureSize.hd
+    private(set) var configuration = ""
+    private(set) var firstFrame = ""
+
+    func start(cameraID: String, mode: CaptureMode = CaptureMode()) throws {
         finalStatus = nil
         guard cameraID != VirtualCamera.deviceID.uuidString, let device = AVCaptureDevice(uniqueID: cameraID) else {
             throw CaptureError.cameraNotFound
         }
+        let formats = device.formats
+        let index = try mode.select(from: formats.map(CaptureMode.available))
+        let format = formats[index]
         let input = try AVCaptureDeviceInput(device: device)
         let output = AVCaptureVideoDataOutput()
         output.alwaysDiscardsLateVideoFrames = true
         output.videoSettings = [
             kCVPixelBufferPixelFormatTypeKey as String: VirtualCamera.pixelFormat,
-            kCVPixelBufferWidthKey as String: VirtualCamera.width,
-            kCVPixelBufferHeightKey as String: VirtualCamera.height,
             kCVPixelBufferMetalCompatibilityKey as String: true,
         ]
-        output.setSampleBufferDelegate(self, queue: queue)
-
-        do {
-            session.beginConfiguration()
-            defer { session.commitConfiguration() }
-            guard session.canSetSessionPreset(.hd1280x720) else { throw CaptureError.cannotConfigure }
-            session.sessionPreset = .hd1280x720
-            try session.attach(input, output: output)
-        }
-        _ = Self.holdFrameRate(of: device)
+        try session.attach(input, output: output)
+        size = mode.size
+        firstFrame = ""
         self.device = device
         observe(device)
-        session.startRunning()
+        do {
+            try activate(format, on: device)
+        } catch {
+            stop()
+            throw error
+        }
+        configuration =
+            "active \(size.rawValue):\(index), device subtype \(format.formatDescription.mediaSubType.rawValue), min/max duration \(device.activeVideoMinFrameDuration.seconds)/\(device.activeVideoMaxFrameDuration.seconds) s"
+        output.setSampleBufferDelegate(self, queue: queue)
         if case .failed(let reason) = status {
             stop()
             throw CaptureError.session(reason)
+        }
+    }
+
+    private func activate(_ format: AVCaptureDevice.Format, on device: AVCaptureDevice) throws {
+        try device.lockForConfiguration()
+        defer { device.unlockForConfiguration() }
+        device.activeFormat = format
+        guard Self.setRate(device) else { throw CaptureError.cannotConfigure }
+        session.startRunning()
+        guard device.activeFormat == format, Self.rateMatches(device) else {
+            throw CaptureError.session("The session changed the capture format or frame duration.")
         }
     }
 
@@ -125,17 +142,21 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
 
     /// Without this, the camera can decrease its frame rate for a longer exposure in low light. Returns false when the active format does not support the frame duration of the source profile.
     static func holdFrameRate(of device: AVCaptureDevice) -> Bool {
-        let duration = VirtualCamera.frameDuration
-        // A duration outside the ranges of the format raises an exception.
-        guard
-            device.activeFormat.videoSupportedFrameRateRanges.contains(where: {
-                $0.minFrameDuration <= duration && duration <= $0.maxFrameDuration
-            }), (try? device.lockForConfiguration()) != nil
-        else { return false }
-        device.activeVideoMinFrameDuration = duration
-        device.activeVideoMaxFrameDuration = duration
-        device.unlockForConfiguration()
-        return true
+        guard (try? device.lockForConfiguration()) != nil else { return false }
+        defer { device.unlockForConfiguration() }
+        return setRate(device)
+    }
+
+    private static func setRate(_ device: AVCaptureDevice) -> Bool {
+        guard CaptureMode.supportsRate(device.activeFormat) else { return false }
+        device.activeVideoMinFrameDuration = VirtualCamera.frameDuration
+        device.activeVideoMaxFrameDuration = VirtualCamera.frameDuration
+        return rateMatches(device)
+    }
+
+    private static func rateMatches(_ device: AVCaptureDevice) -> Bool {
+        device.activeVideoMinFrameDuration == VirtualCamera.frameDuration
+            && device.activeVideoMaxFrameDuration == VirtualCamera.frameDuration
     }
 
     private static func watch<Value>(
@@ -173,6 +194,8 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         finalStatus = status
         monitor.stop {
             drainSession()
+            // A queued buffer can fail validation while the session drains.
+            if let reason = monitor.failureReason { finalStatus = .failed(reason) }
             onDrain?()
         }
     }
@@ -191,6 +214,17 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     }
 
     func captureOutput(_: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from _: AVCaptureConnection) {
+        guard let buffer = sampleBuffer.imageBuffer else { return onFrame(sampleBuffer) }
+        guard size.accepts(buffer) else {
+            monitor.fail(
+                "Expected \(size.rawValue), received \(CVPixelBufferGetWidth(buffer))x\(CVPixelBufferGetHeight(buffer)), \(CaptureColor.description(of: buffer))."
+            )
+            return
+        }
+        if firstFrame.isEmpty {
+            firstFrame =
+                "delivered \(CVPixelBufferGetWidth(buffer))x\(CVPixelBufferGetHeight(buffer)), \(CaptureColor.description(of: buffer))"
+        }
         monitor.frame(at: ProcessInfo.processInfo.systemUptime)
         onFrame(sampleBuffer)
     }
@@ -209,7 +243,7 @@ enum CaptureError: LocalizedError {
         switch self {
         case .session(let reason): reason
         case .cameraNotFound: "The camera is not available."
-        case .cannotConfigure: "The capture session does not accept the 1280 x 720 configuration."
+        case .cannotConfigure: "The capture session does not accept the selected configuration."
         }
     }
 }
