@@ -3,7 +3,7 @@ import Foundation
 import os
 
 /// Sends sample buffers from the host to the sink stream of the virtual camera.
-final class SinkProducer: @unchecked Sendable {
+final class SinkProducer: FrameSink, @unchecked Sendable {
     private var deviceID = CMIODeviceID(kCMIOObjectUnknown)
     private var streamID = CMIOStreamID(kCMIOObjectUnknown)
     /// The capture queue enqueues while the main thread starts and stops.

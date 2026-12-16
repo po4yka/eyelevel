@@ -81,6 +81,7 @@ final class FrameRenderer: @unchecked Sendable {
     static let generatedPixelFormat = MTLPixelFormat.rgba16Float
 
     let device: MTLDevice
+    let profile: Timings?
     let commandQueue: MTLCommandQueue
     private let textureCache: CVMetalTextureCache
     let scalePipelines: [MTLRenderPipelineState]
@@ -104,7 +105,8 @@ final class FrameRenderer: @unchecked Sendable {
         }
     }
 
-    init() throws {
+    init(profile: Timings? = nil) throws {
+        self.profile = profile
         guard let device = MTLCreateSystemDefaultDevice(), let commandQueue = device.makeCommandQueue() else {
             throw RenderError.metal("no device")
         }
@@ -207,11 +209,13 @@ final class FrameRenderer: @unchecked Sendable {
         _ commands: MTLCommandBuffer, keepAlive: [Any], completion: @escaping @Sendable (Result<Double, Error>) -> Void
     ) {
         nonisolated(unsafe) let keepAlive = keepAlive
-        commands.addCompletedHandler { commands in
+        let submitted = ProcessInfo.processInfo.systemUptime
+        commands.addCompletedHandler { [profile] commands in
             _ = keepAlive
             if let error = commands.error {
                 completion(.failure(error))
             } else {
+                profile?.record([("GPU queue", commands.gpuStartTime - submitted)])
                 completion(.success(commands.gpuEndTime - commands.gpuStartTime))
             }
         }

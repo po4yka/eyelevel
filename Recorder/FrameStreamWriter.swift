@@ -11,7 +11,7 @@ final class FrameStreamWriter {
     static let framesFile = "frames.bin"
     static let indexFile = "index.jsonl"
 
-    let sessionID = UUID()
+    let sessionID: UUID
     private(set) var frames = 0
     private(set) var dropped = 0
     private(set) var rawBytes = 0
@@ -24,7 +24,8 @@ final class FrameStreamWriter {
     private var offset: UInt64 = 0
     private var packed: [UInt8] = []
 
-    init(directory: URL) throws {
+    init(directory: URL, sessionID: UUID = UUID()) throws {
+        self.sessionID = sessionID
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         index = try createRecordingFile(directory.appendingPathComponent(Self.indexFile))
         data = try createRecordingFile(directory.appendingPathComponent(Self.framesFile))
@@ -65,7 +66,8 @@ final class FrameStreamWriter {
     }
 
     /// Writes the end record. Call it only after a recording without an error.
-    func close(targetsSHA256: String = StreamEnd.noTargets) throws {
+    @discardableResult
+    func close(targetsSHA256: String = StreamEnd.noTargets) throws -> StreamEnd {
         try data.close()
         let digest = StreamEnd.checksum(indexHash, sessionID: sessionID, targetsSHA256: targetsSHA256)
         let end = StreamEnd(
@@ -73,6 +75,7 @@ final class FrameStreamWriter {
             targetsSHA256: targetsSHA256, indexSHA256: digest)
         try write(StreamEntry(end: end))
         try index.close()
+        return end
     }
 
     private func write(_ entry: StreamEntry) throws {

@@ -16,9 +16,10 @@ private struct CapturedFrame {
 /// Without the proxies the generated image is the crop of the source, so the published frame is the camera frame with rounding in the box.
 final class Passthrough: @unchecked Sendable {
     let timings = Timings()
+    private let profile: Timings?
     /// For a measurement: the times of each published frame.
     private let onPublished: (@Sendable (PublishedFrame) -> Void)?
-    private let sink: SinkProducer
+    private let sink: any FrameSink
     private let renderer: FrameRenderer
     private let bypass: BypassSwitch
     /// With it, the generated image is the output of the proxy generator. Without it, it is the crop of the source.
@@ -40,9 +41,9 @@ final class Passthrough: @unchecked Sendable {
     private var power: PowerEvents?
 
     init(
-        sink: SinkProducer, bypass: BypassSwitch = BypassSwitch(), size: CaptureSize = .hd,
+        sink: any FrameSink, bypass: BypassSwitch = BypassSwitch(), size: CaptureSize = .hd,
         proxies: (directory: URL, units: MLComputeUnits)? = nil,
-        onPublished: (@Sendable (PublishedFrame) -> Void)? = nil
+        profile: Timings? = nil, onPublished: (@Sendable (PublishedFrame) -> Void)? = nil
     ) throws {
         self.size = size
         var buffer: CVPixelBuffer?
@@ -60,7 +61,8 @@ final class Passthrough: @unchecked Sendable {
         self.sink = sink
         self.bypass = bypass
         self.onPublished = onPublished
-        let renderer = try FrameRenderer()
+        self.profile = profile
+        let renderer = try FrameRenderer(profile: profile)
         self.renderer = renderer
         self.proxies = try proxies.map {
             try ProxyStage(directory: $0.directory, units: $0.units, device: renderer.device)
@@ -69,6 +71,9 @@ final class Passthrough: @unchecked Sendable {
         CVPixelBufferPoolCreate(kCFAllocatorDefault, nil, VirtualCamera.pixelBufferAttributes as CFDictionary, &pool)
         guard let pool else { throw RenderError.metal("no output buffer pool") }
         self.pool = pool
+        if proxies?.units == .cpuAndGPU, let stage = self.proxies {
+            try inference.sync { try stage.warmUpGenerator(profile: profile) }
+        }
         power = PowerEvents { [weak self] in self?.advanceEpoch() }
     }
 
@@ -102,6 +107,7 @@ final class Passthrough: @unchecked Sendable {
     /// `finish` can start the next frame on a Metal thread while this call returns. That is safe: the renderer uses no shared state after it commits the GPU work.
     private func start(_ frame: ScheduledFrame<CapturedFrame>) -> ScheduledFrame<CapturedFrame>? {
         let began = ContinuousClock.now
+        profile?.record([("scheduler", (began - frame.payload.arrival).seconds)])
         let source = frame.payload.source
         if bypass.cause != nil {
             return prepare(frame, output: source, result: .success(0), proxy: nil)
@@ -120,6 +126,7 @@ final class Passthrough: @unchecked Sendable {
                 }
             } else {
                 try renderer.render(source: source, output: output, box: box) { [self] result in
+                    if case .success(let time) = result { profile?.record([("crop and composite", time)]) }
                     finish(work.frame, output: work.output, result: result)
                 }
             }
@@ -142,12 +149,19 @@ final class Passthrough: @unchecked Sendable {
         nonisolated(unsafe) let work = (frame: frame, output: output)
         do {
             let cropSeconds = try crop.get()
+            profile?.record([("crop", cropSeconds)])
             let times = try proxies.run()
+            profile?.record([
+                ("estimator", times.estimator), ("generator", times.generator),
+                ("validation", times.validation), ("copies", times.copies),
+            ])
             let (source, image) = (frame.payload.source, proxies.generated)
             try renderer.render(source: source, output: output, box: box, generated: image) { [self] result in
+                if case .success(let time) = result { profile?.record([("composite", time)]) }
                 finish(work.frame, output: work.output, result: result.map { $0 + cropSeconds }, proxy: times)
             }
         } catch {
+            if let invalid = error as? ProxyContract.InvalidOutput { profile?.fail(invalid.localizedDescription) }
             finish(frame, output: output, result: .failure(error))
         }
     }
@@ -186,6 +200,7 @@ final class Passthrough: @unchecked Sendable {
         nonisolated(unsafe) let pending = frame
         do {
             try renderer.downscale(source: source, composite: output, into: buffers) { [self] scaled in
+                if case .success(let time) = scaled { profile?.record([("downscale", time)]) }
                 run(complete(pending, buffers: buffers, result: scaled.map { $0 + seconds }, proxy: proxy))
             }
             return nil
@@ -226,6 +241,10 @@ final class Passthrough: @unchecked Sendable {
         }
         guard outcome != .sinkFull else { return outcome }
         let enqueued = hostSeconds()
+        profile?.record([
+            ("sink", enqueued - times.prepared),
+            ("preparation", times.prepared - (frame.timing.presentationTimeStamp.seconds + frame.captureToHost)),
+        ])
         timings.record([
             ("capture to host", frame.captureToHost),
             ("GPU", gpuSeconds),
@@ -254,5 +273,16 @@ final class Passthrough: @unchecked Sendable {
 extension Duration {
     fileprivate var seconds: Double {
         Double(components.seconds) + Double(components.attoseconds) * 1e-18
+    }
+}
+
+extension Passthrough {
+    func drain(_ count: Int) throws -> TimingSummary {
+        let deadline = hostSeconds() + 10
+        while timings.completed < count {
+            guard hostSeconds() < deadline else { throw LocalFailure("Pipeline drain timeout.") }
+            Thread.sleep(forTimeInterval: 0.002)
+        }
+        return timings.summary()
     }
 }

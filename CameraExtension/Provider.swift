@@ -80,6 +80,7 @@ final class DeviceSource: NSObject, CMIOExtensionDeviceSource, @unchecked Sendab
     private var lastProducerFrame: UInt64 = 0
     /// The kind of the last frame that the source stream sent. A neutral frame has the time of its send, and a producer frame has the time of its capture, which is earlier. Thus a change of the kind is a discontinuity of time.
     private var lastSent = Sent.nothing
+    private var publication = PublicationWindow()
     private enum Sent { case nothing, neutral, producer }
     private var neutralTimer: DispatchSourceTimer?
     private lazy var neutralBuffer: CVPixelBuffer? = Self.makeNeutralBuffer()
@@ -207,6 +208,7 @@ final class DeviceSource: NSObject, CMIOExtensionDeviceSource, @unchecked Sendab
         producerID = client.clientID
         guard consumingID != client.clientID else { return }
         log.info("Sink: read from pid \(client.pid)")
+        publication = PublicationWindow()
         consumingID = client.clientID
         sinkGeneration += 1
         consume(from: client, generation: sinkGeneration)
@@ -275,7 +277,12 @@ final class DeviceSource: NSObject, CMIOExtensionDeviceSource, @unchecked Sendab
         let kind = neutral ? Sent.neutral : .producer
         let changed = lastSent != .nothing && lastSent != kind
         lastSent = kind
-        sourceStream.send(sample, discontinuity: changed ? [.time] : [], hostTimeInNanoseconds: now)
+        let sent = neutral ? now : hostTimeNanoseconds()
+        if !neutral { PublicationTime.stamp(sample, nanoseconds: sent) }
+        sourceStream.send(sample, discontinuity: changed ? [.time] : [], hostTimeInNanoseconds: sent)
+        if !neutral, let summary = publication.add(sample.presentationTimeStamp, now: sent) {
+            log.info("\(summary, privacy: .public)")
+        }
     }
 
     private static func makeNeutralBuffer() -> CVPixelBuffer? {

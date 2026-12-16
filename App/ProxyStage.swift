@@ -49,6 +49,22 @@ final class ProxyStage: @unchecked Sendable {
         (self.crop, self.generated) = (crop, generated)
     }
 
+    private func predictGenerator() throws -> MLFeatureProvider {
+        try generator.prediction(
+            from: MLDictionaryFeatureProvider(dictionary: [
+                "source_rgb": source, "input_mask": mask, "control": control, "state_in": state,
+            ]))
+    }
+
+    /// Use the initial tensors before the first crop. Only run() can advance the temporal state.
+    func warmUpGenerator(profile: Timings?) throws {
+        let start = hostSeconds()
+        let output = try predictGenerator()
+        let completed = hostSeconds()
+        _ = try ProxyContract(output)
+        profile?.record([("startup generator", completed - start), ("startup validation", hostSeconds() - completed)])
+    }
+
     /// Call after the GPU wrote `crop`. After the return, `generated` has the output of the proxy generator.
     func run() throws -> Times {
         let start = hostSeconds()
@@ -63,13 +79,11 @@ final class ProxyStage: @unchecked Sendable {
             }
         }
         let copied = hostSeconds()
-        _ = try estimator.prediction(from: MLDictionaryFeatureProvider(dictionary: ["source_rgb": source]))
+        let estimate = try estimator.prediction(from: MLDictionaryFeatureProvider(dictionary: ["source_rgb": source]))
         let estimated = hostSeconds()
-        let output = try generator.prediction(
-            from: MLDictionaryFeatureProvider(dictionary: [
-                "source_rgb": source, "input_mask": mask, "control": control, "state_in": state,
-            ]))
+        let output = try predictGenerator()
         let generatedAt = hostSeconds()
+        try ProxyContract.checkEstimator(estimate)
         let validated = try ProxyContract(output)
         state = validated.state
         let timing = ProxyTiming(completed: generatedAt, validated: hostSeconds())

@@ -35,7 +35,6 @@ A call client selects the camera "Eyelevel" and receives the video that the host
 - The end of a bypass as a soft transition (REQ-10). The pipeline has no correction yet, so the switch in the window ends a bypass in the next frame.
 - A shortcut that the user selects. The shortcut is a design value in the code.
 - The stage times in the window of the host. They are not a measurement.
-- The time of the publication in the extension. The measurement gives the time at a client, which is later.
 
 ## Requirements
 
@@ -222,7 +221,7 @@ The launch argument `--measure <seconds>` starts the host without a window. One 
 #### Scenario: a measurement window
 
 - When the measurement runs with the built-in camera
-- Then the report gives p50, p95, and the maximum of each stage, the new client frames in each window of 60 seconds, the longest gap between them or an edge of the window, the count of the records that the measurement holds, and the count of published frames that did not reach the client
+- Then the report gives p50, p95, p99, and the maximum of each stage, the new client frames in each window of 60 seconds, the longest gap between them or an edge of the window, the count of the records that the measurement holds, and the count of published frames that did not reach the client
 - For a valid report, the times must pass the checks above. The client must receive at least one new frame in the window. Each new client timestamp in the window must match a publication in the run. A valid report shows `PASS` and returns status 0. An invalid report shows `FAIL` and returns status 1. This check does not certify the performance targets
 - Test: the run on the machine
 
@@ -397,3 +396,35 @@ REQ-12 of [REQUIREMENTS.md](../REQUIREMENTS.md). The host publishes each frame o
 - When one process reads with client check `slow` and a different process reads with client check `live`
 - Then all three have the result PASS, and each published frame reaches the client of the measurement
 - Test: the run on the machine. Measured on 14 December 2026. The clients were processes of this project, not call clients
+
+### Requirement: run the video path without camera access
+
+Use `--measure <seconds> --source synthetic --output local`. The host selects this path before device discovery. It does not request camera access, open a CMIO stream, or write images. The input can use either capture size with `--format`. The local sink always requires the publication size. The scheduler, Metal passes, optional `--proxies` and bypass logic are the same as in the camera path.
+
+Use `--fps` for the input rate, `--delay-ms` for the simulated capture delay, `--drop-every` to omit a source frame at an interval or `--missing-color-every` to remove the color attachments at an interval. The source uses absolute deadlines. Input omissions are separate from losses after submission. The report fails on empty input, incomplete delivery, wrong pixel IDs or non-increasing presentation times.
+
+The [proxy generator warm-up](proxy-graphs.md#scenario-the-first-frame-uses-a-ready-generator) finishes before the delivery clock starts. The first timing of each frame stage includes the first frame. The report lists this timing separately from the nearest-rank percentiles of the last 900 samples of each stage. Without proxies one command buffer combines the crop and composite. GPU queue time starts before commit. The host footprint includes the local source and sink. The sampled peak can miss short peaks. At the nominal input rate without simulated omissions, a run of at least one throughput window also checks minimum deliveries, gaps, preparation and generator percentiles, the sampled peak and the final footprint against section 3 of REQUIREMENTS. These checks use the last timing window and the complete delivery counts. The longest gap includes the wait for the first frame and the interval from the last delivery to the end. It cannot confirm camera delay, call performance or model quality.
+
+#### Scenario: the source ID survives scaling
+
+- Each synthetic frame carries the low bits of its presentation time in the luma plane outside the edit region. Reject a different ID or a repeated timestamp. A second ID in the center must agree after the identity composite or bypass. A proxy replaces the center, so only the outer ID is checked for proxy output
+- Tests: `LocalPipelineTests.identity`, `wrongCrop`, `publicationAndRecovery` and `Scripts/check-local-video.sh`
+
+#### Scenario: bounded work and recovery
+
+- During a burst keep the newest pending frame. After a color failure the next valid frame can publish. A full pool refuses a new allocation. A switch during GPU completion selects bypass. A change of epoch discards old work
+- Tests: `LocalPipelineTests.stress`, `pressureAndRecovery`, `switchDuringGPUCompletion`, `slowConsumer`, `deliveryBoundaries` and `boundedStatistics`
+
+#### Scenario: color and scaling
+
+- Compare saturated red for each matrix, sRGB gray and the phase of alternating luma stripes after scaling with independent numerical values
+- Tests: `FrameRendererTests.saturatedRed` and `transferAndScale`
+
+### Requirement: measure the publication time
+
+The extension stamps producer samples with the host time immediately before the source send. It reports frame age and its own footprint in complete blocks of producer frames. The client joins stamps by presentation time. It reports missing stamps explicitly if CMIO removes attachments. Client matches exclude frames the client did not receive.
+
+#### Scenario: the client receives a stamp
+
+- Reject publication before frame preparation or after client arrival. With no stamp, report the metric as unavailable
+- Test: `FrameMeasurementTests.publication`. Transfer through the installed extension remains untested

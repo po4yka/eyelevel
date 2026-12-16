@@ -5,6 +5,9 @@ import SwiftUI
 @main
 enum Main {
     static func main() {
+        if LocalRun.requested(CommandLine.arguments) {
+            LocalRun.run(Array(CommandLine.arguments.dropFirst()))
+        }
         cameraCommands()
         if let flag = CommandLine.arguments.firstIndex(of: "--check") {
             ClientCheck.run(expectation: CommandLine.arguments.dropFirst(flag + 1).first ?? "")

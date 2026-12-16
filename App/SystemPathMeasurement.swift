@@ -98,9 +98,10 @@ enum SystemPathMeasurement {
         else { throw CaptureError.cameraNotFound }
         let recorder = Recorder()
         let sink = SinkProducer()
+        let profile = Timings()
         let passthrough = try Passthrough(
             sink: sink, bypass: bypass, size: request.mode.size, proxies: proxies?.models,
-            onPublished: recorder.published)
+            profile: profile, onPublished: recorder.published)
         let capture = CameraCapture { passthrough.process($0) }
         capture.onEffects = { bypass.set(.centerStage, $0["centerStage"] == true) }
         capture.onDrain = { passthrough.advanceEpoch() }
@@ -128,7 +129,7 @@ enum SystemPathMeasurement {
             "video effects of macOS at the end of the window: \(readings.snapshot.effects)",
             Conditions.fixed, "start: \(readings.before.text)", "end: \(readings.snapshot.conditions.text)",
             "thermal state at the start, after each minute, and at the end: \(FrameStatistics.runs(readings.thermal))",
-            report.text,
+            TimingSummary.report(profile.summary().stages), report.text,
             "host outcomes of the complete run: " + outcomes(passthrough.timings),
         ].joined(separator: "\n")
         return MeasurementReport(text: text, valid: report.valid)
@@ -146,7 +147,10 @@ private final class Recorder: NSObject, AVCaptureVideoDataOutputSampleBufferDele
 
     func captureOutput(_: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from _: AVCaptureConnection) {
         let now = hostSeconds()
-        lock.withLock { measurement.receive(sampleBuffer.presentationTimeStamp, at: now) }
+        lock.withLock {
+            measurement.receive(
+                sampleBuffer.presentationTimeStamp, at: now, publication: PublicationTime.read(sampleBuffer))
+        }
     }
 
     func report(start: Double, end: Double, window: Double) -> MeasurementReport {
@@ -165,14 +169,7 @@ struct Conditions {
         // Other work on the machine changes the result, so the report states the load.
         var load = [Double](repeating: 0, count: 1)
         getloadavg(&load, 1)
-        var info = task_vm_info_data_t()
-        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
-        let result = withUnsafeMutablePointer(to: &info) {
-            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
-                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
-            }
-        }
-        let footprint = result == KERN_SUCCESS ? "\(info.phys_footprint / 1_048_576) MiB" : "not read"
+        let footprint = ProcessMemory.footprint.map { "\($0 / 1_048_576) MiB" } ?? "not read"
         text =
             "thermal state \(thermal), power \(power), Low Power Mode \(ProcessInfo.processInfo.isLowPowerModeEnabled), load average of 1 minute \(String(format: "%.1f", load[0])), footprint of the measurement process \(footprint)"
     }

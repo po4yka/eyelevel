@@ -68,3 +68,30 @@ struct FrameMeasurementTests {
         #expect(effect == "on")
     }
 }
+
+extension FrameMeasurementTests {
+    @Test func publication() throws {
+        let buffer = try LocalBuffers(size: .hd).take()
+        let sample = try LocalBuffers.sample(buffer, at: pts, duration: VirtualCamera.frameDuration)
+        #expect(PublicationTime.read(sample) == nil)
+        PublicationTime.stamp(sample, nanoseconds: 10_050_000_000)
+        var run = FrameMeasurement()
+        run.publish(frame(pts))
+        run.receive(pts, at: 10.1, publication: PublicationTime.read(sample))
+        let report = run.report(start: 10, end: 70, window: 60)
+        #expect(report.valid && report.text.contains("extension publication to client: 50.00"))
+        var missing = FrameMeasurement()
+        missing.publish(frame(pts))
+        missing.receive(pts, at: 10.1)
+        #expect(missing.report(start: 10, end: 70, window: 60).text.contains("publication unavailable"))
+        for invalid in [Double.nan, 10.001, 10.2] {
+            var broken = FrameMeasurement()
+            broken.publish(frame(pts))
+            broken.receive(pts, at: 10.1, publication: invalid)
+            #expect(!broken.report(start: 10, end: 70, window: 60).valid)
+        }
+        var window = PublicationWindow()
+        for _ in 0..<899 { #expect(window.add(pts, now: 9_010_000_000) == nil) }
+        #expect(window.add(pts, now: 9_010_000_000)?.contains("10.000/10.000") == true)
+    }
+}

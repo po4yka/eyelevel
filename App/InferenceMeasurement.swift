@@ -111,7 +111,7 @@ private struct ProxyFrame {
     /// One estimator call, one generator call, and one call of the dispatch proxy. The state of the generator goes to its next call.
     mutating func run() throws -> Times {
         let start = hostSeconds()
-        _ = try estimator.prediction(from: MLDictionaryFeatureProvider(dictionary: ["source_rgb": source]))
+        let estimate = try estimator.prediction(from: MLDictionaryFeatureProvider(dictionary: ["source_rgb": source]))
         let estimated = hostSeconds()
         let inputs = try MLDictionaryFeatureProvider(dictionary: [
             "source_rgb": source, "input_mask": mask, "control": control, "state_in": state,
@@ -120,19 +120,11 @@ private struct ProxyFrame {
         let done = hostSeconds()
         let dispatchedOutput = try dispatch.prediction(from: inputs)
         let dispatched = hostSeconds()
+        try ProxyContract.checkEstimator(estimate)
         _ = try ProxyContract(dispatchedOutput)
         state = try ProxyContract(generated).state
         return Times(
             estimator: estimated - start, generator: done - estimated, dispatch: dispatched - done,
             timing: ProxyTiming(completed: dispatched, validated: hostSeconds()))
     }
-}
-
-/// Fixed values in the range of the contract. The values have no meaning.
-func proxyTensor(_ shape: [Int]) throws -> MLMultiArray {
-    let array = try MLMultiArray(shape: shape.map { NSNumber(value: $0) }, dataType: .float16)
-    array.withUnsafeMutableBufferPointer(ofType: Float16.self) { values, _ in
-        for index in values.indices { values[index] = Float16(index % 7) / 7 - 0.5 }
-    }
-    return array
 }

@@ -30,3 +30,9 @@ Tests/BenchmarksTests/BenchmarkDurationTests.swift docs/specs/avatar-proxy.md
 Capture/CaptureMode.swift docs/specs/recorder.md
 Capture/CameraCapture.swift docs/specs/recorder.md
 Tests/RuntimeTests/CaptureModeTests.swift docs/specs/recorder.md
+App/LocalRun.swift docs/specs/recorder.md
+App/LocalRun.swift docs/specs/proxy-graphs.md
+Benchmarks/ReplaySource.swift docs/specs/recorder.md
+Benchmarks/SyntheticRig.swift docs/specs/recorder.md
+Scripts/check-local-video.sh docs/specs/virtual-camera.md
+Scripts/check-local-video.sh docs/specs/proxy-graphs.md

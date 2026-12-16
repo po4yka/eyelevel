@@ -2,7 +2,7 @@
 
 This document lists the work stages, the open decisions, and the risks. Requirements are in [REQUIREMENTS.md](REQUIREMENTS.md). The design is in [ARCHITECTURE.md](ARCHITECTURE.md).
 
-**15 December 2026. Stage 0 is in progress.** The host publishes camera frames. The recorder supports one stream. The proxy graphs and the avatar proxy measure cost only. There is no trained model or gaze correction. The next step is to validate capture modes on the three cameras. The measured capture delay can exceed the publication budget before inference starts. See sections 2.1 and 2.2.
+**15 December 2026. Stage 0 is in progress.** The host publishes camera frames. The recorder captures one physical stream. The local test path writes and verifies three generated streams. The proxy graphs and the avatar proxy measure cost only. There is no trained model or gaze correction. The next step is to validate capture modes on the three cameras. The measured capture delay can exceed the publication budget before inference starts. See sections 2.1 and 2.2.
 
 ## 1. Rule for stage order
 
@@ -47,6 +47,32 @@ Use the following order. The numbers in parentheses refer to the work table belo
 
 **0A implementation.** The command line supports camera and format selection. The host has a Metal path for a larger capture frame. Hardware validation of these changes is pending. The default mode is provisional. No capture or publication decision is closed.
 
+#### Camera-free work within stage 0
+
+1. Share the frame input callback and sink contract.
+2. Generate timed synthetic frames with pixel IDs.
+3. Run the scheduler, Metal and optional Core ML proxies into a local sink.
+4. Check the pixel IDs against the presentation times. Check the center too for the identity composite and bypass.
+
+5. Measure scheduler wait, Metal queue and execution, proxy calls, copies, preparation and sink time. Report the first sample and window percentiles.
+6. Stress replacement with bursts and changes of epoch.
+7. Change bypass while a frame is active.
+8. Exercise rejection, pool exhaustion and recovery.
+9. Sample footprint and memory pressure independently of frame delivery. Check pool bounds and sustained growth.
+
+10. Use one session ID and target digest for three independent stream writers.
+11. Verify the complete session against each stream end and its pixel hashes.
+12. Find two flash intervals and compare offsets and drift. The detector thresholds are provisional.
+13. Replay a verified stream at its original time intervals through the local path.
+
+14. Compare Metal color, transfer and downscale values with numerical references.
+15. Compare proxy calls under the four compute settings. Check finite values and the actual memory layout.
+16. Run the local matrix with `Scripts/check-local-video.sh` and the Release host. A run with no models covers Metal and bypass only.
+17. Stamp the extension send and measure age there. Report client correlation only if the transport preserves the stamp. Live validation is pending.
+18. Run local delivery and replay regression tests in the unsigned CI build.
+
+The local path has no camera or extension. The implementations above have local checks. The installed extension, actual capture, real display flashes and hosted CI remain unverified. Local delivery does not close the call or capture criteria.
+
 #### Stage 0 work references
 
 | No. | Work | Result |
@@ -71,6 +97,20 @@ The Aspectus project publishes measurements of a similar system path on an M3 ma
 If the measured system path leaves a generator budget that is much smaller than the design budget, stop and decide with the user: a smaller generator, a lower frame rate, or a different pipeline structure. Do not start stage 1 training with a budget that is known to be wrong.
 
 ### 2.2. Stage 0 measured results
+
+**Local synthetic input, 15 December 2026.** Release host built without signing. The local sink received all frames in 12 short runs of 3 s each. Each capture size ran with the identity composite, bypass and the four compute settings of the untrained proxies. A first validation check rejected the aligned stride of a singleton axis on the Neural Engine path. The repeated runs used the corrected check. No camera, extension or call client ran. No capture or backend decision follows from these results.
+
+A second matrix overlapped a separate local test. The 720p `cpuAndGPU` run delivered 69 of 90 frames. The first generator call took 736.710 ms. Its p95 was 7.502 ms. The scheduler replaced 21 frames. In a third matrix without a concurrent Eyelevel run, all 12 cases delivered all 90 frames each. The first 720p generator call with `cpuAndGPU` took 53.239 ms. The tests below isolate the cost of the first prediction. They do not explain the full duration of the 736.710 ms outlier.
+
+A 65 s local Release run with synthetic Full HD input and `all` delivered 1950 of 1950 frames, including 1800 in the complete minute. The last 900 samples gave p95 of 8.507 ms for preparation and 3.406 ms for the generator call. The sampled peak process footprint was 33,342,112 bytes. This run has no real capture, CMIO or call load. The subsequent gap calculation also includes the first and last intervals.
+
+**Generator startup, 16 December 2026.** On Mac14,10 with macOS 27.3, three separate processes ran the compiled `cpuAndGPU` generator alone on fixed tensors. Model loading took 53–106 ms. Input provider construction took less than 0.08 ms. The first Core ML prediction after loading took 41.8–61.3 ms. The next three predictions per process took 2.9–8.4 ms. The delay occurs inside the first prediction even without a crop, estimator or scheduler. These timings do not identify a specific Core ML operation.
+
+The [generator warm-up](specs/proxy-graphs.md#scenario-the-first-frame-uses-a-ready-generator) moves this cost to startup. The unsigned Release host ran three separate 3 s synthetic streams at each input size before and after the change. Before the change, the first generator call in the stream took 39.462–74.361 ms. The local sink received 539 of 540 frames. After the change, startup prediction took 41.484–46.017 ms. The first frame took 3.813–11.799 ms in the generator. The sink received all 540 frames.
+
+All 12 cases of `Scripts/check-local-video.sh` delivered all 90 frames each. During a separate synthetic Full HD stream with `all`, two successive 720p runs with `cpuAndGPU` each delivered 120 of 120 frames. The first frame took 40.949 ms in the generator before the change and 5.717 ms after it. The concurrent run did not reproduce the earlier outlier.
+
+The 65 s synthetic 720p run with `cpuAndGPU` delivered 1950 of 1950 frames and 1800 in the complete minute. Startup prediction took 42.317 ms. The generator took 5.304 ms for the first frame. For the last 900 frames, p95 was 10.039 ms for the generator and 16.551 ms for preparation. The local checks passed. No camera, recording, extension or call client was in use.
 
 **Initial experiments, 14–15 December 2026.**
 

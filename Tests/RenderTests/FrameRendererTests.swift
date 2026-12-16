@@ -332,3 +332,56 @@ extension FrameRendererTests {
     }
 
 }
+
+extension FrameRendererTests {
+    @Test func saturatedRed() async throws {
+        let renderer = try FrameRenderer()
+        let source = try Self.makeBuffer(.black)
+        let output = try Self.makeBuffer(.empty)
+        let texture = try Self.makeGeneratedTexture(renderer.device, value: 0)
+        var red = [Float16](repeating: 0, count: Self.box.width * Self.box.height * 4)
+        for i in stride(from: 0, to: red.count, by: 4) { red[i] = 1 }
+        texture.replace(
+            region: MTLRegionMake2D(0, 0, Self.box.width, Self.box.height), mipmapLevel: 0,
+            withBytes: red, bytesPerRow: Self.box.width * 8)
+        for (matrix, expected) in [
+            (kCVImageBufferYCbCrMatrix_ITU_R_601_4, [81, 90, 240]),
+            (kCVImageBufferYCbCrMatrix_ITU_R_709_2, [63, 102, 240]),
+        ] {
+            CVBufferSetAttachment(source, kCVImageBufferYCbCrMatrixKey, matrix, .shouldPropagate)
+            try await Self.render(renderer, source, output, generated: texture)
+            let values = try [
+                Self.pixel(output, plane: 0, x: 640, y: 360, channel: 0),
+                Self.pixel(output, plane: 1, x: 320, y: 180, channel: 0),
+                Self.pixel(output, plane: 1, x: 320, y: 180, channel: 1),
+            ]
+            for (value, target) in zip(values, expected) { #expect(abs(Int(value) - target) <= 1) }
+        }
+    }
+
+    @Test func transferAndScale() async throws {
+        let renderer = try FrameRenderer()
+        let source = try Self.makeBuffer(.black)
+        let output = try Self.makeBuffer(.empty)
+        CVBufferSetAttachment(
+            source, kCVImageBufferTransferFunctionKey, kCVImageBufferTransferFunction_sRGB, .shouldPropagate)
+        let gray = try Self.makeGeneratedTexture(renderer.device, value: 0.5)
+        try await Self.render(renderer, source, output, generated: gray)
+        #expect(abs(Int(try Self.pixel(output, plane: 0, x: 640, y: 360, channel: 0)) - 126) <= 1)
+        let input = try Self.makeBuffer(.black, size: .fullHD)
+        try #require(CVPixelBufferLockBaseAddress(input, []) == kCVReturnSuccess)
+        if let base = CVPixelBufferGetBaseAddressOfPlane(input, 0) {
+            for row in 0..<4 {
+                for x in 0..<1920 {
+                    (base + row * CVPixelBufferGetBytesPerRowOfPlane(input, 0) + x)
+                        .storeBytes(of: UInt8(x.isMultiple(of: 2) ? 16 : 232), as: UInt8.self)
+                }
+            }
+        }
+        CVPixelBufferUnlockBaseAddress(input, [])
+        try await Self.scale(renderer, input, input, PublicationBuffers(source: output, composite: output))
+        for (x, target) in [70, 70, 178, 178].enumerated() {
+            #expect(abs(Int(try Self.pixel(output, plane: 0, x: x, y: 0, channel: 0)) - target) <= 1)
+        }
+    }
+}

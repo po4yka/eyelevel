@@ -45,9 +45,10 @@ enum CaptureFormatMeasurement {
                 onDrop: { time in frames.withLock { $0.window.drop(at: time) } },
                 onFrame: { sample in
                     let now = hostSeconds()
+                    let delay = now - sample.presentationTimeStamp.seconds
                     let first = sample.imageBuffer.map { (size(of: $0), color(of: $0)) }
                     frames.withLock {
-                        $0.window.append(at: now, delay: now - sample.presentationTimeStamp.seconds)
+                        $0.window.append(at: now, delay: delay)
                         if $0.size.isEmpty, let first { ($0.size, $0.color) = first }
                     }
                 })

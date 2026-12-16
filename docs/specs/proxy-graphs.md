@@ -90,6 +90,13 @@ The launch argument `--measure-inference <directory> <seconds>` starts the host 
 
 With the arguments `--measure <seconds> --proxies <directory> <compute units>` the host runs the proxies for each frame that the scheduler starts and that gets an output buffer and a crop. The renderer writes the crop of the source frame to a texture. The host copies the crop to the `source_rgb` tensor, calls the proxy estimator, calls the proxy generator, and copies `generated_rgb` to a texture. The renderer composites that texture into the same source frame. Thus the published frame has the output of the proxy generator in the box, and that output has no meaning. The proxy calls run on one serial queue with user-interactive priority, not on a Metal thread. The host fails the frame when `generated_rgb` is not FP16 planes without padding. The next frame starts only after the composite of this frame is complete. A failure of a proxy call fails the frame, and the frame is not published. The report of the measurement gives the time of each proxy call and of the copies ([virtual-camera.md](virtual-camera.md), requirement "the host measures the system path").
 
+#### Scenario: the first frame uses a ready generator
+
+- With `cpuAndGPU`, the host runs the loaded generator once on its initial tensors on the inference queue before the sink or source starts. It checks both outputs. A prediction or validation error stops startup
+- The host discards the image and state. The first crop replaces the initial source tensor. The first frame uses the initial temporal state
+- The report gives `startup generator` and `startup validation` separately. The first `generator` sample includes the call for the first frame. Other compute settings have no extra call
+- Test: `Scripts/check-local-video.sh <host executable> 3 <proxy directory>` checks one warm-up and one generator call per submitted frame at both input sizes
+
 #### Scenario: a crop for a generator outside the renderer
 
 - When the renderer writes the crop to a texture of the caller, and then composites that texture
@@ -101,3 +108,8 @@ With the arguments `--measure <seconds> --proxies <directory> <compute units>` t
 - When the measurement runs with the proxies and the built-in camera
 - Then the report has the lines of the proxy estimator call, the proxy generator call, the output checks, and the copies, and it shows `PASS`
 - Test: the run on the machine. No unit test runs the proxy calls in the frame path
+
+#### Scenario: check every output before use
+
+- Reject nonfinite elements, incorrect shapes, incorrect types and non-contiguous active axes. A singleton axis can have an aligned stride because its only index is zero
+- Tests: `ProxyContractTests.tensors` and `finiteValues`. Run `Scripts/check-local-video.sh <host executable> <seconds per case> <proxy directory>` to compare all compute settings with synthetic input. The calls use the actual compiled proxy graphs

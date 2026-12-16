@@ -9,7 +9,7 @@ struct CameraChoice: Identifiable, Hashable {
 final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
     private let session = AVCaptureSession()
     private let queue = DispatchQueue(label: "eyelevel.capture", qos: .userInteractive)
-    private let onFrame: @Sendable (CMSampleBuffer) -> Void
+    private let onFrame: FrameReceiver
     private let onDrop: (@Sendable (CMSampleBuffer) -> Void)?
     private var device: AVCaptureDevice?
     private var monitor = CaptureMonitor()
@@ -25,7 +25,7 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
 
     /// `onDrop` gets each frame that the session did not give to `onFrame`, on the capture queue.
     init(
-        onFrame: @escaping @Sendable (CMSampleBuffer) -> Void, onDrop: (@Sendable (CMSampleBuffer) -> Void)? = nil
+        onFrame: @escaping FrameReceiver, onDrop: (@Sendable (CMSampleBuffer) -> Void)? = nil
     ) {
         self.onFrame = onFrame
         self.onDrop = onDrop

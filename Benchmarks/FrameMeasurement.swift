@@ -18,6 +18,7 @@ struct PublishedFrame {
 struct FrameMeasurement {
     private var published: [CMTime: PublishedFrame] = [:]
     private var receipts = ClientReceipts<CMTime>()
+    private var publications: [CMTime: Double] = [:]
     private var invalid = false
 
     mutating func publish(_ frame: PublishedFrame) {
@@ -31,17 +32,26 @@ struct FrameMeasurement {
         published[frame.timestamp] = frame
     }
 
-    mutating func receive(_ timestamp: CMTime, at time: Double) {
+    mutating func receive(_ timestamp: CMTime, at time: Double, publication: Double? = nil) {
         guard timestamp.isNumeric, time.isFinite else {
             invalid = true
             return
+        }
+        if let publication, receipts.first[timestamp] == nil {
+            guard publication.isFinite, publication <= time, publication >= timestamp.seconds else {
+                invalid = true
+                return
+            }
+            publications[timestamp] = publication
         }
         receipts.record(timestamp, at: time)
     }
 
     func report(start: Double, end: Double, window: Double) -> MeasurementReport {
         let received = receipts.first
-        guard !invalid, published.allSatisfy({ $0.value.enqueued <= (received[$0.key] ?? .infinity) }) else {
+        guard !invalid, publications.allSatisfy({ (published[$0.key]?.prepared ?? 0) <= $0.value }),
+            published.allSatisfy({ $0.value.enqueued <= (received[$0.key] ?? .infinity) })
+        else {
             return MeasurementReport(
                 text: "FAIL: invalid or duplicate publication timestamp or inconsistent stage order", valid: false)
         }
@@ -59,7 +69,7 @@ struct FrameMeasurement {
             "new client frames in each \(Int(window)) s window: \(client.counts), longest gap between new client frames or an edge of the window: \(gap)",
             // The footprint of the process includes these records.
             "records of the measurement in the complete run: \(published.count) published frames, \(received.count) client frames",
-            "stage, ms: p50 / p95 / max",
+            "stage, ms: p50 / p95 / p99 / max",
             line("capture timestamp to capture callback", frames.values.map { $0.arrival - $0.timestamp.seconds }),
             line(
                 "frame preparation: capture callback to finished output buffer",
@@ -72,6 +82,7 @@ struct FrameMeasurement {
             line(
                 "sink: finished output buffer to accepted by the sink", frames.values.map { $0.enqueued - $0.prepared }),
             line("capture timestamp to accepted by the sink", frames.values.map { $0.enqueued - $0.timestamp.seconds }),
+            publicationReport(matched),
             line("transport: accepted by the sink to client callback", matched.map { $1 - $0.enqueued }),
             line("complete: capture callback to client callback", matched.map { $1 - $0.arrival }),
             line(
@@ -86,10 +97,24 @@ struct FrameMeasurement {
         return MeasurementReport(text: text, valid: client.valid)
     }
 
+    private func publicationReport(_ matched: [(PublishedFrame, Double)]) -> String {
+        let samples = matched.compactMap { frame, receipt in
+            publications[frame.timestamp].map { (frame, $0, receipt) }
+        }
+        guard samples.count == matched.count, !samples.isEmpty else {
+            return "extension publication unavailable: \(samples.count) stamps for \(matched.count) matched frames"
+        }
+        return [
+            line("capture to extension publication (matched frames)", samples.map { $0.1 - $0.0.timestamp.seconds }),
+            line("prepared to extension publication", samples.map { $0.1 - $0.0.prepared }),
+            line("extension publication to client", samples.map { $0.2 - $0.1 }),
+        ].joined(separator: "\n")
+    }
+
     private func line(_ name: String, _ seconds: [Double]) -> String {
         guard let p50 = FrameStatistics.percentile(seconds, 0.5), let p95 = FrameStatistics.percentile(seconds, 0.95),
-            let max = seconds.max()
+            let p99 = FrameStatistics.percentile(seconds, 0.99), let max = seconds.max()
         else { return "\(name): no frames" }
-        return String(format: "%@: %.2f / %.2f / %.2f", name, p50 * 1000, p95 * 1000, max * 1000)
+        return String(format: "%@: %.2f / %.2f / %.2f / %.2f", name, p50 * 1000, p95 * 1000, p99 * 1000, max * 1000)
     }
 }

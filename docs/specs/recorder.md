@@ -162,3 +162,21 @@ The launch argument `--record <directory> <seconds>` starts the host without a w
 - When the owner releases a capture and its recording sink
 - Then the callbacks keep neither object alive. The sink uses a weak reference to read effects
 - Test: `RecordingSinkTests.lifetime` constructs the capture without starting a camera
+
+### Requirement: write and verify three streams together
+
+`--synthetic-rig <new directory>` writes three generated streams under an existing local data directory. The writers have a common session ID, one time base and one optional target log digest. Each producer writes synchronously. An error stops the group. Only the owner can close the group after the producers stop. The session end in `session.json` binds each stream name to its complete end record. Physical multi-camera capture is outside this mode.
+
+#### Scenario: check alignment
+
+- `--verify-rig <directory>` checks all three stream ends, hashes, frame counts, drops and target logs. It finds two complete bright pulses in sampled luma and gives the first edge offset and the change of offset relative to the first stream. The provisional detector rejects a single bright frame, a third pulse and an unfinished pulse. It assumes an initial dark interval
+- Tests: `StreamGroupTests.roundTrip`, `incomplete`, `foreignStream`, `abortOnWriteError` and `ambiguous`. Accuracy on actual display flashes is unmeasured
+
+### Requirement: replay one verified video stream locally
+
+Use `--measure <seconds> --source replay --stream <stream directory> --output local` with the matching capture size. Verify the complete stream first. Read one frame at a time, restore visible plane rows and the three color keys, and rebase presentation times on the host clock. The duration limits the replay interval. Verification can take longer. The input must use the current capture pixel format. This mode does not publish video to other applications or reproduce camera effects.
+
+#### Scenario: replay generated input
+
+- A verified stream passes through the scheduler, renderer and local sink. Reject a damaged stream before replay
+- Test: `StreamGroupTests.roundTrip` and the local CI command
