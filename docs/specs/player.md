@@ -1,0 +1,52 @@
+# Local video player
+
+## Intent
+
+Inspect the same frame with different algorithms. Use recorded video without a live camera, a system extension or a video call client.
+
+## Invariants
+
+- Read local files only. Keep images in memory. Do not write images to logs or publish frames to the virtual camera.
+- Keep one active request and the last pending request. Discard a result after cancellation. Wait for the pipeline to finish before the next submission.
+- Use presentation time for playback and frame index for steps. Keep gaps. Slow playback when processing takes too long. Do not skip frames to catch up.
+- Treat auxiliary labels as estimates. See the [dataset contract](dataset.md).
+
+## Non-goals
+
+The player does not play audio, change labels, train a model or measure live capture latency. Use the [local measurement path](virtual-camera.md#requirement-run-the-video-path-without-camera-access) for load tests.
+
+## Operation
+
+Select **Local player** in the host. Select **Open** and choose a movie or one stream directory, for example the directory `a` of a recording group. To start only the player, run the host executable with `--player` and an optional path.
+
+Press Space to play or pause. Use the arrow keys to step. Drag the slider or enter a zero-based frame number and press Return. Set A and B at the first and last frames of an interval. Select **Loop** to repeat it. The speed control changes the interval between frames. Click an image to set the zoom anchor. The zoom control applies to both panes.
+
+Select **Source** for the displayed orientation of the video. Cyan boxes show valid eye regions. Cyan circles show reliable iris estimates. Select **Vision** for yellow eye contours when Vision finds one face. Select **Metal** for the host crop and composite. **Compare** shows both images. **Core ML proxy** asks for the directory of [compiled proxy graphs](proxy-graphs.md) and shows their untrained output beside the source.
+
+The player fits the source into the host output size with black margins. It converts this input to video-range Rec. 709. Decode time includes preparation of the source image. Process time includes conversion, algorithm work and preparation of the output image. Both times are wall time for one frame. They exclude the wait for display.
+
+## Requirement: select frames by presentation time
+
+### Scenario: play a variable-rate interval
+
+`PlayerTests.variableTimeAndLoop` checks a nonzero start, unequal intervals, inclusive loop bounds, a single-frame loop and the end of the video. Reject an empty timeline and invalid or decreasing times.
+
+### Scenario: change the playback position during a read
+
+`PlayerTests.playbackCommands` issues several seeks, plays to the end and pauses a one-frame loop. When a second stream replaces the first, discard the previous result and reset the loop.
+
+### Scenario: inspect a labeled movie
+
+For a movie with an adjacent `frames.csv`, verify the movie hash in the dataset manifest. Check the frame numbers and times. Require the exact presentation time of the selected video sample at decode. The movie can start at a different time from the labels. An edit can shorten a marked gap. Keep the original intervals for playback. `PlayerTests.removedEditGap` checks that all other intervals and the frame count agree. For a movie without labels, index the video samples in presentation order. Apply the track transform before drawing the labels.
+
+`PlayerTests.blinkAndGap` checks blink starts, gaps and invalid times. `PlayerTests.reliableIrisOnly` checks the iris mask and invalid eye regions. The previous and next blink buttons select the first frame of a blink.
+
+## Requirement: inspect a recording without publication
+
+### Scenario: seek to a flash
+
+`PlayerTests.seekAndVerify` opens a complete synthetic stream and checks flash and dark frames in both directions. Verify the stream before display. Verify the planes again after each seek. Reject a truncated stream even if the index is in memory.
+
+### Scenario: compare the same frame
+
+Run `--check-player <path> [<path> ...]` on the host executable. The check opens each video, steps forward, seeks to the middle and end, then returns to the start. It checks the output time and dimensions and runs Vision. CI uses the synthetic stream. To exercise the proxy instead of the crop alone, put `--proxies <directory>` immediately after `--check-player`. A missing face is a valid result.

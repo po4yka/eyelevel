@@ -1,0 +1,232 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct PlayerApp: App {
+    var body: some Scene {
+        Window("Local Player", id: "player") {
+            PlayerView()
+                .onAppear { NSApp.activate() }
+        }
+        .defaultSize(width: 1100, height: 700)
+    }
+}
+
+struct PlayerView: View {
+    @State private var model = PlayerModel()
+    @State private var labels = true
+    @State private var position: Double?
+    @State private var jump = ""
+    @State private var zoom: CGFloat = 1
+    @State private var focus = UnitPoint.center
+
+    var body: some View {
+        VStack(spacing: 12) {
+            header
+            ZStack {
+                Color.black
+                if let frame = model.frame {
+                    pictures(frame)
+                } else if model.url == nil {
+                    ContentUnavailableView(
+                        "Open a movie or a recording stream", systemImage: "film",
+                        description: Text("Local playback uses no camera.")
+                    )
+                    .environment(\.colorScheme, .dark)
+                } else if model.error == nil {
+                    ProgressView().controlSize(.large)
+                }
+            }
+            .clipShape(.rect(cornerRadius: 8))
+            if let message = model.error {
+                Text(message).foregroundStyle(.red).textSelection(.enabled)
+            }
+            if let timeline = model.timeline {
+                readout(timeline)
+                scrubber(timeline)
+                controls(timeline)
+            }
+        }
+        .padding()
+        .frame(minWidth: 820, minHeight: 480)
+        .onDisappear { model.close() }
+        .onAppear {
+            if model.url == nil, let flag = CommandLine.arguments.firstIndex(of: "--player"),
+                let path = CommandLine.arguments.dropFirst(flag + 1).first, !path.hasPrefix("-")
+            {
+                model.open(URL(fileURLWithPath: path))
+            }
+        }
+    }
+
+    private var header: some View {
+        HStack {
+            Button("Open…", systemImage: "folder") {
+                if let url = choose(movie: true) { model.open(url) }
+            }.keyboardShortcut("o")
+            Text(model.url?.lastPathComponent ?? "Local Player").lineLimit(1).truncationMode(.middle)
+            Spacer()
+            Picker("Algorithm", selection: Binding(get: { model.mode }, set: select)) {
+                ForEach(PlayerMode.allCases, id: \.self) { Text($0.rawValue) }
+            }.fixedSize()
+            Picker("Zoom", selection: $zoom) {
+                ForEach([CGFloat(1), 2, 4, 8], id: \.self) { Text("\(Int($0))×") }
+            }.fixedSize().help("Click an image to set the zoom anchor.")
+            Toggle("Labels", isOn: $labels).disabled(model.timeline?.labels.isEmpty != false || model.mode == .metal)
+        }
+    }
+
+    private func select(_ mode: PlayerMode) {
+        if mode == .proxy {
+            if let url = choose(movie: false) { model.select(mode, directory: url) }
+        } else {
+            model.select(mode)
+        }
+    }
+
+    private func choose(movie: Bool) -> URL? {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = movie
+        panel.message = movie ? "Select a movie or one Eyelevel stream folder." : "Select the compiled proxy folder."
+        if movie { panel.allowedContentTypes = [.movie, .folder] }
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+
+    private func pictures(_ frame: PlayerFrame) -> some View {
+        HStack(spacing: 2) {
+            if model.mode != .metal {
+                let label =
+                    labels && model.timeline?.labels.isEmpty == false ? model.timeline?.labels[frame.index] : nil
+                image(frame.source, title: model.mode == .vision ? "Vision · \(frame.eyes.count) eyes" : "Source")
+                    .overlay { PlayerMarks(frame: frame, label: label) }
+                    .modifier(PlayerZoom(zoom: zoom, focus: $focus))
+            }
+            if let output = frame.output {
+                image(output, title: model.mode == .proxy ? "Untrained proxy" : "Metal · crop and composite")
+                    .modifier(PlayerZoom(zoom: zoom, focus: $focus))
+            }
+        }
+    }
+
+    private func image(_ picture: CGImage, title: String) -> some View {
+        Image(decorative: picture, scale: 1).resizable().scaledToFit()
+            .overlay(alignment: .topLeading) {
+                Text(title).font(.caption).padding(5).foregroundStyle(.white).background(.black.opacity(0.65))
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func readout(_ timeline: PlayerTimeline) -> some View {
+        HStack {
+            Text("Frame \(model.index) / \(timeline.times.count - 1)")
+            Text(
+                String(
+                    format: "%.3f / %.3f s", timeline.elapsed(model.index), timeline.elapsed(timeline.times.count - 1)))
+            if timeline.gaps.contains(model.index) { Text("Gap").foregroundStyle(.orange) }
+            if !timeline.labels.isEmpty { Text(timeline.labels[model.index].direction).foregroundStyle(.cyan) }
+            Spacer()
+            if let frame = model.frame {
+                Text(String(format: "Decode %.1f ms   Process %.1f ms", frame.decodeMS, frame.processMS))
+            }
+        }.monospacedDigit().font(.callout)
+    }
+
+    private func scrubber(_ timeline: PlayerTimeline) -> some View {
+        HStack {
+            Slider(
+                value: Binding(get: { position ?? Double(model.index) }, set: { position = $0 }),
+                in: 0...Double(max(1, timeline.times.count - 1)), step: 1
+            ) { editing in
+                if editing {
+                    model.stop()
+                } else if let position {
+                    model.seek(Int(position))
+                    self.position = nil
+                }
+            }.disabled(timeline.times.count == 1)
+            TextField("Frame", text: $jump).frame(width: 78).onSubmit {
+                if let number = Int(jump) { model.seek(number) }
+                jump = ""
+            }
+        }
+    }
+
+    private func controls(_ timeline: PlayerTimeline) -> some View {
+        @Bindable var player = model
+        let before = timeline.blinks.last { $0 < model.index }
+        let after = timeline.blinks.first { $0 > model.index }
+        return HStack {
+            Button("Previous", systemImage: "backward.frame") { model.seek(model.index - 1) }
+                .keyboardShortcut(.leftArrow, modifiers: [])
+            Button(model.playing ? "Pause" : "Play", systemImage: model.playing ? "pause.fill" : "play.fill") {
+                model.toggle()
+            }.keyboardShortcut(.space, modifiers: [])
+            Button("Next", systemImage: "forward.frame") { model.seek(model.index + 1) }
+                .keyboardShortcut(.rightArrow, modifiers: [])
+            Picker("Speed", selection: $player.speed) {
+                ForEach([0.25, 0.5, 1, 2], id: \.self) { Text("\($0.formatted())×") }
+            }.labelsHidden().fixedSize()
+            Spacer()
+            Button("Previous blink") { if let before { model.seek(before) } }.disabled(before == nil)
+            Button("Next blink") { if let after { model.seek(after) } }.disabled(after == nil)
+            Spacer()
+            Button("A  \(model.lower)") {
+                model.lower = model.index
+                model.upper = max(model.index, model.upper)
+            }
+            Button("B  \(model.upper)") {
+                model.upper = model.index
+                model.lower = min(model.index, model.lower)
+            }
+            Toggle("Loop", isOn: $player.loop)
+        }
+    }
+}
+
+private struct PlayerZoom: ViewModifier {
+    let zoom: CGFloat
+    @Binding var focus: UnitPoint
+
+    func body(content: Content) -> some View {
+        GeometryReader { geometry in
+            content.frame(width: geometry.size.width, height: geometry.size.height)
+                .scaleEffect(zoom, anchor: focus)
+                .clipped()
+                .contentShape(Rectangle())
+                .onTapGesture { point in
+                    let x = point.x / max(1, geometry.size.width)
+                    let y = point.y / max(1, geometry.size.height)
+                    focus = UnitPoint(x: focus.x + (x - focus.x) / zoom, y: focus.y + (y - focus.y) / zoom)
+                }
+        }
+    }
+}
+
+private struct PlayerMarks: View {
+    let frame: PlayerFrame
+    let label: PlayerLabel?
+
+    var body: some View {
+        Canvas { context, size in
+            let width = CGFloat(frame.source.width)
+            let height = CGFloat(frame.source.height)
+            let scale = min(size.width / width, size.height / height)
+            context.translateBy(x: (size.width - width * scale) / 2, y: (size.height - height * scale) / 2)
+            context.scaleBy(x: scale, y: scale)
+            for eye in label?.eyes ?? [] {
+                context.stroke(Path(eye.box), with: .color(.cyan), lineWidth: 1.5 / scale)
+                if let center = eye.center {
+                    let r = eye.radius
+                    let rect = CGRect(x: center.x - r, y: center.y - r, width: 2 * r, height: 2 * r)
+                    context.stroke(Path(ellipseIn: rect), with: .color(.cyan), lineWidth: 1.5 / scale)
+                }
+            }
+            for points in frame.eyes {
+                var line = Path()
+                line.addLines(points)
+                line.closeSubpath()
+                context.stroke(line, with: .color(.yellow), lineWidth: 1.5 / scale)
+            }
+        }.allowsHitTesting(false)
+    }
+}

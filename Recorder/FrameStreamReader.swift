@@ -112,18 +112,24 @@ struct FrameStreamReader {
         report.frames += 1
         let planes: [Data]
         do {
-            planes = try frame.planes.map { try read($0, from: data) }
-            var hash = SHA256()
-            for plane in planes { hash.update(data: plane) }
-            guard hash.finalize().map({ String(format: "%02x", $0) }).joined() == frame.sha256 else {
-                throw RecorderError.file("frame checksum")
-            }
+            planes = try verifiedPlanes(frame, from: data)
         } catch {
             report.failed += 1
             if report.examples.count < 10 { report.examples.append(frame.index) }
             return
         }
         try visit(entry, planes)
+    }
+
+    /// Recheck the bytes of an indexed frame after a seek.
+    static func verifiedPlanes(_ frame: StoredFrame, from data: FileHandle) throws -> [Data] {
+        let planes = try frame.planes.map { try read($0, from: data) }
+        var hash = SHA256()
+        for plane in planes { hash.update(data: plane) }
+        guard hash.finalize().map({ String(format: "%02x", $0) }).joined() == frame.sha256 else {
+            throw RecorderError.file("frame checksum")
+        }
+        return planes
     }
 
     private static func read(_ plane: StoredPlane, from data: FileHandle) throws -> Data {

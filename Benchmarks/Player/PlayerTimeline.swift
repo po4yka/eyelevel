@@ -1,0 +1,118 @@
+import CoreMedia
+import Foundation
+
+struct PlayerLabel: Sendable {
+    struct Eye: Sendable {
+        let box: CGRect
+        let center: CGPoint?
+        let radius: CGFloat
+    }
+
+    let eyes: [Eye]
+    let blink: Int
+    let direction: String
+    let gap: Bool
+
+    init(row: [String: String]) throws {
+        guard let id = Int(row["blink_id"] ?? ""), id >= 0,
+            let horizontal = row["horizontal"], let vertical = row["vertical"],
+            ["near", "unknown", "image_left", "image_right"].contains(horizontal),
+            ["near", "unknown", "up", "down"].contains(vertical),
+            ["True", "False"].contains(row["gap_before"] ?? "")
+        else { throw LocalFailure("Invalid frame labels.") }
+        blink = id
+        gap = row["gap_before"] == "True"
+        direction = id > 0 ? "Blink \(id)" : "\(horizontal) / \(vertical)"
+        eyes = try ["right_", "left_"].compactMap { key in
+            try Self.eye(row, key: key)
+        }
+    }
+
+    private static func eye(_ row: [String: String], key: String) throws -> Eye? {
+        guard let valid = row[key + "valid"], let reliable = row[key + "iris_reliable"],
+            ["True", "False"].contains(valid), ["True", "False"].contains(reliable),
+            reliable == "False" || (valid == "True" && row["blink_id"] == "0")
+        else { throw LocalFailure("Invalid eye mask.") }
+        guard valid == "True" else { return nil }
+        func value(_ suffix: String) throws -> Double {
+            guard let number = Double(row[key + suffix] ?? ""), number.isFinite, abs(number) <= 16384
+            else { throw LocalFailure("Invalid eye coordinate.") }
+            return number
+        }
+        let x = try value("x0")
+        let y = try value("y0")
+        let box = try CGRect(x: x, y: y, width: value("x1") - x, height: value("y1") - y)
+        guard box.size.width > 0, box.size.height > 0 else { throw LocalFailure("Invalid eye box.") }
+        guard reliable == "True" else { return Eye(box: box, center: nil, radius: 0) }
+        let center = try CGPoint(x: value("iris_x"), y: value("iris_y"))
+        let radius = try value("iris_diameter_px") / 2
+        guard radius > 0 else { throw LocalFailure("Invalid iris size.") }
+        return Eye(box: box, center: center, radius: radius)
+    }
+}
+
+struct PlayerTimeline: Sendable {
+    let times: [CMTime]
+    let labels: [PlayerLabel]
+    let gaps: Set<Int>
+    let blinks: [Int]
+
+    init(times: [CMTime], labels: [PlayerLabel] = [], gaps: Set<Int> = []) throws {
+        guard !times.isEmpty, times.allSatisfy(\.isNumeric),
+            zip(times, times.dropFirst()).allSatisfy({ $0 <= $1 }),
+            labels.isEmpty || labels.count == times.count
+        else { throw LocalFailure("Invalid or empty video timeline.") }
+        self.times = times
+        self.labels = labels
+        self.gaps = gaps.union(labels.indices.filter { labels[$0].gap })
+        blinks = labels.indices.filter { index in
+            labels[index].blink > 0 && (index == 0 || labels[index - 1].blink != labels[index].blink)
+        }
+    }
+
+    func elapsed(_ index: Int) -> Double { (times[index] - times[0]).seconds }
+
+    func next(after index: Int, loop: ClosedRange<Int>?) -> Int? {
+        if let loop, !loop.contains(index) || index == loop.upperBound { return loop.lowerBound }
+        return index + 1 < times.count ? index + 1 : nil
+    }
+
+    /// An edit can remove the initial offset or a recorded gap. All other intervals must match.
+    func checkSamples(_ samples: [CMTime]) throws {
+        guard samples.count == times.count else { throw LocalFailure("Movie and label counts differ.") }
+        for index in times.indices.dropFirst() {
+            let recorded = times[index] - times[index - 1]
+            let decoded = samples[index] - samples[index - 1]
+            guard decoded > .zero, decoded == recorded || (gaps.contains(index) && decoded < recorded)
+            else { throw LocalFailure("Movie and labels disagree at frame \(index).") }
+        }
+    }
+
+    /// The auxiliary writer uses numeric fields and fixed tokens without CSV quoting.
+    static func labeled(_ url: URL, scale: Int32) throws -> Self {
+        var header: [String] = []
+        var labels: [PlayerLabel] = []
+        var times: [CMTime] = []
+        try RecordingLines.read(url) { bytes in
+            try Task.checkCancellation()
+            guard let line = String(data: bytes, encoding: .utf8) else { throw LocalFailure("Invalid label encoding.") }
+            let fields = line.trimmingCharacters(in: .newlines)
+                .components(separatedBy: ",")
+            if header.isEmpty {
+                guard Set(fields).count == fields.count else { throw LocalFailure("Duplicate columns.") }
+                header = fields
+                return
+            }
+            guard fields.count == header.count else { throw LocalFailure("Incomplete frame labels.") }
+            let row = Dictionary(uniqueKeysWithValues: zip(header, fields))
+            guard Int(row["frame"] ?? "") == times.count, let ticks = Int64(row["pts"] ?? ""),
+                let seconds = Double(row["time_s"] ?? ""), abs(Double(ticks) / Double(scale) - seconds) < 0.000001
+            else { throw LocalFailure("Frame or timestamp mismatch.") }
+            let time = CMTime(value: ticks, timescale: scale)
+            if let last = times.last, time <= last { throw LocalFailure("Duplicate or reversed timestamp.") }
+            times.append(time)
+            labels.append(try PlayerLabel(row: row))
+        }
+        return try Self(times: times, labels: labels)
+    }
+}

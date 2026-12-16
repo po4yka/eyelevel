@@ -27,7 +27,7 @@ struct ReplaySource: LocalFrameSource {
             guard elapsed.isFinite, elapsed >= 0 else { throw RecorderError.incomplete("Invalid replay time.") }
             guard elapsed < seconds else { return }
             let buffer = try pool.take()
-            try decode(frame, planes: planes, into: buffer)
+            try frame.copyPlanes(planes, into: buffer)
             let deadline = start + elapsed
             Thread.sleep(forTimeInterval: max(0, deadline - hostSeconds()))
             receive(
@@ -41,15 +41,21 @@ struct ReplaySource: LocalFrameSource {
         }
         return count
     }
+}
 
-    private func decode(_ frame: StoredFrame, planes: [Data], into buffer: CVPixelBuffer) throws {
-        guard frame.pixelFormat == VirtualCamera.pixelFormat, frame.planes[0].width == size.width,
-            frame.planes[0].height == size.height, CVPixelBufferLockBaseAddress(buffer, []) == kCVReturnSuccess
+extension StoredFrame {
+    func copyPlanes(_ planes: [Data], into buffer: CVPixelBuffer) throws {
+        guard pixelFormat == CVPixelBufferGetPixelFormatType(buffer),
+            self.planes[0].width == CVPixelBufferGetWidth(buffer),
+            self.planes[0].height == CVPixelBufferGetHeight(buffer),
+            CVPixelBufferLockBaseAddress(buffer, []) == kCVReturnSuccess
         else { throw RecorderError.incomplete("Replay format mismatch.") }
         defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
-        for (index, plane) in frame.planes.enumerated() {
+        for (index, plane) in self.planes.enumerated() {
             let stride = CVPixelBufferGetBytesPerRowOfPlane(buffer, index)
-            guard let base = CVPixelBufferGetBaseAddressOfPlane(buffer, index), stride >= plane.bytesPerRow else {
+            guard let base = CVPixelBufferGetBaseAddressOfPlane(buffer, index), stride >= plane.bytesPerRow,
+                CVPixelBufferGetHeightOfPlane(buffer, index) == plane.height
+            else {
                 throw RecorderError.incomplete("Invalid replay plane.")
             }
             try planes[index].withUnsafeBytes { bytes in
@@ -61,7 +67,7 @@ struct ReplaySource: LocalFrameSource {
             }
         }
         for key in [kCVImageBufferColorPrimariesKey, kCVImageBufferTransferFunctionKey, kCVImageBufferYCbCrMatrixKey] {
-            if let value = frame.attachments[key as String] {
+            if let value = attachments[key as String] {
                 CVBufferSetAttachment(buffer, key, value as CFString, .shouldPropagate)
             }
         }

@@ -5,6 +5,10 @@ import SwiftUI
 @main
 enum Main {
     static func main() {
+        if let flag = CommandLine.arguments.firstIndex(of: "--check-player") {
+            PlayerCheck.run(Array(CommandLine.arguments.dropFirst(flag + 1)))
+        }
+        if CommandLine.arguments.contains("--player") { PlayerApp.main() }
         if LocalRun.requested(CommandLine.arguments) {
             LocalRun.run(Array(CommandLine.arguments.dropFirst()))
         }
@@ -54,6 +58,9 @@ struct EyelevelApp: App {
             ContentView(model: model)
         }
         .windowResizability(.contentSize)
+        Window("Local Player", id: "player") { PlayerView() }
+            .defaultLaunchBehavior(.suppressed)
+            .defaultSize(width: 1100, height: 700)
     }
 }
 
@@ -191,6 +198,7 @@ final class AppModel {
 }
 
 struct ContentView: View {
+    @Environment(\.openWindow) private var openWindow
     @Bindable var model: AppModel
 
     private var bypass: some View {
@@ -210,6 +218,7 @@ struct ContentView: View {
 
     var body: some View {
         Form {
+            Button("Local player…") { openWindow(id: "player") }
             Section("Camera Extension") {
                 LabeledContent("State", value: model.extensionStatus)
                 HStack {
