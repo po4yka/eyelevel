@@ -3,6 +3,7 @@ import Foundation
 
 struct PlayerLabel: Sendable {
     struct Eye: Sendable {
+        let right: Bool
         let box: CGRect
         let center: CGPoint?
         let radius: CGFloat
@@ -56,11 +57,11 @@ struct PlayerLabel: Sendable {
         let y = try value("y0")
         let box = try CGRect(x: x, y: y, width: value("x1") - x, height: value("y1") - y)
         guard box.size.width > 0, box.size.height > 0 else { throw LocalFailure("Invalid eye box.") }
-        guard reliable == "True" else { return Eye(box: box, center: nil, radius: 0) }
+        guard reliable == "True" else { return Eye(right: key == "right_", box: box, center: nil, radius: 0) }
         let center = try CGPoint(x: value("iris_x"), y: value("iris_y"))
         let radius = try value("iris_diameter_px") / 2
         guard radius > 0 else { throw LocalFailure("Invalid iris size.") }
-        return Eye(box: box, center: center, radius: radius)
+        return Eye(right: key == "right_", box: box, center: center, radius: radius)
     }
 }
 

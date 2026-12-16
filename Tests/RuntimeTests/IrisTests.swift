@@ -1,0 +1,77 @@
+import CoreGraphics
+import Foundation
+import Testing
+
+struct IrisTests {
+    private func patch(x: Double = 44.2, y: Double = 27.7, opening: Double = 0.34) -> IrisPatch {
+        var pixels = [UInt8](repeating: 180, count: 6144)
+        for i in pixels.indices {
+            let dx = Double(i % 96) - x
+            let dy = Double(i / 96) - y
+            let edge = hypot(dx, dy) - 14
+            pixels[i] = UInt8(min(180, max(30, 105 + edge * 70)))
+            if hypot(dx + 3, dy + 1) <= 2 { pixels[i] = 255 }
+            if abs(dy) > 10 { pixels[i] = 90 }
+        }
+        return IrisPatch(pixels: pixels, opening: opening)
+    }
+
+    @Test(arguments: [35.3, 44.2, 51.7, 59.6])
+    func recoverArcs(x: Double) throws {
+        let sample = patch(x: x)
+        let fit = try #require(IrisDetector(sample.pixels, opening: sample.opening)?.fit())
+        #expect(abs(fit.x - x) < 1.2)
+        #expect(abs(fit.y - 27.7) < 1.5)
+        #expect(abs(fit.radius - 14) < 1.2)
+        #expect((0...1).contains(fit.quality))
+    }
+
+    @Test func rejectWeakEyes() {
+        let flat = [UInt8](repeating: 75, count: 6144)
+        #expect(IrisDetector(flat, opening: 0.3)?.fit() == nil)
+        #expect(IrisDetector([], opening: 0.3) == nil)
+        #expect(IrisDetector(flat, opening: .nan) == nil)
+        var tracker = IrisTracking(input: .measurements)
+        let result = tracker.update(right: patch(), left: nil, index: 0, time: 0, reset: true)
+        #expect(result.right.fit != nil && result.left.state == .missing)
+        let lost = tracker.update(right: nil, left: patch(), index: 1, time: 0.03, reset: false)
+        #expect(lost.right.fit == nil && lost.left.motion == nil)
+    }
+
+    @Test func motionAndReset() throws {
+        var tracker = IrisTracking(input: .measurements)
+        let open = patch()
+        let shut = patch(opening: 0.04)
+        _ = tracker.update(right: open, left: open, index: 0, time: 0, reset: true)
+        let moved = tracker.update(right: patch(x: 49), left: open, index: 1, time: 0.03, reset: false)
+        let motion = try #require(moved.right.motion)
+        #expect(motion.x > 0 && motion.x < 0.1)
+        let blink = tracker.update(right: shut, left: shut, index: 2, time: 0.06, reset: false)
+        #expect(blink.right.state == .blink && blink.left.fit == nil)
+        let back = tracker.update(right: open, left: open, index: 3, time: 0.09, reset: false)
+        #expect(back.left.motion == nil)
+        let seek = tracker.update(right: open, left: open, index: 7, time: 0.12, reset: false)
+        #expect(seek.right.motion == nil)
+        let gap = tracker.update(right: open, left: open, index: 8, time: 0.15, reset: true)
+        #expect(gap.right.motion == nil)
+    }
+
+    @Test func sourceCoordinates() throws {
+        let context = try #require(
+            CGContext(
+                data: nil, width: 240, height: 150, bitsPerComponent: 8, bytesPerRow: 240,
+                space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
+        context.setFillColor(gray: 0.8, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: 240, height: 150))
+        context.setFillColor(gray: 0.1, alpha: 1)
+        context.fillEllipse(in: CGRect(x: 77, y: 81, width: 28, height: 28))
+        let image = try #require(context.makeImage())
+        let contour = [CGPoint(x: 64, y: 59), CGPoint(x: 96, y: 44), CGPoint(x: 128, y: 59), CGPoint(x: 96, y: 66)]
+        let geometry = try #require(IrisGeometry(contour, axis: ImagePoint(1, 0)))
+        let sample = try #require(geometry.patch(image))
+        let fit = try #require(IrisDetector(sample.pixels, opening: sample.opening, midY: sample.midY)?.fit())
+        let point = geometry.source(fit.x, fit.y)
+        #expect(abs(point.x - 91) < 1)
+        #expect(abs(point.y - 55) < 1.5)
+    }
+}

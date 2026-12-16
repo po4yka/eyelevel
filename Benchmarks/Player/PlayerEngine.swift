@@ -5,6 +5,7 @@ import Vision
 enum PlayerMode: String, CaseIterable {
     case source = "Source"
     case vision = "Vision"
+    case irises = "Iris detector"
     case blinks = "Blink detector"
     case eyes = "Normalize eyes"
     case face = "Normalize face"
@@ -21,6 +22,7 @@ struct PlayerFrame: Sendable {
     let source: CGImage
     let output: CGImage?
     let eyes: [[CGPoint]]
+    let irises: IrisFrame?
     let blink: BlinkReading?
     let alignment: AlignmentReport?
     let unavailable: String?
@@ -33,11 +35,13 @@ actor PlayerEngine {
     private var recording: RecordedVideo?
     private var movie: MovieVideo?
     private var renderer: PlayerRenderer?
+    private var iris = PlayerIris()
     private var blinks = BlinkDetector(input: .vision)
     private var normalization = PlayerNormalization()
     private var previous: Int?
 
     func open(_ url: URL) async throws -> PlayerTimeline {
+        iris = PlayerIris()
         blinks = BlinkDetector(input: .vision)
         normalization.reset()
         recording = nil
@@ -74,22 +78,19 @@ actor PlayerEngine {
         var eyes = [[CGPoint]]()
         var alignment: AlignmentReport?
         var unavailable: String?
-        if !mode.normalizes { normalization.reset() }
+        resetInactive(mode)
+        var irises: IrisFrame?
         var blink: BlinkReading?
-        if mode != .blinks { blinks = BlinkDetector(input: .vision) }
-        if mode == .vision || mode.normalizes || mode == .blinks {
+        if mode == .vision || mode.normalizes || mode == .blinks || mode == .irises {
             eyes = try await Self.landmarks(source)
             try Task.checkCancellation()
-            if mode == .blinks {
-                blink = blinks.update(
-                    LidPair.measure(eyes), index: index, time: timeline.elapsed(index),
-                    reset: timeline.blinkGaps.contains(index))
-            } else if mode.normalizes {
+            (irises, blink) = detect(mode, source: source, eyes: eyes, index: index, timeline: timeline)
+            if mode.normalizes {
+                let region: NormalizedRegion = mode == .eyes ? .eyes : .face
+                let request = PlayerNormalization.Request(
+                    region: region, options: settings, index: index, timeline: timeline)
                 do {
-                    (output, alignment) = try normalization.process(
-                        source, contours: eyes,
-                        request: .init(
-                            region: mode == .eyes ? .eyes : .face, options: settings, index: index, timeline: timeline))
+                    (output, alignment) = try normalization.process(source, contours: eyes, request: request)
                 } catch let failure as GeometryFailure {
                     normalization.reset()
                     unavailable = failure.localizedDescription
@@ -100,9 +101,31 @@ actor PlayerEngine {
         }
         if alignment != nil || output == nil { previous = nil }
         return PlayerFrame(
-            index: index, source: source, output: output, eyes: eyes, blink: blink, alignment: alignment,
+            index: index, source: source, output: output, eyes: eyes, irises: irises, blink: blink,
+            alignment: alignment,
             unavailable: unavailable,
             decodeMS: (decoded - start) * 1000, processMS: (hostSeconds() - decoded) * 1000)
+    }
+
+    private func detect(_ mode: PlayerMode, source: CGImage, eyes: [[CGPoint]], index: Int, timeline: PlayerTimeline)
+        -> (IrisFrame?, BlinkReading?)
+    {
+        if mode == .irises {
+            return (iris.process(source, eyes: eyes, index: index, timeline: timeline), nil)
+        }
+        if mode == .blinks {
+            let reading = blinks.update(
+                LidPair.measure(eyes), index: index, time: timeline.elapsed(index),
+                reset: timeline.blinkGaps.contains(index))
+            return (nil, reading)
+        }
+        return (nil, nil)
+    }
+
+    private func resetInactive(_ mode: PlayerMode) {
+        if !mode.normalizes { normalization.reset() }
+        if mode != .irises { iris = PlayerIris() }
+        if mode != .blinks { blinks = BlinkDetector(input: .vision) }
     }
 
     private func decode(_ index: Int) async throws -> CIImage {

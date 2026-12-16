@@ -42,7 +42,7 @@ struct PlayerView: View {
                 Text(message).foregroundStyle(.red).textSelection(.enabled)
             }
             if let timeline = model.timeline {
-                if model.mode == .blinks { BlinkPanel(model: model, timeline: timeline) }
+                diagnostics(timeline)
                 readout(timeline)
                 scrubber(timeline).disabled(model.scanProgress != nil)
                 controls(timeline).disabled(model.scanProgress != nil)
@@ -58,6 +58,16 @@ struct PlayerView: View {
                 model.open(URL(fileURLWithPath: path))
             }
         }
+    }
+
+    @ViewBuilder
+    private func diagnostics(_ timeline: PlayerTimeline) -> some View {
+        if let frame = model.frame, let irises = frame.irises {
+            IrisPanel(
+                frame: irises, source: frame.source,
+                label: labels && !timeline.labels.isEmpty ? timeline.labels[frame.index] : nil)
+        }
+        if model.mode == .blinks { BlinkPanel(model: model, timeline: timeline) }
     }
 
     private var normalizationControls: some View {
@@ -270,6 +280,7 @@ private struct PlayerMarks: View {
                 boundary.closeSubpath()
                 context.stroke(boundary, with: .color(.green), lineWidth: 1.5 / scale)
             }
+            if let irises = frame.irises { IrisPanel.draw(irises, in: context, scale: scale) }
             for points in frame.eyes {
                 var line = Path()
                 line.addLines(points)

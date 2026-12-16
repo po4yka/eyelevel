@@ -62,3 +62,9 @@ Use the [normalization modes](normalization.md) to inspect the current frame and
 ### Scenario: compare measurements with Vision
 
 Select [Blink detector](blinks.md). Run **Scan Vision** and check the phase, graph and event navigation. Use **Cancel** during a second scan. The first complete result must remain available. Open another source and check that the old graph disappears. The manual test uses a local labeled movie. The command `--check-blinks --vision` runs the same scan without the window.
+
+## Requirement: inspect both iris positions
+
+### Scenario: compare the measured centers with the source
+
+Select [Iris detector](irises.md). The magnified views and source must show the same centers. Turn off labels to hide the reference circles. The check `--check-irises` runs without camera access. A synthetic recording without a face must give no visible iris.

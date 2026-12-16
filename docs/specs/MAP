@@ -63,3 +63,13 @@ Training/eyelevel_data/blinks.py docs/specs/blinks.md
 Training/eyelevel_data/eyelids.py docs/specs/blinks.md
 Training/tests/test_blinks.py docs/specs/blinks.md
 Training/tests/test_eyelids.py docs/specs/blinks.md
+Runtime/Iris/ docs/specs/irises.md
+Tests/RuntimeTests/Iris docs/specs/irises.md
+App/Iris docs/specs/irises.md
+App/EyelevelApp.swift docs/specs/irises.md
+App/PlayerView.swift docs/specs/irises.md
+Benchmarks/Player/PlayerEngine.swift docs/specs/irises.md
+Benchmarks/Player/PlayerIris.swift docs/specs/irises.md
+Benchmarks/Player/PlayerTimeline.swift docs/specs/irises.md
+Training/eyelevel_data/irises.py docs/specs/irises.md
+Training/tests/test_irises.py docs/specs/irises.md

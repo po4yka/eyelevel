@@ -92,3 +92,9 @@ Use `manifest.json` with a relative movie path, clip ID, group day, intent, spli
 ### Scenario: preserve the reference labels
 
 Join the [detector output](blinks.md) before window selection. Keep the result in `blink_detection` and keep all source labels. Reject a different session, camera, index or rational presentation time. See `test_blink_window` and `test_invalid_blink_row`.
+
+## Requirement: use measured iris positions
+
+### Scenario: keep estimates separate from references
+
+Run the [iris detector](irises.md) on auxiliary patches before window selection. Keep the original label mask and the detector mask separate. The tests `test_packet_excludes_labels` and `test_project_and_mask` check the inputs and the sequence output.
