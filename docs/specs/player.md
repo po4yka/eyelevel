@@ -56,3 +56,9 @@ Run `--check-player <path> [<path> ...]` on the host executable. The check opens
 ### Scenario: compare the source and a normalized region
 
 Use the [normalization modes](normalization.md) to inspect the current frame and its crop together. When Vision cannot supply both contours, show the source and a reason. The check `--check-normalization` exercises both modes without camera access.
+
+## Requirement: inspect blink events
+
+### Scenario: compare measurements with Vision
+
+Select [Blink detector](blinks.md). Run **Scan Vision** and check the phase, graph and event navigation. Use **Cancel** during a second scan. The first complete result must remain available. Open another source and check that the old graph disappears. The manual test uses a local labeled movie. The command `--check-blinks --vision` runs the same scan without the window.

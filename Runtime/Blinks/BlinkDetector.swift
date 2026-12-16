@@ -1,0 +1,187 @@
+import Foundation
+import simd
+
+/// Image left is the subject's right eye in the unmirrored frame.
+struct LidPair: Codable, Sendable {
+    let right: Double
+    let left: Double
+
+    var mean: Double { (right + left) / 2 }
+    var lower: Double { min(right, left) }
+    var upper: Double { max(right, left) }
+
+    init(_ right: Double, _ left: Double) {
+        self.right = right
+        self.left = left
+    }
+
+    func combined(_ other: Self, _ transform: (Double, Double) -> Double) -> Self {
+        Self(transform(right, other.right), transform(left, other.left))
+    }
+
+    func closure(relativeTo expected: Self) -> Self {
+        combined(expected) { max(0, min(1, 1 - $0 / $1)) }
+    }
+
+    static func measure(_ contours: [[CGPoint]]) -> Self? {
+        guard let anchors = try? EyeAnchors(contours: contours) else { return nil }
+        let axis = simd_normalize(anchors.second - anchors.first)
+        let openings = contours.compactMap { contour -> (Double, Double)? in
+            let points = contour.map { ImagePoint($0.x, $0.y) }
+            let sorted = points.sorted { simd_dot($0, axis) < simd_dot($1, axis) }
+            guard let first = sorted.first, let last = sorted.last else { return nil }
+            let width = simd_distance(first, last)
+            guard width >= 8 else { return nil }
+            let normal = ImagePoint(first.y - last.y, last.x - first.x) / width
+            let heights = points.map { simd_dot($0 - first, normal) }
+            guard let low = heights.min(), let high = heights.max() else { return nil }
+            return ((first.x + last.x) / 2, (high - low) / width)
+        }.sorted { $0.0 < $1.0 }
+        guard openings.count == 2 else { return nil }
+        return Self(openings[0].1, openings[1].1)
+    }
+}
+
+enum BlinkPhase: String, Codable {
+    case unavailable, acquiring, open, narrowing, asymmetric, closing, closed, reopening, prolonged
+}
+
+struct BlinkEvent: Codable, Sendable {
+    let onset: Int
+    let peak: Int
+    let offset: Int
+    let duration: Double
+    let depth: Double
+}
+
+struct BlinkReading: Codable, Sendable {
+    let phase: BlinkPhase
+    let closure: LidPair?
+    let event: BlinkEvent?
+
+    init(_ phase: BlinkPhase, _ closure: LidPair? = nil, event: BlinkEvent? = nil) {
+        self.phase = phase
+        self.closure = closure
+        self.event = event
+    }
+}
+
+/// One causal detector per stream. No event is final until both eyes reopen.
+struct BlinkDetector {
+    enum Input: String, Sendable {
+        case measurements = "Stored openings"
+        case vision = "Vision"
+    }
+
+    private let input: Input
+
+    init(input: Input) { self.input = input }
+
+    private struct Sample {
+        let index: Int
+        let time: Double
+        let opening: LidPair
+    }
+
+    private struct Candidate {
+        let start: Sample
+        let baseline: LidPair
+        var peak: Int
+        var depth: Double
+        var bilateral: Double
+        var minimum: Double
+    }
+
+    private var history = [Sample]()
+    private var candidate: Candidate?
+    private var previous: Sample?
+    private var prolonged = false
+    private var reference: LidPair?
+    private var refractoryUntil = -Double.infinity
+
+    mutating func update(_ opening: LidPair?, index: Int, time: Double, reset: Bool = false) -> BlinkReading {
+        guard let opening, time.isFinite, (0...1).contains(opening.right), (0...1).contains(opening.left)
+        else {
+            self = BlinkDetector(input: input)
+            return BlinkReading(.unavailable)
+        }
+        if reset || discontinuous(index, time) { self = BlinkDetector(input: input) }
+        let sample = Sample(index: index, time: time, opening: opening)
+        defer {
+            previous = sample
+            history.append(sample)
+            if history.count > 32 { history.removeFirst() }
+        }
+        history.removeAll { time - $0.time > 0.15 }
+        if let candidate { return advance(candidate, sample) }
+        guard let last = previous, let reference else {
+            self.reference = opening
+            return BlinkReading(.acquiring)
+        }
+        let recent = history.reduce(opening) { $0.combined($1.opening, max) }
+        let closure = opening.closure(relativeTo: reference.combined(LidPair(0.1, 0.1), max))
+        let drop = opening.closure(relativeTo: recent.combined(LidPair(0.1, 0.1), max))
+        if prolonged {
+            if closure.mean > 0.32 { return BlinkReading(.prolonged, closure) }
+            prolonged = false
+        }
+        if time >= refractoryUntil, recent.lower >= 0.12, drop.mean >= 0.43, drop.lower >= 0.25 {
+            candidate = Candidate(
+                start: sample, baseline: recent, peak: index, depth: drop.mean, bilateral: drop.lower,
+                minimum: opening.mean)
+            return BlinkReading(drop.lower >= 0.6 ? .closed : .closing, drop)
+        }
+        let dt = time - last.time
+        self.reference = reference.combined(opening) { old, new in
+            old + (new - old) * (1 - exp(-dt / (new > old ? 0.08 : 0.65)))
+        }
+        if closure.upper > 0.48 && closure.lower < 0.22 { return BlinkReading(.asymmetric, closure) }
+        return BlinkReading(closure.mean > 0.22 ? .narrowing : .open, closure)
+    }
+
+    private func discontinuous(_ index: Int, _ time: Double) -> Bool {
+        guard let previous else { return false }
+        return index != previous.index + 1 || time <= previous.time || time - previous.time > 0.1
+    }
+
+    private func isDeep(_ state: Candidate) -> Bool {
+        switch input {
+        case .measurements:
+            state.depth >= 0.56 && state.bilateral >= 0.52 && state.minimum <= 0.11
+        case .vision:
+            // The Vision outline retains a gap even when the lids touch.
+            state.depth >= 0.48 && state.bilateral >= 0.42
+        }
+    }
+
+    private mutating func advance(_ active: Candidate, _ sample: Sample) -> BlinkReading {
+        var state = active
+        let closure = sample.opening.closure(relativeTo: state.baseline)
+        let duration = sample.time - state.start.time
+        if duration > 0.45 {
+            prolonged = true
+            candidate = nil
+            return BlinkReading(.prolonged, closure)
+        }
+        if closure.mean < 0.38 && closure.upper < 0.54 {
+            candidate = nil
+            guard duration >= 0.025, isDeep(state),
+                sample.index - state.start.index >= 2 || state.depth >= 0.7
+            else { return BlinkReading(.narrowing, closure) }
+            refractoryUntil = sample.time + 0.06
+            let event = BlinkEvent(
+                onset: state.start.index, peak: state.peak, offset: sample.index,
+                duration: duration, depth: state.depth)
+            return BlinkReading(.reopening, closure, event: event)
+        }
+        if closure.mean > state.depth {
+            state.peak = sample.index
+            state.depth = closure.mean
+        }
+        state.minimum = min(state.minimum, sample.opening.mean)
+        state.bilateral = max(state.bilateral, closure.lower)
+        candidate = state
+        if closure.mean < state.depth - 0.09 { return BlinkReading(.reopening, closure) }
+        return BlinkReading(closure.lower >= 0.55 ? .closed : .closing, closure)
+    }
+}

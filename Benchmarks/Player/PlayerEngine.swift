@@ -5,6 +5,7 @@ import Vision
 enum PlayerMode: String, CaseIterable {
     case source = "Source"
     case vision = "Vision"
+    case blinks = "Blink detector"
     case eyes = "Normalize eyes"
     case face = "Normalize face"
 
@@ -20,6 +21,7 @@ struct PlayerFrame: Sendable {
     let source: CGImage
     let output: CGImage?
     let eyes: [[CGPoint]]
+    let blink: BlinkReading?
     let alignment: AlignmentReport?
     let unavailable: String?
     let decodeMS: Double
@@ -31,10 +33,12 @@ actor PlayerEngine {
     private var recording: RecordedVideo?
     private var movie: MovieVideo?
     private var renderer: PlayerRenderer?
+    private var blinks = BlinkDetector(input: .vision)
     private var normalization = PlayerNormalization()
     private var previous: Int?
 
     func open(_ url: URL) async throws -> PlayerTimeline {
+        blinks = BlinkDetector(input: .vision)
         normalization.reset()
         recording = nil
         movie = nil
@@ -62,14 +66,7 @@ actor PlayerEngine {
         let start = hostSeconds()
         guard let timeline = movie?.timeline ?? recording?.timeline, timeline.times.indices.contains(index)
         else { throw LocalFailure("Frame outside the video.") }
-        let image: CIImage
-        if let movie {
-            image = try await movie.image(index)
-        } else if let recording {
-            image = try recording.image(index)
-        } else {
-            throw LocalFailure("No video.")
-        }
+        let image = try await decode(index)
         try Task.checkCancellation()
         let source = try render(image)
         let decoded = hostSeconds()
@@ -78,10 +75,16 @@ actor PlayerEngine {
         var alignment: AlignmentReport?
         var unavailable: String?
         if !mode.normalizes { normalization.reset() }
-        if mode == .vision || mode.normalizes {
+        var blink: BlinkReading?
+        if mode != .blinks { blinks = BlinkDetector(input: .vision) }
+        if mode == .vision || mode.normalizes || mode == .blinks {
             eyes = try await Self.landmarks(source)
             try Task.checkCancellation()
-            if mode.normalizes {
+            if mode == .blinks {
+                blink = blinks.update(
+                    LidPair.measure(eyes), index: index, time: timeline.elapsed(index),
+                    reset: timeline.blinkGaps.contains(index))
+            } else if mode.normalizes {
                 do {
                     (output, alignment) = try normalization.process(
                         source, contours: eyes,
@@ -95,10 +98,17 @@ actor PlayerEngine {
         } else if mode != .source {
             output = try process(image, index: index, timeline: timeline, mode: mode, proxies: proxies)
         }
-        if mode.normalizes || output == nil { previous = nil }
+        if alignment != nil || output == nil { previous = nil }
         return PlayerFrame(
-            index: index, source: source, output: output, eyes: eyes, alignment: alignment, unavailable: unavailable,
+            index: index, source: source, output: output, eyes: eyes, blink: blink, alignment: alignment,
+            unavailable: unavailable,
             decodeMS: (decoded - start) * 1000, processMS: (hostSeconds() - decoded) * 1000)
+    }
+
+    private func decode(_ index: Int) async throws -> CIImage {
+        if let movie { return try await movie.image(index) }
+        if let recording { return try recording.image(index) }
+        throw LocalFailure("No video.")
     }
 
     private func process(_ image: CIImage, index: Int, timeline: PlayerTimeline, mode: PlayerMode, proxies: URL?) throws

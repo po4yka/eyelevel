@@ -86,3 +86,9 @@ Use `manifest.json` with a relative movie path, clip ID, group day, intent, spli
 ### Scenario: keep missing observations in sequence
 
 `eyelevel_data.normalization.auxiliary_warps(source.read(), camera)` yields one frame and its [normalization](normalization.md) transform or `None` for each observation. Supply one camera for the displayed frame of one stream. The patch midpoint maps to the midpoint of the two corners. The transform can project points or sample an independently decoded, matching full sRGB frame. The eye patches alone cannot supply a face image. `test_sequence_preserves_loss_and_resets` checks the sequence contract.
+
+## Requirement: attach blink detections
+
+### Scenario: preserve the reference labels
+
+Join the [detector output](blinks.md) before window selection. Keep the result in `blink_detection` and keep all source labels. Reject a different session, camera, index or rational presentation time. See `test_blink_window` and `test_invalid_blink_row`.

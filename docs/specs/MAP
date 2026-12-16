@@ -53,3 +53,13 @@ App/PlayerView.swift docs/specs/normalization.md
 Tests/RenderTests/NormalizationTests.swift docs/specs/normalization.md
 Training/eyelevel_data/normalization.py docs/specs/normalization.md
 Training/tests/test_normalization.py docs/specs/normalization.md
+Runtime/Blinks/ docs/specs/blinks.md
+Tests/RuntimeTests/Blink docs/specs/blinks.md
+App/Blink docs/specs/blinks.md
+App/EyelevelApp.swift docs/specs/blinks.md
+App/PlayerView.swift docs/specs/blinks.md
+Benchmarks/Player/ docs/specs/blinks.md
+Training/eyelevel_data/blinks.py docs/specs/blinks.md
+Training/eyelevel_data/eyelids.py docs/specs/blinks.md
+Training/tests/test_blinks.py docs/specs/blinks.md
+Training/tests/test_eyelids.py docs/specs/blinks.md

@@ -15,6 +15,40 @@ final class PlayerModel {
     private(set) var error: String?
     private(set) var mode = PlayerMode.source
     private var proxies: URL?
+    private(set) var track: BlinkTrack?
+    private(set) var scanProgress: Int?
+    private var scanInput: BlinkTrack.Input?
+
+    func scan(_ input: BlinkTrack.Input) {
+        guard timeline != nil, mode == .blinks else { return }
+        scanInput = input
+        playing = false
+        request()
+    }
+
+    func cancelScan() {
+        scanInput = nil
+        stop()
+        request()
+    }
+
+    private func analyze(_ timeline: PlayerTimeline) async throws {
+        let input = scanInput
+        scanInput = nil
+        guard let input else { return }
+        scanProgress = 0
+        defer { scanProgress = nil }
+        let result = try await engine.scanBlinks(timeline, input: input) { [weak self] count in
+            await self?.progress(count)
+        }
+        try Task.checkCancellation()
+        track = result
+    }
+
+    private func progress(_ count: Int) {
+        if !Task.isCancelled { scanProgress = count }
+    }
+
     private(set) var settings = NormalizationOptions()
 
     func configure(_ options: NormalizationOptions) {
@@ -28,6 +62,8 @@ final class PlayerModel {
     var upper = 0
 
     func open(_ file: URL) {
+        track = nil
+        scanInput = nil
         settings.profile = nil
         url = file
         timeline = nil
@@ -38,6 +74,8 @@ final class PlayerModel {
     }
 
     func select(_ mode: PlayerMode, directory: URL? = nil) {
+        scanInput = nil
+        if mode == .blinks, track == nil, timeline?.hasOpenings == true { scanInput = .measurements }
         self.mode = mode
         proxies = directory
         seek(index)
@@ -66,6 +104,8 @@ final class PlayerModel {
 
     func close() {
         stop()
+        track = nil
+        scanInput = nil
         engine = PlayerEngine()
         url = nil
         frame = nil
@@ -101,9 +141,13 @@ final class PlayerModel {
                     let loaded = try await engine.open(url)
                     try Task.checkCancellation()
                     timeline = loaded
+                    if mode == .blinks && loaded.hasOpenings { scanInput = .measurements }
                     upper = loaded.times.count - 1
                 }
-                if let timeline { try await run(timeline) }
+                if let timeline {
+                    try await analyze(timeline)
+                    try await run(timeline)
+                }
             } catch {
                 if !Task.isCancelled {
                     self.error = error.localizedDescription
@@ -118,7 +162,8 @@ final class PlayerModel {
         var deadline = ContinuousClock.now
         while true {
             try Task.checkCancellation()
-            let result = try await engine.frame(target, mode: mode, proxies: proxies, settings: settings)
+            let displayMode = mode == .blinks && track != nil ? PlayerMode.source : mode
+            let result = try await engine.frame(target, mode: displayMode, proxies: proxies, settings: settings)
             try Task.checkCancellation()
             if deadline > .now { try await Task.sleep(until: deadline, clock: .continuous) }
             try Task.checkCancellation()

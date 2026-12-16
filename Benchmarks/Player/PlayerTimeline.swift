@@ -10,6 +10,7 @@ struct PlayerLabel: Sendable {
 
     let eyes: [Eye]
     let blink: Int
+    let opening: LidPair?
     let direction: String
     let gap: Bool
 
@@ -21,11 +22,23 @@ struct PlayerLabel: Sendable {
             ["True", "False"].contains(row["gap_before"] ?? "")
         else { throw LocalFailure("Invalid frame labels.") }
         blink = id
+        opening = try Self.measurement(row)
         gap = row["gap_before"] == "True"
         direction = id > 0 ? "Blink \(id)" : "\(horizontal) / \(vertical)"
         eyes = try ["right_", "left_"].compactMap { key in
             try Self.eye(row, key: key)
         }
+    }
+
+    private static func measurement(_ row: [String: String]) throws -> LidPair? {
+        guard row["face"] == "True", row["right_valid"] == "True", row["left_valid"] == "True",
+            let right = row["right_opening_ratio"], let left = row["left_opening_ratio"],
+            !right.isEmpty, !left.isEmpty
+        else { return nil }
+        guard let r = Double(right), let l = Double(left), r.isFinite, l.isFinite else {
+            throw LocalFailure("Invalid eyelid measurement.")
+        }
+        return LidPair(r, l)
     }
 
     private static func eye(_ row: [String: String], key: String) throws -> Eye? {
@@ -56,15 +69,25 @@ struct PlayerTimeline: Sendable {
     let labels: [PlayerLabel]
     let gaps: Set<Int>
     let blinks: [Int]
+    let blinkGaps: Set<Int>
+    let hasOpenings: Bool
+    let sessionID: UUID?
 
-    init(times: [CMTime], labels: [PlayerLabel] = [], gaps: Set<Int> = []) throws {
+    init(times: [CMTime], labels: [PlayerLabel] = [], gaps: Set<Int> = [], sessionID: UUID? = nil) throws {
         guard !times.isEmpty, times.allSatisfy(\.isNumeric),
             zip(times, times.dropFirst()).allSatisfy({ $0 <= $1 }),
             labels.isEmpty || labels.count == times.count
         else { throw LocalFailure("Invalid or empty video timeline.") }
+        self.sessionID = sessionID
         self.times = times
         self.labels = labels
+        hasOpenings = labels.contains { $0.opening != nil }
         self.gaps = gaps.union(labels.indices.filter { labels[$0].gap })
+        let intervals = zip(times, times.dropFirst()).map { ($1 - $0).seconds }
+        let sorted = intervals.sorted()
+        let middle = sorted.count / 2
+        let limit = sorted.isEmpty ? 0 : 0.8 * (sorted[middle] + sorted[(sorted.count - 1) / 2])
+        blinkGaps = self.gaps.union(intervals.indices.filter { intervals[$0] > limit }.map { $0 + 1 })
         blinks = labels.indices.filter { index in
             labels[index].blink > 0 && (index == 0 || labels[index - 1].blink != labels[index].blink)
         }

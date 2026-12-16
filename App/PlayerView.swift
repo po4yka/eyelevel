@@ -42,9 +42,10 @@ struct PlayerView: View {
                 Text(message).foregroundStyle(.red).textSelection(.enabled)
             }
             if let timeline = model.timeline {
+                if model.mode == .blinks { BlinkPanel(model: model, timeline: timeline) }
                 readout(timeline)
-                scrubber(timeline)
-                controls(timeline)
+                scrubber(timeline).disabled(model.scanProgress != nil)
+                controls(timeline).disabled(model.scanProgress != nil)
             }
         }
         .padding()
@@ -156,7 +157,9 @@ struct PlayerView: View {
                 String(
                     format: "%.3f / %.3f s", timeline.elapsed(model.index), timeline.elapsed(timeline.times.count - 1)))
             if timeline.gaps.contains(model.index) { Text("Gap").foregroundStyle(.orange) }
-            if !timeline.labels.isEmpty { Text(timeline.labels[model.index].direction).foregroundStyle(.cyan) }
+            if !timeline.labels.isEmpty {
+                Text("Label · \(timeline.labels[model.index].direction)").foregroundStyle(.cyan)
+            }
             Spacer()
             if let frame = model.frame {
                 Text(String(format: "Decode %.1f ms   Process %.1f ms", frame.decodeMS, frame.processMS))
@@ -186,8 +189,15 @@ struct PlayerView: View {
 
     private func controls(_ timeline: PlayerTimeline) -> some View {
         @Bindable var player = model
-        let before = timeline.blinks.last { $0 < model.index }
-        let after = timeline.blinks.first { $0 > model.index }
+        let detected = model.mode == .blinks
+        let before =
+            detected
+            ? model.track?.events.last { $0.onset < model.index }?.onset
+            : timeline.blinks.last { $0 < model.index }
+        let after =
+            detected
+            ? model.track?.events.first { $0.onset > model.index }?.onset
+            : timeline.blinks.first { $0 > model.index }
         return HStack {
             Button("Previous", systemImage: "backward.frame") { model.seek(model.index - 1) }
                 .keyboardShortcut(.leftArrow, modifiers: [])

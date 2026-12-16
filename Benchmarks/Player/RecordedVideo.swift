@@ -10,16 +10,28 @@ final class RecordedVideo {
     private let file: FileHandle
 
     init(directory: URL) throws {
+        var sessionID: UUID?
         var entries: [StoredFrame] = []
         var gaps = Set<Int>()
         let report = try FrameStreamReader(directory: directory).verify { entry, _ in
             try Task.checkCancellation()
-            if let frame = entry.frame { entries.append(frame) }
+            if let frame = entry.frame {
+                if let previous = entries.last,
+                    frame.pixelFormat != previous.pixelFormat
+                        || frame.planes[0].width != previous.planes[0].width
+                        || frame.planes[0].height != previous.planes[0].height
+                {
+                    gaps.insert(entries.count)
+                }
+                entries.append(frame)
+            }
+            if let end = entry.end { sessionID = end.sessionID }
             if entry.dropped != nil { gaps.insert(entries.count) }
         }
         guard report.failed == 0 else { throw LocalFailure("Recording checksum failed.") }
         timeline = try PlayerTimeline(
-            times: entries.map { CMTime(value: $0.presentationValue, timescale: $0.presentationTimescale) }, gaps: gaps)
+            times: entries.map { CMTime(value: $0.presentationValue, timescale: $0.presentationTimescale) }, gaps: gaps,
+            sessionID: sessionID)
         frames = entries
         file = try FileHandle(forReadingFrom: directory.appendingPathComponent(FrameStreamWriter.framesFile))
     }
