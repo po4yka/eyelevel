@@ -1,5 +1,6 @@
 # Face recordings, calibration, training runs, and model artifacts stay local.
 data/
+/Media/
 frames.bin
 index.jsonl
 targets.jsonl
