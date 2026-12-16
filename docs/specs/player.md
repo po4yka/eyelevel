@@ -74,3 +74,9 @@ Select [Iris detector](irises.md). The magnified views and source must show the 
 ### Scenario: step through tracking loss
 
 Select [Eye tracking](tracking.md) and inspect the source and crop together. A lost track must remove the crop and both pairs of markers. Step back or start a new loop to acquire a new track. The tests `TrackingTests.lossRecoveryAndSeek` and `TrackingTests.reacquireAfterGap` check the frame results.
+
+## Requirement: inspect unreliable frames
+
+### Scenario: inspect a lost track
+
+Select [Frame reliability](reliability.md) to see the decision and the evidence for each eye. On loss, show the reason with the source and clear the crop. `ReliabilityTests.inspectBlankSource` checks the result for uniform images.

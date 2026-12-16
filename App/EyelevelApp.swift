@@ -34,6 +34,9 @@ enum Main {
     }
 
     @MainActor private static func playerCommands() {
+        if let flag = CommandLine.arguments.firstIndex(of: "--check-reliability") {
+            TrackingCheck.run(Array(CommandLine.arguments.dropFirst(flag + 1)), mode: .reliability)
+        }
         if let flag = CommandLine.arguments.firstIndex(of: "--check-tracking") {
             TrackingCheck.run(Array(CommandLine.arguments.dropFirst(flag + 1)))
         }

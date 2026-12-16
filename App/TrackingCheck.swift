@@ -1,14 +1,14 @@
 import Foundation
 
 enum TrackingCheck {
-    static func run(_ arguments: [String]) -> Never {
+    static func run(_ arguments: [String], mode: PlayerMode = .tracking) -> Never {
         Task {
             do {
                 let paths = arguments.filter { $0 != "--frames" && $0 != "--sample" }
                 guard !paths.isEmpty else { throw LocalFailure("Supply a movie or recording.") }
                 for path in paths {
                     try await scan(
-                        URL(fileURLWithPath: path), frames: arguments.contains("--frames"),
+                        URL(fileURLWithPath: path), mode: mode, frames: arguments.contains("--frames"),
                         sample: arguments.contains("--sample"))
                 }
                 exit(0)
@@ -27,9 +27,10 @@ enum TrackingCheck {
         let pts: Int64
         let scale: Int32
         let tracking: TrackingReport
+        let reliability: ReliabilityReport?
     }
 
-    private static func scan(_ url: URL, frames: Bool, sample: Bool) async throws {
+    private static func scan(_ url: URL, mode: PlayerMode, frames: Bool, sample: Bool) async throws {
         let engine = PlayerEngine()
         let timeline = try await engine.open(url)
         let session = timeline.sessionID?.uuidString ?? url.deletingPathExtension().lastPathComponent
@@ -39,18 +40,18 @@ enum TrackingCheck {
         var stats = TrackingStatistics()
         for i in timeline.times.indices {
             if sample && !starts.contains(where: { i >= $0 && i < $0 + 48 }) { continue }
-            let result = try await engine.frame(i, mode: .tracking)
+            let result = try await engine.frame(i, mode: mode)
             guard let report = result.tracking else { throw LocalFailure("Missing tracking report.") }
             if frames {
                 let time = timeline.times[i]
                 var data = try encoder.encode(
                     Row(
                         session: session, camera: camera, index: i,
-                        pts: time.value, scale: time.timescale, tracking: report))
+                        pts: time.value, scale: time.timescale, tracking: report, reliability: result.reliability))
                 data.append(10)
                 try FileHandle.standardOutput.write(contentsOf: data)
             } else {
-                stats.append(report, milliseconds: result.processMS)
+                stats.append(report, reliability: result.reliability, milliseconds: result.processMS)
             }
         }
         if !frames { print(stats.summary) }
@@ -58,6 +59,8 @@ enum TrackingCheck {
 }
 
 private struct TrackingStatistics {
+    var verdicts = [String: Int]()
+    var issues = [String: Int]()
     var total = 0
     var vision = 0
     var flow = 0
@@ -67,7 +70,11 @@ private struct TrackingStatistics {
     var offsets = [Double]()
     var times = [Double]()
 
-    mutating func append(_ report: TrackingReport, milliseconds: Double) {
+    mutating func append(_ report: TrackingReport, reliability: ReliabilityReport?, milliseconds: Double) {
+        if let reliability {
+            verdicts[reliability.verdict.rawValue, default: 0] += 1
+            for issue in reliability.faults + reliability.warnings { issues[issue.rawValue, default: 0] += 1 }
+        }
         total += 1
         if report.vision { vision += 1 }
         if report.phase == .acquired { acquired += 1 }
@@ -89,5 +96,6 @@ private struct TrackingStatistics {
     var summary: String {
         "Frames \(total), flow \(flow), acquired \(acquired), recovered \(recovered), Vision \(vision), "
             + "lost \(losses), offset px p50/p95 \(distribution(offsets)), processing ms p50/p95 \(distribution(times))"
+            + (verdicts.isEmpty ? "" : ", verdicts \(verdicts), issues \(issues)")
     }
 }

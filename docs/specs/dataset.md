@@ -104,3 +104,9 @@ Run the [iris detector](irises.md) on auxiliary patches before window selection.
 ### Scenario: read the tracking output of the player
 
 Attach the [tracking records](tracking.md) in frame order. Retain each missing observation. Reset the window on loss and acquisition. The tests `test_tracking_windows` and `test_tracking_identity` check window boundaries and frame identity.
+
+## Requirement: attach frame reliability
+
+### Scenario: retain difficult examples
+
+Use the [reliability reader](reliability.md#requirement-preserve-training-references) before window selection. `test_reliability_masks` checks the advisory masks and the original reference labels.

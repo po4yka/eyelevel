@@ -112,7 +112,7 @@ def _motion(track: Track, data: dict[str, Any], index: int, start: int) -> Track
     return result
 
 
-def _parse(line: str, frame: Frame, start: int) -> Track:
+def _parse(line: str, frame: Frame, start: int) -> tuple[Track, dict[str, Any]]:
     try:
         row = json.loads(line)
         if (
@@ -124,13 +124,21 @@ def _parse(line: str, frame: Frame, start: int) -> Track:
             or Fraction(row["pts"], row["scale"]) != frame.time
         ):
             raise ValueError("tracking frame mismatch")
-        return _reading(row["tracking"], frame.index, start)
+        return _reading(row["tracking"], frame.index, start), row
     except (KeyError, TypeError) as exc:
         raise ValueError("invalid tracking row") from exc
 
 
 def with_tracking(frames: Iterable[Frame], rows: Iterable[str]) -> Iterator[Frame]:
     """Preserve invalid frames. Never carry a training window through loss or a new track."""
+    for frame, _ in joined_rows(frames, rows):
+        yield frame
+
+
+def joined_rows(
+    frames: Iterable[Frame], rows: Iterable[str]
+) -> Iterator[tuple[Frame, dict[str, Any]]]:
+    """Match each tracking row once before loading optional diagnostics."""
     previous = None
     start = 0
     pending = None
@@ -141,7 +149,7 @@ def with_tracking(frames: Iterable[Frame], rows: Iterable[str]) -> Iterator[Fram
             raise ValueError("nonconsecutive tracking input")
         if "eye_tracking" in frame.labels:
             raise ValueError("duplicate eye tracking")
-        track = _parse(line, frame, start)
+        track, row = _parse(line, frame, start)
         reset = track.phase in {"lost", "acquired", "reacquired"}
         if reset:
             start = frame.index + int(track.phase == "lost")
@@ -152,8 +160,11 @@ def with_tracking(frames: Iterable[Frame], rows: Iterable[str]) -> Iterator[Fram
             pending = None
         if track.vision and not reset:
             pending = frame.index
-        yield replace(
-            frame, labels={**frame.labels, "eye_tracking": track}, reset=frame.reset or reset
+        yield (
+            replace(
+                frame, labels={**frame.labels, "eye_tracking": track}, reset=frame.reset or reset
+            ),
+            row,
         )
         previous = frame
 

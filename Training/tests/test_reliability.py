@@ -1,0 +1,114 @@
+import json
+from datetime import date
+from fractions import Fraction
+from typing import Any
+
+import pytest
+
+from eyelevel_data.core import Frame, Stream, Window
+from eyelevel_data.reliability import prepare_reliability, with_reliability
+
+
+def example() -> tuple[list[Frame], list[dict[str, Any]]]:
+    stream = Stream("clip", "video", date(2026, 12, 1), "auxiliary_only", "free")
+    frames = [
+        Frame(stream, i, Fraction(i, 30), None, i == 0, (), {"iris_pair": False}) for i in range(3)
+    ]
+    points = [[68, 64], [188, 64]]
+    track = {
+        "phase": "acquired",
+        "vision": True,
+        "predicted": points,
+        "measured": points,
+        "crop": points,
+        "offset": 0,
+    }
+    eye = {
+        "signal": {"mean": 80, "contrast": 23, "detail": 10, "dark": 0, "bright": 0},
+        "iris": "visible",
+        "quality": 0.8,
+        "irisValid": True,
+        "faults": [],
+        "warnings": [],
+    }
+    pair = {
+        "verdict": "review",
+        "faults": [],
+        "warnings": ["acquiring"],
+        "right": eye,
+        "left": eye,
+        "blink": "acquiring",
+        "coverage": 1,
+        "faces": 1,
+        "disagreement": 0.02,
+    }
+    rows = [
+        {"tracking": track, "reliability": pair},
+        {
+            "tracking": {
+                **track,
+                "phase": "tracked",
+                "vision": False,
+                "quality": 0.9,
+                "support": 10,
+            },
+            "reliability": {**pair, "verdict": "reliable", "warnings": [], "blink": "open"},
+        },
+        {
+            "tracking": {"phase": "lost", "vision": False, "reason": "weak"},
+            "reliability": {
+                "verdict": "unreliable",
+                "faults": ["trackingLoss"],
+                "warnings": [],
+                "blink": "unavailable",
+            },
+        },
+    ]
+    return frames, [
+        dict(row, session="clip", camera="video", index=i, pts=i, scale=30)
+        for i, row in enumerate(rows)
+    ]
+
+
+def test_reliability_masks():
+    frames, rows = example()
+    joined = list(with_reliability(frames, map(json.dumps, rows)))
+    assert [f.reset for f in joined] == [True, False, True]
+    assert all(not f.labels["iris_pair"] for f in joined)
+    report = prepare_reliability(Window(tuple(joined[:2])))
+    assert report.reliable.tolist() == [False, True]
+    assert report.review.tolist() == [True, False]
+    assert report.iris_valid.tolist() == [[True, True], [True, True]]
+    lost = prepare_reliability(Window((joined[-1],)))
+    assert lost.unreliable.tolist() == [True]
+    assert not lost.iris_valid.any()
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"verdict": "reliable"},
+        {"faults": ["bad"]},
+        {"right": {}},
+        {"left": None},
+        {"coverage": 1.1},
+        {"warnings": ["drift", "drift"]},
+        {"faces": 2},
+        {"disagreement": float("nan")},
+    ],
+)
+def test_invalid_reliability(change):
+    frames, rows = example()
+    rows[0]["reliability"].update(change)
+    with pytest.raises(ValueError, match=r"invalid|inconsistent"):
+        list(with_reliability(frames, map(json.dumps, rows)))
+
+
+def test_reliability_identity_and_loss():
+    frames, rows = example()
+    rows[-1]["reliability"]["right"] = rows[0]["reliability"]["right"]
+    with pytest.raises(ValueError, match="without a crop"):
+        list(with_reliability(frames, map(json.dumps, rows)))
+    rows[0]["index"] = 1
+    with pytest.raises(ValueError, match="mismatch"):
+        list(with_reliability(frames, map(json.dumps, rows)))

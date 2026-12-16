@@ -57,3 +57,9 @@ Use `--frames` for one JSON object per frame. Each row carries session, camera, 
 Use the complete `--frames` output without sampling. Pass its lines to `eyelevel_data.tracking.with_tracking(frames, rows)` before window selection. Consume the iterator to check lengths. Use `prepare_tracking(window)` to get the predicted, measured and crop arrays in time, eye, coordinate order. The result also contains the offset, quality, validity mask and per-frame records. Missing values are NaN. Loss and acquisition start new windows. Original labels remain available.
 
 `test_tracking_windows`, `test_tracking_identity`, `test_invalid_track` and `test_truncated_track` check exact rational times, indices, session, camera, eye order, validity and the reference interval.
+
+## Requirement: share track identity with frame checks
+
+### Scenario: read a tracking row with extra observations
+
+The [frame reliability](reliability.md) command includes the same tracking object and frame identity in each row. `test_reliability_identity_and_loss` checks that the common reader rejects a mismatched index before it attaches observations.

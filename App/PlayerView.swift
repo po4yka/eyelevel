@@ -62,6 +62,7 @@ struct PlayerView: View {
 
     @ViewBuilder
     private func diagnostics(_ timeline: PlayerTimeline) -> some View {
+        if let report = model.frame?.reliability { ReliabilityPanel(report: report) }
         if let report = model.frame?.tracking { TrackingPanel(report: report) }
         if let frame = model.frame, let irises = frame.irises {
             IrisPanel(

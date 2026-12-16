@@ -5,6 +5,7 @@ import Vision
 enum PlayerMode: String, CaseIterable {
     case source = "Source"
     case vision = "Vision"
+    case reliability = "Frame reliability"
     case tracking = "Eye tracking"
     case irises = "Iris detector"
     case blinks = "Blink detector"
@@ -29,6 +30,7 @@ struct PlayerFrame: Sendable {
     var blink: BlinkReading?
     var alignment: AlignmentReport?
     var unavailable: String?
+    var reliability: ReliabilityReport?
     var tracking: TrackingReport?
 }
 
@@ -37,6 +39,7 @@ actor PlayerEngine {
     private var recording: RecordedVideo?
     private var movie: MovieVideo?
     private var renderer: PlayerRenderer?
+    private var reliability: PlayerReliability?
     private let tracker = PlayerTracking()
     private var iris = PlayerIris()
     private var blinks = BlinkDetector(input: .vision)
@@ -44,6 +47,7 @@ actor PlayerEngine {
     private var previous: Int?
 
     func open(_ url: URL) async throws -> PlayerTimeline {
+        reliability = nil
         tracker.reset()
         iris = PlayerIris()
         blinks = BlinkDetector(input: .vision)
@@ -80,7 +84,9 @@ actor PlayerEngine {
         let decoded = hostSeconds()
         resetInactive(mode)
         var frame = PlayerFrame(index: index, source: source, decodeMS: (decoded - start) * 1000)
-        if mode == .tracking {
+        if mode == .reliability {
+            frame = try await inspector().inspect(frame, timeline: timeline)
+        } else if mode == .tracking {
             let result = try await tracker.process(source, index: index, timeline: timeline)
             frame.output = result.image
             frame.alignment = result.alignment
@@ -110,6 +116,13 @@ actor PlayerEngine {
         return frame
     }
 
+    private func inspector() -> PlayerReliability {
+        if let reliability { return reliability }
+        let value = PlayerReliability()
+        reliability = value
+        return value
+    }
+
     private func detect(_ mode: PlayerMode, source: CGImage, eyes: [[CGPoint]], index: Int, timeline: PlayerTimeline)
         -> (IrisFrame?, BlinkReading?)
     {
@@ -126,6 +139,7 @@ actor PlayerEngine {
     }
 
     private func resetInactive(_ mode: PlayerMode) {
+        if mode != .reliability { reliability = nil }
         if mode != .tracking { tracker.reset() }
         if !mode.normalizes { normalization.reset() }
         if mode != .irises { iris = PlayerIris() }

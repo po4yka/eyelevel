@@ -82,3 +82,14 @@ Benchmarks/Player/PlayerEngine.swift docs/specs/tracking.md
 Benchmarks/Player/PlayerTracking.swift docs/specs/tracking.md
 Training/eyelevel_data/tracking.py docs/specs/tracking.md
 Training/tests/test_tracking.py docs/specs/tracking.md
+Runtime/Reliability/ docs/specs/reliability.md
+Tests/RuntimeTests/Reliability docs/specs/reliability.md
+App/Reliability docs/specs/reliability.md
+App/EyelevelApp.swift docs/specs/reliability.md
+App/PlayerView.swift docs/specs/reliability.md
+App/TrackingCheck.swift docs/specs/reliability.md
+Benchmarks/Player/PlayerEngine.swift docs/specs/reliability.md
+Benchmarks/Player/PlayerReliability.swift docs/specs/reliability.md
+Training/eyelevel_data/reliability.py docs/specs/reliability.md
+Training/eyelevel_data/tracking.py docs/specs/reliability.md
+Training/tests/test_reliability.py docs/specs/reliability.md
