@@ -8,8 +8,8 @@ final class FormatCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     private let onFrame: @Sendable (CMSampleBuffer) -> Void
     private let onDrop: @Sendable (Double) -> Void
 
-    /// True when the camera holds the frame rate of the source profile in this format.
-    let holdsFrameRate: Bool
+    /// The device accepted both frame durations. Delivery cadence is a separate measurement.
+    let rateConfigured: Bool
 
     init(
         _ format: AVCaptureDevice.Format, of device: AVCaptureDevice,
@@ -33,10 +33,15 @@ final class FormatCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
             try session.attach(input, output: output)
             // Keep the lock until the session runs so the preset cannot replace the format.
             device.activeFormat = format
+            let configured = CameraCapture.setRate(device)
             session.startRunning()
+            rateConfigured = configured && CameraCapture.rateMatches(device)
+            guard device.activeFormat == format else {
+                session.stopRunning()
+                throw CaptureError.session("The camera changed the requested survey format.")
+            }
         }
         guard session.isRunning else { throw CaptureError.session("The camera session did not start.") }
-        holdsFrameRate = CameraCapture.holdFrameRate(of: device)
         super.init()
         output.setSampleBufferDelegate(self, queue: queue)
     }

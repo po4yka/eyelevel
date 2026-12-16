@@ -71,11 +71,8 @@ final class DeviceSource: NSObject, CMIOExtensionDeviceSource, @unchecked Sendab
     )
 
     private let queue = DispatchQueue(label: "eyelevel.extension.device")
-    private var producerID: UUID?
-    /// The client whose buffers the consume loop reads.
-    private var consumingID: UUID?
-    /// Each start and stop of the sink makes a new generation. A read loop of an old generation stops.
-    private var sinkGeneration = 0
+    private var sink = SinkLifecycle()
+    private var clientObservation: NSKeyValueObservation?
     private var viewers = 0
     private var lastProducerFrame: UInt64 = 0
     /// The kind of the last frame that the source stream sent. A neutral frame has the time of its send, and a producer frame has the time of its capture, which is earlier. Thus a change of the kind is a discontinuity of time.
@@ -119,6 +116,9 @@ final class DeviceSource: NSObject, CMIOExtensionDeviceSource, @unchecked Sendab
         do {
             try device.addStream(sourceStream)
             try device.addStream(sinkStream)
+            clientObservation = sinkStream.observe(\.streamingClients) { [weak self] _, _ in
+                self?.queue.async { [weak self] in self?.reconcileSink() }
+            }
         } catch {
             fatalError("Cannot add the streams: \(error.localizedDescription)")
         }
@@ -152,11 +152,8 @@ final class DeviceSource: NSObject, CMIOExtensionDeviceSource, @unchecked Sendab
         )
         guard direction == .sink else { return true }
         return queue.sync {
-            let owner = producerID ?? consumingID
-            let accepted = owner == nil || owner == client.clientID
-            if accepted {
-                producerID = client.clientID
-            } else {
+            let accepted = sink.authorize(client.clientID)
+            if !accepted {
                 log.error("Rejected a second sink producer: pid \(client.pid)")
             }
             return accepted
@@ -187,51 +184,36 @@ final class DeviceSource: NSObject, CMIOExtensionDeviceSource, @unchecked Sendab
                     neutralTimer = nil
                 }
             case .sink:
-                reconcileSink()
+                reconcileSink(stopped: true)
             @unknown default:
                 break
             }
         }
     }
 
-    /// Sets the consume loop from the clients that stream now. The start and stop events of a producer that stops and starts quickly can arrive in a different order than its requests, so the event is not the state.
-    private func reconcileSink() {
+    /// Read the current list on the device queue. A list change and a start can arrive in either order.
+    private func reconcileSink(stopped: Bool = false) {
         let clients = sinkStream.streamingClients
-        let owner = producerID ?? consumingID
-        guard let client = clients.first(where: { owner == nil || $0.clientID == owner }) else {
-            log.info("Sink: no producer streams, \(clients.count) clients")
-            producerID = nil
-            consumingID = nil
-            sinkGeneration += 1
-            return
-        }
-        producerID = client.clientID
-        guard consumingID != client.clientID else { return }
+        guard let owner = sink.reconcile(streaming: clients.map(\.clientID), stopped: stopped),
+            let client = clients.first(where: { $0.clientID == owner })
+        else { return }
         log.info("Sink: read from pid \(client.pid)")
         publication = PublicationWindow()
-        consumingID = client.clientID
-        sinkGeneration += 1
-        consume(from: client, generation: sinkGeneration)
+        consume(from: client, generation: sink.generation)
     }
 
-    /// A producer that exits without a stop must not keep the sink.
     func clientDisconnected(_ clientID: UUID) {
-        queue.async { [self] in
-            guard producerID == clientID || consumingID == clientID else { return }
-            producerID = nil
-            consumingID = nil
-            sinkGeneration += 1
-        }
+        queue.async { [self] in sink.disconnect(clientID) }
     }
 
     // MARK: Frames
 
     private func consume(from client: CMIOExtensionClient, generation: Int) {
-        guard generation == sinkGeneration else { return }
+        guard generation == sink.generation else { return }
         sinkStream.consumeSampleBuffer(from: client) { [self] buffer, sequenceNumber, _, _, error in
             nonisolated(unsafe) let buffer = buffer
             queue.async { [self] in
-                guard generation == sinkGeneration else { return }
+                guard generation == sink.generation else { return }
                 guard let buffer else {
                     if let error { log.debug("Sink read: \(error.localizedDescription, privacy: .public)") }
                     // No buffer is ready. Ask again after a short time, so that an empty sink does not spin.

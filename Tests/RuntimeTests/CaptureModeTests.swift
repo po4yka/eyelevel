@@ -6,7 +6,9 @@ import Testing
 struct CaptureModeTests {
     @Test("Resolve a camera by identifier and a format by the original device index")
     func selection() throws {
-        let cameras = [CameraChoice(id: "a", name: "USB"), CameraChoice(id: "b", name: "USB")]
+        let cameras = [
+            CameraChoice(id: "a", name: "USB", builtIn: false), CameraChoice(id: "b", name: "USB", builtIn: false),
+        ]
         let formats: [CaptureSize?] = [nil, .fullHD, .hd, .fullHD]
         let request = try CaptureRequest(arguments: ["--camera", "b", "--format", "1920x1080:3"])
         #expect(try request.camera(in: cameras) == cameras[1])
@@ -19,8 +21,20 @@ struct CaptureModeTests {
         #expect(try standard.mode.select(from: formats) == 2)
         #expect(throws: CaptureError.self) { try standard.mode.select(from: [nil, .fullHD]) }
         #expect(throws: CaptureError.self) {
-            try standard.camera(in: [CameraChoice(id: VirtualCamera.deviceID.uuidString, name: "Eyelevel")])
+            try standard.camera(in: [
+                CameraChoice(id: VirtualCamera.deviceID.uuidString, name: "Eyelevel", builtIn: false)
+            ])
         }
+    }
+
+    @Test("The built-in selector never falls back to a different camera")
+    func builtInOnly() throws {
+        let request = try CaptureRequest(arguments: ["--camera", "built-in"])
+        let external = CameraChoice(id: "built-in", name: "FaceTime HD Camera", builtIn: false)
+        let internalCamera = CameraChoice(id: "internal", name: "FaceTime HD Camera", builtIn: true)
+        #expect(try request.camera(in: [external, internalCamera]) == internalCamera)
+        #expect(throws: CaptureError.self) { try request.camera(in: [external]) }
+        #expect(throws: CaptureError.self) { try request.camera(in: []) }
     }
 
     @Test("A malformed selection cannot silently select the default camera or format")

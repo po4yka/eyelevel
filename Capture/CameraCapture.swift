@@ -3,6 +3,7 @@
 struct CameraChoice: Identifiable, Hashable {
     let id: String
     let name: String
+    let builtIn: Bool
 }
 
 /// Captures frames from one physical camera and gives each sample buffer to `onFrame` on the capture queue.
@@ -11,6 +12,7 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     private let queue = DispatchQueue(label: "eyelevel.capture", qos: .userInteractive)
     private let onFrame: FrameReceiver
     private let onDrop: (@Sendable (CMSampleBuffer) -> Void)?
+    private var direct: BuiltInStream?
     private var device: AVCaptureDevice?
     private var monitor = CaptureMonitor()
     private var notifications: [NSObjectProtocol] = []
@@ -40,21 +42,27 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     }
 
     /// The physical cameras. The virtual camera of this project is not a capture input.
-    static func cameras() -> [CameraChoice] {
+    static func cameras(builtInOnly: Bool = false) -> [CameraChoice] {
         AVCaptureDevice.DiscoverySession(
-            deviceTypes: [.builtInWideAngleCamera, .external, .continuityCamera], mediaType: .video,
+            deviceTypes: builtInOnly
+                ? [.builtInWideAngleCamera] : [.builtInWideAngleCamera, .external, .continuityCamera],
+            mediaType: .video,
             position: .unspecified
         )
         .devices
         .filter { $0.uniqueID != VirtualCamera.deviceID.uuidString }
         // The built-in camera is first, so that it is the default selection.
         .sorted { $0.deviceType == .builtInWideAngleCamera && $1.deviceType != .builtInWideAngleCamera }
-        .map { CameraChoice(id: $0.uniqueID, name: $0.localizedName) }
+        .map {
+            CameraChoice(id: $0.uniqueID, name: $0.localizedName, builtIn: $0.deviceType == .builtInWideAngleCamera)
+        }
     }
 
     private var size = CaptureSize.hd
     private(set) var configuration = ""
     private(set) var firstFrame = ""
+    private var dropped = 0
+    private(set) var dropReport = ""
 
     func start(cameraID: String, mode: CaptureMode = CaptureMode()) throws {
         finalStatus = nil
@@ -64,6 +72,46 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         let formats = device.formats
         let index = try mode.select(from: formats.map(CaptureMode.available))
         let format = formats[index]
+        size = mode.size
+        firstFrame = ""
+        dropped = 0
+        dropReport = ""
+        self.device = device
+        observe(device)
+        do {
+            if BuiltInStream.supports(
+                builtIn: device.deviceType == .builtInWideAngleCamera,
+                pixelFormat: format.formatDescription.mediaSubType.rawValue,
+                needsDropCallbacks: onDrop != nil, effects: BuiltInStream.needsSystemEffects)
+            {
+                try startDirect(format, on: device)
+            } else {
+                try startSession(format, on: device)
+            }
+        } catch {
+            stop()
+            throw error
+        }
+        configuration =
+            "active \(size.rawValue):\(index), device subtype \(format.formatDescription.mediaSubType.rawValue), min/max duration \(device.activeVideoMinFrameDuration.seconds)/\(device.activeVideoMaxFrameDuration.seconds) s"
+        configuration += direct == nil ? ", AVFoundation" : ", Core Media IO"
+        if case .failed(let reason) = status {
+            stop()
+            throw CaptureError.session(reason)
+        }
+    }
+
+    private func startDirect(_ format: AVCaptureDevice.Format, on device: AVCaptureDevice) throws {
+        observations.append(
+            device.observe(\.isSuspended, options: [.initial, .new]) { [monitor] camera, _ in
+                monitor.interrupt(camera.isSuspended)
+            })
+        try activate(format, on: device) {
+            direct = try BuiltInStream(uid: device.uniqueID, queue: queue) { [weak self] in self?.receiveDirect($0) }
+        }
+    }
+
+    private func startSession(_ format: AVCaptureDevice.Format, on device: AVCaptureDevice) throws {
         let input = try AVCaptureDeviceInput(device: device)
         let output = AVCaptureVideoDataOutput()
         output.alwaysDiscardsLateVideoFrames = true
@@ -72,31 +120,17 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
             kCVPixelBufferMetalCompatibilityKey as String: true,
         ]
         try session.attach(input, output: output)
-        size = mode.size
-        firstFrame = ""
-        self.device = device
-        observe(device)
-        do {
-            try activate(format, on: device)
-        } catch {
-            stop()
-            throw error
-        }
-        configuration =
-            "active \(size.rawValue):\(index), device subtype \(format.formatDescription.mediaSubType.rawValue), min/max duration \(device.activeVideoMinFrameDuration.seconds)/\(device.activeVideoMaxFrameDuration.seconds) s"
+        try activate(format, on: device) { session.startRunning() }
         output.setSampleBufferDelegate(self, queue: queue)
-        if case .failed(let reason) = status {
-            stop()
-            throw CaptureError.session(reason)
-        }
     }
 
-    private func activate(_ format: AVCaptureDevice.Format, on device: AVCaptureDevice) throws {
+    private func activate(_ format: AVCaptureDevice.Format, on device: AVCaptureDevice, start: () throws -> Void) throws
+    {
         try device.lockForConfiguration()
         defer { device.unlockForConfiguration() }
         device.activeFormat = format
         guard Self.setRate(device) else { throw CaptureError.cannotConfigure }
-        session.startRunning()
+        try start()
         guard device.activeFormat == format, Self.rateMatches(device) else {
             throw CaptureError.session("The session changed the capture format or frame duration.")
         }
@@ -104,7 +138,7 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
 
     /// Read only from the owner of the session.
     var status: CaptureMonitor.Status {
-        monitor.status(running: session.isRunning, now: ProcessInfo.processInfo.systemUptime)
+        monitor.status(running: direct != nil || session.isRunning, now: ProcessInfo.processInfo.systemUptime)
     }
 
     var observedEffects: [String: Bool] { monitor.effects }
@@ -141,20 +175,14 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     }
 
     /// Without this, the camera can decrease its frame rate for a longer exposure in low light. Returns false when the active format does not support the frame duration of the source profile.
-    static func holdFrameRate(of device: AVCaptureDevice) -> Bool {
-        guard (try? device.lockForConfiguration()) != nil else { return false }
-        defer { device.unlockForConfiguration() }
-        return setRate(device)
-    }
-
-    private static func setRate(_ device: AVCaptureDevice) -> Bool {
+    static func setRate(_ device: AVCaptureDevice) -> Bool {
         guard CaptureMode.supportsRate(device.activeFormat) else { return false }
         device.activeVideoMinFrameDuration = VirtualCamera.frameDuration
         device.activeVideoMaxFrameDuration = VirtualCamera.frameDuration
         return rateMatches(device)
     }
 
-    private static func rateMatches(_ device: AVCaptureDevice) -> Bool {
+    static func rateMatches(_ device: AVCaptureDevice) -> Bool {
         device.activeVideoMinFrameDuration == VirtualCamera.frameDuration
             && device.activeVideoMaxFrameDuration == VirtualCamera.frameDuration
     }
@@ -167,7 +195,7 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     }
 
     /// The capture timestamps are on the host clock. A measurement compares them with host times.
-    var usesHostClock: Bool { session.synchronizationClock == CMClockGetHostTimeClock() }
+    var usesHostClock: Bool { direct != nil || session.synchronizationClock == CMClockGetHostTimeClock() }
 
     /// The state of the macOS video effects on the camera that captures.
     var effects: [String: Bool] { device.map(Self.effects) ?? [:] }
@@ -205,6 +233,15 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         notifications = []
         for observation in observations { observation.invalidate() }
         observations = []
+        if let direct {
+            let result = direct.stop()
+            if result != noErr { monitor.fail("Cannot stop camera input (\(result)).") }
+            dropReport =
+                "missing input sequence numbers: " + (direct.continuity.missing.map(String.init) ?? "unavailable")
+            self.direct = nil
+        } else {
+            dropReport = "capture drops of the complete run: \(dropped)"
+        }
         session.stopRunning()
         session.inputs.forEach(session.removeInput)
         session.outputs.forEach(session.removeOutput)
@@ -214,6 +251,23 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     }
 
     func captureOutput(_: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from _: AVCaptureConnection) {
+        accept(sampleBuffer)
+    }
+
+    private func receiveDirect(_ sample: CMSampleBuffer) {
+        guard monitor.failureReason == nil else { return }
+        guard !BuiltInStream.needsSystemEffects else {
+            monitor.fail("A system video effect was enabled. Restart the stream to use it.")
+            return
+        }
+        guard BuiltInStream.hostTimeMatches(sample) else {
+            monitor.fail("The built-in camera timestamp does not match the host clock.")
+            return
+        }
+        accept(sample)
+    }
+
+    private func accept(_ sampleBuffer: CMSampleBuffer) {
         guard let buffer = sampleBuffer.imageBuffer else { return onFrame(sampleBuffer) }
         guard size.accepts(buffer) else {
             monitor.fail(
@@ -230,6 +284,7 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     }
 
     func captureOutput(_: AVCaptureOutput, didDrop sampleBuffer: CMSampleBuffer, from _: AVCaptureConnection) {
+        dropped += 1
         onDrop?(sampleBuffer)
     }
 }

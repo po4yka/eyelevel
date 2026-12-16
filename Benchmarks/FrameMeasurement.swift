@@ -69,6 +69,7 @@ struct FrameMeasurement {
             "new client frames in each \(Int(window)) s window: \(client.counts), longest gap between new client frames or an edge of the window: \(gap)",
             // The footprint of the process includes these records.
             "records of the measurement in the complete run: \(published.count) published frames, \(received.count) client frames",
+            captureStart(start),
             "stage, ms: p50 / p95 / p99 / max",
             line("capture timestamp to capture callback", frames.values.map { $0.arrival - $0.timestamp.seconds }),
             line(
@@ -95,6 +96,18 @@ struct FrameMeasurement {
                 : "FAIL: the client frames do not agree with the published frames",
         ].joined(separator: "\n")
         return MeasurementReport(text: text, valid: client.valid)
+    }
+
+    private func captureStart(_ start: Double) -> String {
+        guard let first = published.values.min(by: { $0.arrival < $1.arrival }), first.arrival < start else {
+            return "no published frame before the window"
+        }
+        let startup = published.values.filter { $0.arrival < start }
+        let delay = (first.arrival - first.timestamp.seconds) * 1000
+        return String(format: "first published capture to callback %.2f ms", delay)
+            + "\n"
+            + line(
+                "warm-up capture to callback (ms p50/p95/p99/max)", startup.map { $0.arrival - $0.timestamp.seconds })
     }
 
     private func publicationReport(_ matched: [(PublishedFrame, Double)]) -> String {

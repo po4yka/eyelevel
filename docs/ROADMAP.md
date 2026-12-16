@@ -2,7 +2,7 @@
 
 This document lists the work stages, the open decisions, and the risks. Requirements are in [REQUIREMENTS.md](REQUIREMENTS.md). The design is in [ARCHITECTURE.md](ARCHITECTURE.md).
 
-**15 December 2026. Stage 0 is in progress.** The host publishes camera frames. The recorder captures one physical stream. The local test path writes and verifies three generated streams. The proxy graphs and the avatar proxy measure cost only. There is no trained model or gaze correction. The next step is to validate capture modes on the three cameras. The measured capture delay can exceed the publication budget before inference starts. See sections 2.1 and 2.2.
+**16 December 2026. Stage 0 is in progress.** The host publishes camera frames. The recorder captures one physical stream. The local test path writes and verifies three generated streams. The proxy graphs and the avatar proxy measure cost only. There is no trained model or gaze correction. Repeat capture checks under controlled light and validate the two external cameras separately. In the one-hour local run, capture alone exceeded the publication age limit. The CPU proxy generator also exceeded its p95 limit. See sections 2.1 and 2.2.
 
 ## 1. Rule for stage order
 
@@ -39,13 +39,13 @@ Use the following order. The numbers in parentheses refer to the work table belo
 | Step | Implementation and test | Exit condition |
 |---|---|---|
 | 0A. Select the capture mode (0.1, 0.9–0.11) | Select the camera and the device format for measurements and recordings. Check the active format, frame durations, delivered size and color. Keep the original resolution for recording and the crop. For higher resolution input, scale the complete composite or the bypass frame to the source profile | Each supported camera gives the selected mode in repeated runs. The recording retains the capture dimensions. A client receives the source profile in normal operation and bypass |
-| 0B. Isolate capture delay (0.1, 0.10–0.12) | Measure publication in the extension. Compare cold and warm starts, light, effects, resolution, eye size and memory. Check timestamps against a reference, Continuity Camera delay and direct USB capture from the Insta360 | Identify the cause of the variation or reproduce a device limit. Select a mode for each camera with the user |
+| 0B. Isolate capture delay (0.1, 0.10–0.12) | Check direct capture on the built-in camera in a long run. Measure publication in the extension. Compare cold and warm starts, light, effects, resolution, eye size and memory. Check timestamps against a reference, Continuity Camera delay and direct USB capture from the Insta360 | Identify the cause of the variation or reproduce a device limit. Select a mode for each camera with the user |
 | 0C. Test call clients (0.5, 0.6) | In each client of REQ-12, check discovery, color bars in each candidate format, effects, restart, bypass and screen sharing. Measure added delay with the protocol in REQUIREMENTS section 3.2 | Select the publication format with the user before the long runs. Record the delay for each client |
 | 0D. Test failures and recovery (0.4, 0.7, 0.8) | Exercise preview, two clients, a slow reader, full queues, late work, camera changes, disconnect, sleep with active work and producer restart. Toggle Center Stage and use the shortcut with another application in front. Count allocations and inferences | Verify frame identity, bounded work, the next published frame in bypass and recovery. Repeat the epoch tests with model state when it exists |
 | 0E. Verify the recorder (0.9, 0.13) | On explicit request, record one camera with and without targets. Check the time of display, answers, pixel hashes, compression, disk rate and drops. Add simultaneous streams with one session ID. Check alignment and drift with a flash at both ends | Verify all streams of a long trial without drops. Confirm storage, fixation compliance and the depth recording setup before collecting data |
 | 0F. Set the budgets (0.2, 0.3, 0.14) | Compare compute units in the frame path. Repeat the full call and screen sharing tests for each camera and power source under REQUIREMENTS section 3.1. Measure host, extension and ML memory separately, thermal state, frame gaps and delay | Agree on the estimator and generator budgets. Recheck the avatar estimate against that budget. Stop for a decision if the system path leaves too little time |
 
-**0A implementation.** The command line supports camera and format selection. The host has a Metal path for a larger capture frame. Hardware validation of these changes is pending. The default mode is provisional. No capture or publication decision is closed.
+**0A implementation.** The command line supports camera and format selection. The host has a Metal path for a larger capture frame. The built-in camera passed the size and color checks in section 2.2. The other devices and original-size recordings still need verification. The default mode is provisional. No capture or publication decision is closed.
 
 #### Camera-free work within stage 0
 
@@ -68,10 +68,10 @@ Use the following order. The numbers in parentheses refer to the work table belo
 14. Compare Metal color, transfer and downscale values with numerical references.
 15. Compare proxy calls under the four compute settings. Check finite values and the actual memory layout.
 16. Run the local matrix with `Scripts/check-local-video.sh` and the Release host. A run with no models covers Metal and bypass only.
-17. Stamp the extension send and measure age there. Report client correlation only if the transport preserves the stamp. Live validation is pending.
+17. Stamp the extension send and measure age there. Report client correlation only if the transport preserves the stamp. The built-in camera run confirmed stamp delivery in section 2.2.
 18. Run local delivery and replay regression tests in the unsigned CI build.
 
-The local path has no camera or extension. The implementations above have local checks. The installed extension, actual capture, real display flashes and hosted CI remain unverified. Local delivery does not close the call or capture criteria.
+The local path has no camera or extension. The implementations above have local checks. See section 2.2 for the installed extension and built-in capture. Real display flashes and hosted CI remain unverified. Local delivery does not close the call or capture criteria.
 
 #### Stage 0 work references
 
@@ -97,6 +97,77 @@ The Aspectus project publishes measurements of a similar system path on an M3 ma
 If the measured system path leaves a generator budget that is much smaller than the design budget, stop and decide with the user: a smaller generator, a lower frame rate, or a different pipeline structure. Do not start stage 1 training with a budget that is known to be wrong.
 
 ### 2.2. Stage 0 measured results
+
+**Stage 0A, 16 December 2026.** Signed Release host and active Camera Extension 14, Mac14,10, macOS 27.3, mains power, Low Power Mode off, one display, no call. The input was the built-in FaceTime HD Camera only. No frames or video files were saved. All seven device formats ran for 5 s each. The two candidate formats gave video-range 420v and Rec. 709 matrix, transfer and primaries. The device reported no Center Stage support.
+
+The system measurements selected 1280 × 720 at index 1 and 1920 × 1080 at index 0. Each mode ran once with the identity composite and once in bypass. Both active frame durations were 1/30 s. The host verified the input sizes. The local virtual camera client matched all 599 frames from the four 5 s windows after warm-up. The capture delegate reported zero drops. The extension publication stamp reached the client in each window. This test does not check the size of eyes or recorded frames.
+
+**Stage 0B, same setup.** The first Full HD survey had a capture p95 of 163.8 ms. A repeat before any timing change gave 77.9 ms. The survey now sets both frame durations before session start as the main stream does. It verifies the active format and distinguishes configured durations from measured delivery. A new survey without Metal, ML or the extension gave capture p95 of 70.4 ms at 720p and 70.5 ms at Full HD. Three other formats gave 23.2 to 27.4 FPS despite accepted durations.
+
+Four fresh processes ran Full HD, HD, HD and Full HD in that order. The first published frame reached the capture callback after 50.53 to 58.47 ms from its timestamp. After 10 s of warm-up, the four 8 s windows gave capture p50 of 71.19 to 72.66 ms and p95 of 77.17 to 87.35 ms. Publication age p95 was 81.55 to 93.78 ms. The virtual client checked the profile and matched 960 of 960 frames. No camera effect was active at the window ends.
+
+Capture alone exceeded the age limit in REQUIREMENTS section 3. The problem persists without downstream processing. The first Full HD outlier did not recur consistently. The measurements cannot separate sensor exposure, system processing and timestamp offset. Repeat with controlled light and an optical reference before choosing the capture mode. Do not subtract an estimated offset.
+
+**Stage 0B, built-in camera delivery, 16 December 2026.** Two processes read the same 720p camera at the same time. One used AVFoundation and published in bypass. The other read the Core Media IO input queue. Each sampled one timestamp per second. In a stable interval of 31 samples per reader, median capture age was 76.94 and 74.99 ms respectively. Across 14 samples per reader after the jump, the medians were 144.82 and 70.31 ms. The samples cover the same time intervals. They are not matched frame pairs. This isolates an extra delay in the AVFoundation delivery path. It does not identify the internal macOS operation. The delay also occurred without the Metal compatibility request.
+
+The host now [reads the native input queue](specs/virtual-camera.md#scenario-read-the-built-in-stream-without-a-conversion) for eligible built-in streams. It retains the capture timestamp and checks it against the host time. The format survey still measures AVFoundation. The following Release runs used the built-in FaceTime HD camera, extension 15 and a local client. Each run started with 10 s of warm-up. The measurement window was 60 s except for the 120 s run with `cpuAndGPU`. No frame or video was saved.
+
+| Input and path | Capture p50, ms | Capture p95, ms | Publication age p95, ms | Matched frames |
+|---|---:|---:|---:|---:|
+| 720p AVFoundation, bypass, before | 150.41 | 167.00 | 170.27 | 1796 / 1796 |
+| 720p Core Media IO, bypass | 70.97 | 75.45 | 78.71 | 1799 / 1799 |
+| 720p Core Media IO, untrained proxies with `cpuOnly` | 71.37 | 75.19 | 95.75 | 1799 / 1799 |
+| Full HD Core Media IO, identity composite | 71.42 | 75.26 | 82.62 | 1799 / 1799 |
+| 720p Core Media IO, untrained proxies with `cpuAndGPU` | 71.37 | 75.26 | 94.77 | 3599 / 3599 |
+
+The four direct runs had zero missing input sequence numbers, scheduler replacements and unknown client timestamps. The largest capture delay was 79.20 ms in the three 60 s windows and 91.64 ms in the 120 s window. A separate 6 s Full HD bypass check reached 187.09 ms and had two scheduler replacements in the complete run. The direct path removed the sustained extra delay in these tests. It does not prevent every stall.
+
+**Stage 0B stays open.** Capture alone still exceeds the publication age limit in [REQUIREMENTS](REQUIREMENTS.md) section 3. The earlier one-hour result below used AVFoundation. Repeat that run with direct input. Check system effects and suspend and resume on the machine. Use controlled light and an optical reference to separate exposure, device processing and timestamp offset. No physical lower bound or capture mode decision follows from these tests.
+
+**Stage 0D, same setup with the untrained proxies and `all`.** The host published 854 frames with 854 generator calls. A second local client read 87 frames. With a slow reader, the slow and normal clients read 49 and 86 frames. All three checks passed. The measuring client matched all 538 frames in its 18 s window. After a stop and restart at Full HD the measuring client matched all 150 frames in 5 s. A second client read 89 live frames. Three checks with the producer off each received 90 neutral frames. No call client ran.
+
+A separate [stress run](specs/virtual-camera.md#scenario-recover-from-delayed-inference-and-a-sink-refusal) delayed one prediction and refused one sink submission by design. The scheduler replaced two pending frames. The host published 583 normal frames and 30 bypass frames. It resumed inference. The measuring client matched 296 of 296 publications in its 10 s window. The longest gap was 144.9 ms. This run simulates a refusal. The local pool test exhausts the buffer pool. Neither proves saturation of the physical CMIO queue.
+
+**Stage 0F startup failure, build 14.** The sixth minute test at 720p with `all` failed. At sink startup the extension logged zero streaming clients immediately after authorization. It did not start the read loop. The host submitted six frames, then reported 2109 pool refusals. The client received only neutral frames in the window. This was a sink startup failure. The generator ran only six times. Exclude this run from backend comparisons.
+
+**Stage 0F, build 15, 16 December 2026.** The extension now observes the [streaming client list](specs/virtual-camera.md#scenario-the-sink-starts-before-the-client-list-changes). It keeps the authorized producer while the first list is empty. The pool limit is unchanged. Eight separate pattern producers and clients passed. The 720p run with `all` then matched all 1800 frames in its window. The failure did not recur in the matrix.
+
+The signed Release build used the same machine, camera, power and display as stage 0A. Each row is one 60 s window after 10 s of warm-up. Times are measured p95 in ms. Capture ends at the host callback. Preparation ends when the output buffer is ready. Age ends at the extension send. Client age ends at first receipt. Deliveries count new frames by client time. Gap is the maximum in ms. Peak is the sampled footprint of the host and measuring client together in MiB. The generator column uses untrained proxies.
+
+| Input | Mode | Capture | Preparation | Generator | Age | Client age | Deliveries | Gap | Peak |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1280x720 | bypass | 160.75 | 0.03 | — | 163.93 | 164.87 | 1796 | 46.9 | 310 |
+| 1280x720 | identity | 155.25 | 2.86 | — | 159.12 | 161.73 | 1798 | 116.4 | 303 |
+| 1280x720 | cpuOnly | 75.76 | 16.36 | 10.38 | 91.54 | 92.41 | 1800 | 55.2 | 313 |
+| 1280x720 | cpuAndGPU | 139.39 | 16.92 | 9.02 | 154.58 | 156.24 | 1799 | 133.8 | 335 |
+| 1280x720 | cpuAndNeuralEngine | 78.30 | 29.84 | 2.88 | 103.09 | 105.36 | 1800 | 67.7 | 319 |
+| 1280x720 | all | 69.26 | 28.88 | 14.29 | 97.33 | 98.77 | 1800 | 69.7 | 337 |
+| 1920x1080 | bypass | 80.98 | 2.36 | — | 85.82 | 87.84 | 1799 | 47.6 | 309 |
+| 1920x1080 | identity | 80.50 | 6.20 | — | 87.68 | 89.66 | 1800 | 53.4 | 318 |
+| 1920x1080 | cpuOnly | 71.27 | 20.05 | 8.29 | 91.55 | 92.58 | 1799 | 65.2 | 322 |
+| 1920x1080 | cpuAndGPU | 72.57 | 33.71 | 19.28 | 106.00 | 107.36 | 1799 | 69.6 | 343 |
+| 1920x1080 | cpuAndNeuralEngine | 75.23 | 37.76 | 2.26 | 110.49 | 112.47 | 1799 | 72.7 | 345 |
+| 1920x1080 | all | 77.07 | 31.66 | 2.89 | 105.55 | 107.60 | 1799 | 68.9 | 333 |
+
+The measuring client matched all 21,584 publications selected by host arrival. Window edges explain the difference from the delivery counts. No capture delegate reported a drop. The extension reported a maximum footprint of 6,603,232 bytes across 24 samples. With `cpuAndGPU`, startup prediction took 61.024 and 79.700 ms. The first frame took 4.742 and 4.635 ms in the generator at HD and Full HD respectively.
+
+All rows missed the publication age limit. The input delay varied even in bypass. Other builds ran on this machine. System swap increased by 2,808,676,352 bytes in the Full HD `cpuAndGPU` run. The Full HD `cpuAndNeuralEngine` run ended in the fair thermal state. Do not use these single runs to select the production backend. For the stability test use 720p with `cpuOnly`. It had the lowest preparation p95 among the 720p proxy runs and met the generator time limit.
+
+**One-hour local run, build 15, 16 December 2026.** The built-in camera supplied 720p to the untrained proxies with `cpuOnly`. The clock ran for 3600 s after a 10 s warm-up. The measuring client matched 107,654 of 107,654 publications in the window. There were no repeated or unknown timestamps, capture delegate drops or scheduler replacements. The mean was 29.90 FPS. All 60 complete minute windows met the throughput minimum with 1765 to 1801 new deliveries. The longest gap was 137.3 ms.
+
+| Stage | p50, ms | p95, ms | p99, ms | Maximum, ms |
+|---|---:|---:|---:|---:|
+| Capture timestamp to callback | 57.06 | 155.22 | 164.42 | 204.87 |
+| Proxy estimator | 2.59 | 3.37 | 3.89 | 16.18 |
+| Proxy generator | 6.62 | 12.45 | 15.07 | 19.90 |
+| Preparation | 11.37 | 18.35 | 21.52 | 40.66 |
+| Prepared buffer to extension send | 2.13 | 3.65 | 4.07 | 27.22 |
+| Capture timestamp to extension send | 72.83 | 170.43 | 181.09 | 215.39 |
+| Capture timestamp to client | 73.66 | 171.27 | 181.91 | 216.64 |
+
+All 61 thermal readings were nominal. The host and client process used 294 MiB at the window start and 327 MiB at the end. Its sampled peak was 350.3 MiB. The sampler saw zero pressure events and at most five consecutive increases. The extension reported 6,455,776 to 6,701,536 bytes in 119 complete blocks of 900 publications. The process includes timing records for the full run. These figures do not isolate the host or the ML working set.
+
+**Result.** Preparation, throughput and gap met their limits. Generator p95 and publication age p95 exceeded the limits in [REQUIREMENTS](REQUIREMENTS.md) section 3. In the same session, the median publication age in a block changed from about 159 ms to about 67 ms without a process restart. There was no light measurement or optical reference. The timestamp check validates agreement between the host, extension and client only. Keep the budget decision open. Repeat with controlled light and reduced competing load before any change to the model or frame rate. The local run does not cover a video call, screen sharing, battery power or the other cameras.
 
 **Local synthetic input, 15 December 2026.** Release host built without signing. The local sink received all frames in 12 short runs of 3 s each. Each capture size ran with the identity composite, bypass and the four compute settings of the untrained proxies. A first validation check rejected the aligned stride of a singleton axis on the Neural Engine path. The repeated runs used the corrected check. No camera, extension or call client ran. No capture or backend decision follows from these results.
 

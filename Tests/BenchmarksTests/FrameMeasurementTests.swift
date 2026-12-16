@@ -10,6 +10,19 @@ struct FrameMeasurementTests {
             enqueued: arrival + 0.02, gpuSeconds: 0, proxy: nil)
     }
 
+    @Test func captureStart() {
+        var run = FrameMeasurement()
+        run.publish(frame(CMTime(value: 11, timescale: 1), at: 11.01))
+        run.publish(frame(pts, at: 9.2))
+        run.publish(frame(CMTime(value: 10, timescale: 1), at: 10.05))
+        run.receive(CMTime(value: 11, timescale: 1), at: 11.2)
+        let report = run.report(start: 11.01, end: 71.01, window: 60)
+        #expect(report.valid)
+        #expect(report.text.contains("first published capture to callback 200.00 ms"))
+        #expect(report.text.contains("warm-up capture to callback (ms p50/p95/p99/max): 50.00 / 200.00"))
+        #expect(report.text.contains("capture timestamp to capture callback: 10.00"))
+    }
+
     @Test func duplicatePublication() {
         var run = FrameMeasurement()
         run.publish(frame(pts))

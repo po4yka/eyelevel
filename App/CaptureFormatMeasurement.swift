@@ -15,7 +15,7 @@ enum CaptureFormatMeasurement {
         print("MEASURED \(Date().formatted(.iso8601)), capture formats, \(seconds) s for each format")
         print(Conditions.fixed)
         print("start: \(Conditions().text)")
-        for camera in CameraCapture.cameras() {
+        for camera in CaptureRequest.surveyDevices() {
             guard let device = AVCaptureDevice(uniqueID: camera.id) else { continue }
             print("camera: \(camera.name), \(device.deviceType.rawValue), \(device.formats.count) formats")
             for format in FormatCapture.formats(of: device) {
@@ -64,10 +64,10 @@ enum CaptureFormatMeasurement {
         let onHostClock = capture.usesHostClock
         capture.stop()
         let result = frames.withLock { $0 }
-        return report(result, onHostClock: onHostClock, held: capture.holdsFrameRate)
+        return report(result, onHostClock: onHostClock, configured: capture.rateConfigured)
     }
 
-    private static func report(_ result: Frames, onHostClock: Bool, held: Bool) -> String {
+    private static func report(_ result: Frames, onHostClock: Bool, configured: Bool) -> String {
         func milliseconds(_ fraction: Double, of values: [Double]) -> String {
             FrameStatistics.percentile(values, fraction).map { String(format: "%.1f", $0 * 1000) } ?? "none"
         }
@@ -77,10 +77,10 @@ enum CaptureFormatMeasurement {
             String(format: "%.1f frames in 1 s", Double(result.window.arrivals.count) / result.window.duration),
             "longest gap \(milliseconds(1, of: [result.window.longestGap ?? 0])) ms",
             "dropped by the session \(result.window.dropped)",
-            "frame rate held \(held)",
+            "frame durations configured \(configured)",
             // The time is valid only when the capture timestamps are on the host clock.
             onHostClock
-                ? "capture timestamp to callback p50 / p95 \(milliseconds(0.5, of: times)) / \(milliseconds(0.95, of: times)) ms"
+                ? "capture timestamp to callback first / p50 / p95 \(milliseconds(1, of: Array(times.prefix(1)))) / \(milliseconds(0.5, of: times)) / \(milliseconds(0.95, of: times)) ms"
                 : "capture timestamps not on the host clock",
             "color \(result.color)",
         ].joined(separator: ", ")

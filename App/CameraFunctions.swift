@@ -19,7 +19,7 @@ enum CameraFunctions {
         print("AVFoundation has no zoom factor property on macOS: the SDK marks videoZoomFactor as not available.")
         let system = CMIOObjectID(kCMIOObjectSystemObject)
         let devices = values(of: system, kCMIOHardwarePropertyDevices, as: CMIOObjectID.self)
-        for camera in CameraCapture.cameras() {
+        for camera in CaptureRequest.surveyDevices() {
             guard let device = AVCaptureDevice(uniqueID: camera.id) else { continue }
             report(device, name: camera.name, id: camera.id, among: devices)
         }

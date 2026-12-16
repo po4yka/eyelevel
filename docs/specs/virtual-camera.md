@@ -87,6 +87,21 @@ Use `--list-cameras` to list local device IDs and candidate formats. The list do
 
 The host sets the active format and both frame durations under the configuration lock. It checks them after startup. The report gives the device subtype, active size, index, frame durations and the size and color of the first delivered frame. The recorder and the host request video-range bi-planar capture buffers. The device subtype can differ from the output buffer format.
 
+#### Scenario: use only the built-in camera
+
+- With `--camera built-in`, restrict discovery to the built-in wide-angle device type. Reject an empty selection. Do not match a device by its display name or by an external ID that equals the selector
+- The list, format survey and camera function report accept the same camera selector as the system measurement. With no selector these three commands list or examine all physical cameras
+- Tests: `CaptureModeTests.builtInOnly` and the hardware run with `--capture-formats 5 --camera built-in`
+
+#### Scenario: read the built-in stream without a conversion
+
+- For live publication and system measurements, use the Core Media IO input queue when the selected camera is built in and its native pixel format matches the source profile. Match the device by its exact ID. Keep AVFoundation for the format survey, recorders that need drop callbacks, external cameras and format conversion
+- Use AVFoundation if Center Stage, Portrait, Studio Light, background replacement or reaction gestures are enabled. If one becomes enabled during direct capture, stop delivery and tell the user to restart with the effect. Do not change system settings
+- Coalesce queue notifications on the serial capture queue. Transfer each buffer once to the same frame scheduler. On stop, stop the stream, remove the callback and drain the queue before the epoch changes. Treat device suspension as an interruption
+- Check each original presentation timestamp against the Core Media IO host time in nanoseconds. Allow one timestamp tick up to 10 microseconds for rounding. Fail on a missing or inconsistent clock. Do not shift the timestamp
+- Report the path and the count of missing input sequence numbers for direct capture. Report the count as unavailable if a sequence number is invalid or does not increase. For AVFoundation report delegate drops instead
+- Tests: `BuiltInStreamTests.selection`, `clock`, `gaps`, `unavailable`, `CaptureMonitorTests.health` and the built-in camera measurements in [ROADMAP.md](../ROADMAP.md) section 2.2
+
 #### Scenario: select a device with the same name as another device
 
 - When an ID and a format index are given, use only that device and index. Reject unknown IDs, Eyelevel itself, unsupported sizes, a wrong index or a mismatch between the index and size
@@ -210,13 +225,15 @@ These scenarios run without a camera. The tests are in `Tests/RuntimeTests/Frame
 
 The launch argument `--measure <seconds>` starts the host without a window. One process is the producer and a client of the virtual camera. The run fails when the capture timestamps are not on the host clock, so all times of a report are on one clock. The presentation timestamp links the times of the host and of the client for each frame. The report states the test conditions at the start and at the end of the window, and the thermal state after each minute and at the end. The arguments `--proxies <directory> <compute units>` put the proxy graphs into the frame path: [proxy-graphs.md](proxy-graphs.md). The argument `--bypass` starts the run in bypass. The measured values are in [ROADMAP.md](../ROADMAP.md) section 2.2.
 
+The measuring client rejects a missing image, an incorrect publication size or a pixel format outside the source profile. The system report gives the first published frame capture delay and the capture delay distribution before the window separately. It counts capture drops from the capture delegate separately from host outcomes. It samples the process footprint once per second and at the end. The process includes both the host and the measuring client. The count and samples include startup and shutdown.
+
 #### Scenario: measurement inputs and window boundaries
 
 - The modes `--measure`, `--pattern`, `--capture-formats` and `--eye-size` accept a finite positive duration of at most one day.
 - Match the full presentation time, including the epoch. Equivalent fractions identify the same time. Each publication must have a unique numeric time. Repeat deliveries count only once.
 - If a timestamp is invalid or the order of capture, callback, preparation, sink acceptance and first delivery is impossible, fail the run. Do not print negative latency statistics.
 - Count complete windows by their absolute deadlines. A delivery at a deadline belongs to the next window. Read the video effects and conditions before the final wait for client frames.
-- Tests: `BenchmarkDurationTests.duration` and `FrameMeasurementTests.duplicatePublication`, `preciseTimestamps`, `invalidOrder`, `absoluteDeadlines` and `endBeforeDrain`.
+- Tests: `BenchmarkDurationTests.duration` and `FrameMeasurementTests.duplicatePublication`, `preciseTimestamps`, `invalidOrder`, `absoluteDeadlines`, `endBeforeDrain` and `captureStart`.
 
 #### Scenario: a measurement window
 
@@ -308,7 +325,7 @@ The launch argument `--pattern <seconds>` starts the host without a window and w
 
 ### Requirement: the host measures each capture format
 
-The launch argument `--capture-formats <seconds for each format>` starts the host without a window. For each physical camera it uses one capture format for each frame size: the first format that supports the frame rate of the source profile. It asks for frames in the pixel format of the source profile and sets the frame durations as the capture of the stream does. Before each format it waits until the camera is connected, not suspended, and not in use by a different application. The window of a format starts at its first frame. The report gives, for each format, the pixel format of the camera format, the frame size that the camera supplied, the frames in one second, the longest gap, the frames that the session dropped, the capture timestamp to the callback at p50 and p95 when the timestamps are on the host clock, and the matrix, the primaries, and the transfer function of the first frame. It stores no frame. The measurement of the eye size uses the same capture.
+The launch argument `--capture-formats <seconds for each format>` starts the host without a window. For each physical camera it uses one capture format for each frame size: the first format that supports the frame rate of the source profile. It requests the source pixel format. It sets both frame durations before session start and checks the active format after start. The duration flag shows whether the device accepted and kept the settings at startup. Use delivered frame counts to check the actual rate. Before each format it waits until the camera is connected, not suspended, and not in use by a different application. The window of a format starts at its first frame. The report gives, for each format, the pixel format of the camera format, the frame size that the camera supplied, the frames in one second, the longest gap, the frames that the session dropped, the capture timestamp to the callback for the first frame and at p50 and p95 when the timestamps are on the host clock, and the matrix, the primaries, and the transfer function of the first frame. It stores no frame. The measurement of the eye size uses the same capture.
 
 #### Scenario: a run with the cameras
 
@@ -356,6 +373,12 @@ The launch argument `--eye-size <seconds for each format>` starts the host witho
 
 ### Requirement: one producer
 
+#### Scenario: the sink starts before the client list changes
+
+- Reserve the sink for the authorized producer. An empty list at start must not release the reservation. Observe changes of `streamingClients` and check the current list on the device queue
+- Start one read loop when the authorized client appears. Ignore duplicate events. Invalidate the loop on departure. A stop with no streaming producer or a disconnect releases a pending reservation
+- Tests: `SinkLifecycleTests.delayedClientList`, `stopAndDisconnect` and repeated runs of `--pattern` with `--check pattern`
+
 #### Scenario: a second producer
 
 - When one client is the producer and a different client starts the sink stream
@@ -382,6 +405,13 @@ The host gets the power messages of IOKit on its own queue, with no run loop. It
 ### Requirement: the clients do not change the work of the host
 
 REQ-12 of [REQUIREMENTS.md](../REQUIREMENTS.md). The host publishes each frame one time to the sink, and the extension sends it to each client. The host does not know the number of clients. A client that reads slowly loses frames itself: it does not delay the host or a different client. The client check `slow` is such a client: it holds each frame for 0.2 s.
+
+#### Scenario: recover from delayed inference and a sink refusal
+
+- Run `--measure 10 --camera built-in --proxies <directory> all --stress-path`. Start with bypass off. This mode requires the proxy graphs and is separate from performance measurements
+- Delay the return from prediction 330 by 110 ms on the inference queue. Refuse the sink submission for prediction 360. Switch to bypass after prediction 390 before it reaches the sink. End bypass after 30 accepted frames including the frame in work
+- Require pending frame replacement, one refusal, all 30 bypass frames, and at least 30 more predictions. Reject unexpected outcomes. The normal client checks still apply
+- Tests: `LocalPipelineTests.stressSequence`, `switchDuringGPUCompletion`, `slowConsumer` and the hardware run above
 
 #### Scenario: two clients
 
@@ -427,4 +457,4 @@ The extension stamps producer samples with the host time immediately before the 
 #### Scenario: the client receives a stamp
 
 - Reject publication before frame preparation or after client arrival. With no stamp, report the metric as unavailable
-- Test: `FrameMeasurementTests.publication`. Transfer through the installed extension remains untested
+- Test: `FrameMeasurementTests.publication`. The built-in camera run with extension 14 verified transfer to the measuring client

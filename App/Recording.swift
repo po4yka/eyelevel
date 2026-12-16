@@ -28,7 +28,7 @@ enum Recording {
         do {
             guard AVCaptureDevice.authorizationStatus(for: .video) == .authorized
             else { throw CaptureError.cameraNotFound }
-            let camera = try request.camera(in: CameraCapture.cameras())
+            let camera = try request.camera(in: request.devices())
             let session = try createSession(in: directory)
             let run = try RecordingRun(camera: camera, mode: request.mode, session: session, seconds: limits.seconds)
             if let targets = limits.targets { FixationRecording.run(run, session: session, targets: targets) }

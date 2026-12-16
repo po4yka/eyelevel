@@ -167,3 +167,30 @@ extension LocalPipelineTests {
         #expect(windows.gap == 120)
     }
 }
+
+extension LocalPipelineTests {
+    @Test func stressSequence() throws {
+        let pool = try LocalBuffers(size: .hd)
+        let sample = try sample(pool, 1)
+        let sink = LocalSink(checkPixels: false)
+        let bypass = BypassSwitch()
+        let stress = MeasurementStress(sink: sink, bypass: bypass)
+        #expect(throws: LocalFailure.self) { try stress.verify([:]) }
+        for prediction in 1...390 {
+            stress.observe("generator")
+            #expect(bypass.cause == (prediction == 390 ? .user : nil))
+            if prediction == 360 { #expect(!stress.enqueue(sample)) }
+        }
+        #expect(stress.enqueue(sample))
+        for _ in 1...30 {
+            #expect(bypass.cause == .user)
+            stress.observe("sink")
+        }
+        #expect(bypass.cause == nil)
+        for _ in 1...30 { stress.observe("generator") }
+        var results: [FrameOutcome: Int] = [.bypassed: 30, .published: 418, .sinkFull: 1, .replaced: 2]
+        try stress.verify(results)
+        results[.renderFailed] = 1
+        #expect(throws: LocalFailure.self) { try stress.verify(results) }
+    }
+}

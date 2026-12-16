@@ -53,7 +53,7 @@ struct CaptureMode {
             print("FAIL: no camera permission")
             exit(1)
         }
-        for camera in CameraCapture.cameras() {
+        for camera in CaptureRequest.surveyDevices() {
             guard let device = AVCaptureDevice(uniqueID: camera.id) else { continue }
             print("\(camera.name) --camera \"\(camera.id)\"")
             for (index, format) in device.formats.enumerated() {
@@ -98,8 +98,26 @@ struct CaptureRequest {
         }
     }
 
+    static func surveyDevices() -> [CameraChoice] {
+        do {
+            let request = try CaptureRequest(arguments: CommandLine.arguments)
+            let choices = request.devices()
+            return try request.cameraID == nil ? choices : [request.camera(in: choices)]
+        } catch {
+            print("FAIL: \(error.localizedDescription)")
+            exit(2)
+        }
+    }
+
+    func devices() -> [CameraChoice] {
+        CameraCapture.cameras(builtInOnly: cameraID == "built-in")
+    }
+
     func camera(in choices: [CameraChoice]) throws -> CameraChoice {
-        guard let camera = choices.first(where: { cameraID == nil || $0.id == cameraID }),
+        guard
+            let camera = choices.first(where: {
+                cameraID == "built-in" ? $0.builtIn : cameraID == nil || $0.id == cameraID
+            }),
             camera.id != VirtualCamera.deviceID.uuidString
         else { throw CaptureError.cameraNotFound }
         return camera
