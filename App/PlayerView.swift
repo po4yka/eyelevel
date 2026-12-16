@@ -22,6 +22,7 @@ struct PlayerView: View {
     var body: some View {
         VStack(spacing: 12) {
             header
+            if model.mode.normalizes { normalizationControls }
             ZStack {
                 Color.black
                 if let frame = model.frame {
@@ -54,6 +55,35 @@ struct PlayerView: View {
                 let path = CommandLine.arguments.dropFirst(flag + 1).first, !path.hasPrefix("-")
             {
                 model.open(URL(fileURLWithPath: path))
+            }
+        }
+    }
+
+    private var normalizationControls: some View {
+        HStack {
+            Toggle(
+                "Stabilize",
+                isOn: Binding(
+                    get: { model.settings.stabilize },
+                    set: { enabled in
+                        model.configure(.init(stabilize: enabled, profile: model.settings.profile))
+                    }))
+            Button("Lens profile…") {
+                let panel = NSOpenPanel()
+                panel.allowedContentTypes = [.json]
+                if panel.runModal() == .OK, let url = panel.url {
+                    model.configure(.init(stabilize: model.settings.stabilize, profile: url))
+                }
+            }
+            if let profile = model.settings.profile {
+                Button("Clear") { model.configure(.init(stabilize: model.settings.stabilize)) }
+                Text(profile.lastPathComponent).lineLimit(1).truncationMode(.middle)
+            } else {
+                Text("Estimated lens").foregroundStyle(.secondary)
+            }
+            Spacer()
+            if let report = model.frame?.alignment {
+                Text(report.details).monospacedDigit().font(.callout)
             }
         }
     }
@@ -102,8 +132,11 @@ struct PlayerView: View {
                     .modifier(PlayerZoom(zoom: zoom, focus: $focus))
             }
             if let output = frame.output {
-                image(output, title: model.mode == .proxy ? "Untrained proxy" : "Metal · crop and composite")
+                let title = model.mode == .proxy ? "Untrained proxy" : "Metal · crop and composite"
+                image(output, title: frame.alignment?.title ?? title)
                     .modifier(PlayerZoom(zoom: zoom, focus: $focus))
+            } else if let reason = frame.unavailable {
+                Text(reason).foregroundStyle(.white).frame(maxWidth: .infinity)
             }
         }
     }
@@ -220,6 +253,12 @@ private struct PlayerMarks: View {
                     let rect = CGRect(x: center.x - r, y: center.y - r, width: 2 * r, height: 2 * r)
                     context.stroke(Path(ellipseIn: rect), with: .color(.cyan), lineWidth: 1.5 / scale)
                 }
+            }
+            if let report = frame.alignment {
+                var boundary = Path()
+                boundary.addLines(report.outline)
+                boundary.closeSubpath()
+                context.stroke(boundary, with: .color(.green), lineWidth: 1.5 / scale)
             }
             for points in frame.eyes {
                 var line = Path()

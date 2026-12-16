@@ -43,3 +43,13 @@ Benchmarks/Player/ docs/specs/player.md
 Benchmarks/ReplaySource.swift docs/specs/player.md
 Recorder/FrameStreamReader.swift docs/specs/player.md
 Tests/BenchmarksTests/PlayerTests.swift docs/specs/player.md
+Runtime/Geometry/ docs/specs/normalization.md
+Render/NormalizedCrop docs/specs/normalization.md
+Benchmarks/Player/PlayerNormalization.swift docs/specs/normalization.md
+Benchmarks/Player/PlayerEngine.swift docs/specs/normalization.md
+Benchmarks/Player/PlayerModel.swift docs/specs/normalization.md
+App/NormalizationCheck.swift docs/specs/normalization.md
+App/PlayerView.swift docs/specs/normalization.md
+Tests/RenderTests/NormalizationTests.swift docs/specs/normalization.md
+Training/eyelevel_data/normalization.py docs/specs/normalization.md
+Training/tests/test_normalization.py docs/specs/normalization.md

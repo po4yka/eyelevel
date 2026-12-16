@@ -15,12 +15,20 @@ final class PlayerModel {
     private(set) var error: String?
     private(set) var mode = PlayerMode.source
     private var proxies: URL?
+    private(set) var settings = NormalizationOptions()
+
+    func configure(_ options: NormalizationOptions) {
+        settings = options
+        seek(index)
+    }
+
     var speed = 1.0
     var loop = false
     var lower = 0
     var upper = 0
 
     func open(_ file: URL) {
+        settings.profile = nil
         url = file
         timeline = nil
         loop = false
@@ -110,7 +118,7 @@ final class PlayerModel {
         var deadline = ContinuousClock.now
         while true {
             try Task.checkCancellation()
-            let result = try await engine.frame(target, mode: mode, proxies: proxies)
+            let result = try await engine.frame(target, mode: mode, proxies: proxies, settings: settings)
             try Task.checkCancellation()
             if deadline > .now { try await Task.sleep(until: deadline, clock: .continuous) }
             try Task.checkCancellation()

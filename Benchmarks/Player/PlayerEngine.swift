@@ -5,9 +5,14 @@ import Vision
 enum PlayerMode: String, CaseIterable {
     case source = "Source"
     case vision = "Vision"
+    case eyes = "Normalize eyes"
+    case face = "Normalize face"
+
     case metal = "Metal"
     case compare = "Compare"
     case proxy = "Core ML proxy"
+
+    var normalizes: Bool { self == .eyes || self == .face }
 }
 
 struct PlayerFrame: Sendable {
@@ -15,6 +20,8 @@ struct PlayerFrame: Sendable {
     let source: CGImage
     let output: CGImage?
     let eyes: [[CGPoint]]
+    let alignment: AlignmentReport?
+    let unavailable: String?
     let decodeMS: Double
     let processMS: Double
 }
@@ -24,9 +31,11 @@ actor PlayerEngine {
     private var recording: RecordedVideo?
     private var movie: MovieVideo?
     private var renderer: PlayerRenderer?
+    private var normalization = PlayerNormalization()
     private var previous: Int?
 
     func open(_ url: URL) async throws -> PlayerTimeline {
+        normalization.reset()
         recording = nil
         movie = nil
         renderer = nil
@@ -47,7 +56,9 @@ actor PlayerEngine {
         return video.timeline
     }
 
-    func frame(_ index: Int, mode: PlayerMode, proxies: URL? = nil) async throws -> PlayerFrame {
+    func frame(_ index: Int, mode: PlayerMode, proxies: URL? = nil, settings: NormalizationOptions = .init())
+        async throws -> PlayerFrame
+    {
         let start = hostSeconds()
         guard let timeline = movie?.timeline ?? recording?.timeline, timeline.times.indices.contains(index)
         else { throw LocalFailure("Frame outside the video.") }
@@ -64,22 +75,45 @@ actor PlayerEngine {
         let decoded = hostSeconds()
         var output: CGImage?
         var eyes = [[CGPoint]]()
-        if mode == .vision {
+        var alignment: AlignmentReport?
+        var unavailable: String?
+        if !mode.normalizes { normalization.reset() }
+        if mode == .vision || mode.normalizes {
             eyes = try await Self.landmarks(source)
-        } else if mode != .source {
-            if mode == .proxy && proxies == nil { throw LocalFailure("Select compiled proxy models.") }
-            let directory = mode == .proxy ? proxies : nil
-            if renderer?.directory != directory || renderer == nil {
-                renderer = try PlayerRenderer(directory: directory)
+            try Task.checkCancellation()
+            if mode.normalizes {
+                do {
+                    (output, alignment) = try normalization.process(
+                        source, contours: eyes,
+                        request: .init(
+                            region: mode == .eyes ? .eyes : .face, options: settings, index: index, timeline: timeline))
+                } catch let failure as GeometryFailure {
+                    normalization.reset()
+                    unavailable = failure.localizedDescription
+                }
             }
-            guard let renderer else { throw LocalFailure("Cannot start Metal.") }
-            if previous != index - 1 || timeline.gaps.contains(index) { renderer.pipeline.advanceEpoch() }
-            output = try render(renderer.process(image, at: timeline.times[index], context: context))
+        } else if mode != .source {
+            output = try process(image, index: index, timeline: timeline, mode: mode, proxies: proxies)
         }
-        previous = output == nil ? nil : index
+        if mode.normalizes || output == nil { previous = nil }
         return PlayerFrame(
-            index: index, source: source, output: output, eyes: eyes,
+            index: index, source: source, output: output, eyes: eyes, alignment: alignment, unavailable: unavailable,
             decodeMS: (decoded - start) * 1000, processMS: (hostSeconds() - decoded) * 1000)
+    }
+
+    private func process(_ image: CIImage, index: Int, timeline: PlayerTimeline, mode: PlayerMode, proxies: URL?) throws
+        -> CGImage
+    {
+        if mode == .proxy && proxies == nil { throw LocalFailure("Select compiled proxy models.") }
+        let directory = mode == .proxy ? proxies : nil
+        if renderer?.directory != directory || renderer == nil {
+            renderer = try PlayerRenderer(directory: directory)
+        }
+        guard let renderer else { throw LocalFailure("Cannot start Metal.") }
+        if previous != index - 1 || timeline.gaps.contains(index) { renderer.pipeline.advanceEpoch() }
+        let result = try render(renderer.process(image, at: timeline.times[index], context: context))
+        previous = index
+        return result
     }
 
     private func render(_ image: CIImage) throws -> CGImage {

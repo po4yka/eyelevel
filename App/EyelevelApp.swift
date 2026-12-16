@@ -5,10 +5,7 @@ import SwiftUI
 @main
 enum Main {
     static func main() {
-        if let flag = CommandLine.arguments.firstIndex(of: "--check-player") {
-            PlayerCheck.run(Array(CommandLine.arguments.dropFirst(flag + 1)))
-        }
-        if CommandLine.arguments.contains("--player") { PlayerApp.main() }
+        playerCommands()
         if LocalRun.requested(CommandLine.arguments) {
             LocalRun.run(Array(CommandLine.arguments.dropFirst()))
         }
@@ -34,6 +31,16 @@ enum Main {
             }
         }
         EyelevelApp.main()
+    }
+
+    @MainActor private static func playerCommands() {
+        if let flag = CommandLine.arguments.firstIndex(of: "--check-normalization") {
+            NormalizationCheck.run(Array(CommandLine.arguments.dropFirst(flag + 1)))
+        }
+        if let flag = CommandLine.arguments.firstIndex(of: "--check-player") {
+            PlayerCheck.run(Array(CommandLine.arguments.dropFirst(flag + 1)))
+        }
+        if CommandLine.arguments.contains("--player") { PlayerApp.main() }
     }
 
     private static func cameraCommands() {

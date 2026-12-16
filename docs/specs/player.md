@@ -50,3 +50,9 @@ For a movie with an adjacent `frames.csv`, verify the movie hash in the dataset 
 ### Scenario: compare the same frame
 
 Run `--check-player <path> [<path> ...]` on the host executable. The check opens each video, steps forward, seeks to the middle and end, then returns to the start. It checks the output time and dimensions and runs Vision. CI uses the synthetic stream. To exercise the proxy instead of the crop alone, put `--proxies <directory>` immediately after `--check-player`. A missing face is a valid result.
+
+## Requirement: inspect normalized eyes and face
+
+### Scenario: compare the source and a normalized region
+
+Use the [normalization modes](normalization.md) to inspect the current frame and its crop together. When Vision cannot supply both contours, show the source and a reason. The check `--check-normalization` exercises both modes without camera access.

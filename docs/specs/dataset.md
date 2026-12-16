@@ -80,3 +80,9 @@ Use `manifest.json` with a relative movie path, clip ID, group day, intent, spli
 - Reset on a new stream, a drop, a format change, a repeated timestamp or a gap. A gap exceeds 1.6 times the nominal interval for a recording or the median interval for a clip. Honor explicit clip gaps too.
 - Retain the actual interval and preceding drop times and reasons. Keep only complete windows. Start the stride again at each reset. Each window has a deterministic random generator for a given seed, epoch and anchor. Apply a transform consistently across the window.
 - Tests: `test_sequences`, `test_invalid_window`, `test_drop_and_planes`, `test_group`
+
+## Requirement: use auxiliary geometry in training
+
+### Scenario: keep missing observations in sequence
+
+`eyelevel_data.normalization.auxiliary_warps(source.read(), camera)` yields one frame and its [normalization](normalization.md) transform or `None` for each observation. Supply one camera for the displayed frame of one stream. The patch midpoint maps to the midpoint of the two corners. The transform can project points or sample an independently decoded, matching full sRGB frame. The eye patches alone cannot supply a face image. `test_sequence_preserves_loss_and_resets` checks the sequence contract.
