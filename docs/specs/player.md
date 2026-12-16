@@ -68,3 +68,9 @@ Select [Blink detector](blinks.md). Run **Scan Vision** and check the phase, gra
 ### Scenario: compare the measured centers with the source
 
 Select [Iris detector](irises.md). The magnified views and source must show the same centers. Turn off labels to hide the reference circles. The check `--check-irises` runs without camera access. A synthetic recording without a face must give no visible iris.
+
+## Requirement: inspect predicted and measured eye positions
+
+### Scenario: step through tracking loss
+
+Select [Eye tracking](tracking.md) and inspect the source and crop together. A lost track must remove the crop and both pairs of markers. Step back or start a new loop to acquire a new track. The tests `TrackingTests.lossRecoveryAndSeek` and `TrackingTests.reacquireAfterGap` check the frame results.

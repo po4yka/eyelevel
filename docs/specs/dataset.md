@@ -98,3 +98,9 @@ Join the [detector output](blinks.md) before window selection. Keep the result i
 ### Scenario: keep estimates separate from references
 
 Run the [iris detector](irises.md) on auxiliary patches before window selection. Keep the original label mask and the detector mask separate. The tests `test_packet_excludes_labels` and `test_project_and_mask` check the inputs and the sequence output.
+
+## Requirement: keep windows inside a continuous eye track
+
+### Scenario: read the tracking output of the player
+
+Attach the [tracking records](tracking.md) in frame order. Retain each missing observation. Reset the window on loss and acquisition. The tests `test_tracking_windows` and `test_tracking_identity` check window boundaries and frame identity.

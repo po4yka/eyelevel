@@ -1,0 +1,93 @@
+import Foundation
+
+enum TrackingCheck {
+    static func run(_ arguments: [String]) -> Never {
+        Task {
+            do {
+                let paths = arguments.filter { $0 != "--frames" && $0 != "--sample" }
+                guard !paths.isEmpty else { throw LocalFailure("Supply a movie or recording.") }
+                for path in paths {
+                    try await scan(
+                        URL(fileURLWithPath: path), frames: arguments.contains("--frames"),
+                        sample: arguments.contains("--sample"))
+                }
+                exit(0)
+            } catch {
+                FileHandle.standardError.write(Data("FAIL: \(error.localizedDescription)\n".utf8))
+                exit(1)
+            }
+        }
+        dispatchMain()
+    }
+
+    private struct Row: Encodable {
+        let session: String
+        let camera: String
+        let index: Int
+        let pts: Int64
+        let scale: Int32
+        let tracking: TrackingReport
+    }
+
+    private static func scan(_ url: URL, frames: Bool, sample: Bool) async throws {
+        let engine = PlayerEngine()
+        let timeline = try await engine.open(url)
+        let session = timeline.sessionID?.uuidString ?? url.deletingPathExtension().lastPathComponent
+        let camera = timeline.sessionID == nil ? "video" : url.lastPathComponent
+        let encoder = JSONEncoder()
+        let starts = (0...4).map { max(0, timeline.times.count - 48) * $0 / 4 }
+        var stats = TrackingStatistics()
+        for i in timeline.times.indices {
+            if sample && !starts.contains(where: { i >= $0 && i < $0 + 48 }) { continue }
+            let result = try await engine.frame(i, mode: .tracking)
+            guard let report = result.tracking else { throw LocalFailure("Missing tracking report.") }
+            if frames {
+                let time = timeline.times[i]
+                var data = try encoder.encode(
+                    Row(
+                        session: session, camera: camera, index: i,
+                        pts: time.value, scale: time.timescale, tracking: report))
+                data.append(10)
+                try FileHandle.standardOutput.write(contentsOf: data)
+            } else {
+                stats.append(report, milliseconds: result.processMS)
+            }
+        }
+        if !frames { print(stats.summary) }
+    }
+}
+
+private struct TrackingStatistics {
+    var total = 0
+    var vision = 0
+    var flow = 0
+    var acquired = 0
+    var recovered = 0
+    var losses = [String: Int]()
+    var offsets = [Double]()
+    var times = [Double]()
+
+    mutating func append(_ report: TrackingReport, milliseconds: Double) {
+        total += 1
+        if report.vision { vision += 1 }
+        if report.phase == .acquired { acquired += 1 }
+        if report.phase == .reacquired { recovered += 1 }
+        if let loss = report.reason { losses[loss.rawValue, default: 0] += 1 }
+        if report.support != nil, let offset = report.offset {
+            offsets.append(offset)
+            flow += 1
+        }
+        times.append(milliseconds)
+    }
+
+    private func distribution(_ values: [Double]) -> String {
+        let sorted = values.sorted()
+        guard !sorted.isEmpty else { return "n/a" }
+        return String(format: "%.2f/%.2f", sorted[sorted.count / 2], sorted[sorted.count * 95 / 100])
+    }
+
+    var summary: String {
+        "Frames \(total), flow \(flow), acquired \(acquired), recovered \(recovered), Vision \(vision), "
+            + "lost \(losses), offset px p50/p95 \(distribution(offsets)), processing ms p50/p95 \(distribution(times))"
+    }
+}

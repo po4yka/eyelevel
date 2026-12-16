@@ -73,3 +73,12 @@ Benchmarks/Player/PlayerIris.swift docs/specs/irises.md
 Benchmarks/Player/PlayerTimeline.swift docs/specs/irises.md
 Training/eyelevel_data/irises.py docs/specs/irises.md
 Training/tests/test_irises.py docs/specs/irises.md
+Runtime/Tracking/ docs/specs/tracking.md
+Tests/RuntimeTests/Tracking docs/specs/tracking.md
+App/Tracking docs/specs/tracking.md
+App/EyelevelApp.swift docs/specs/tracking.md
+App/PlayerView.swift docs/specs/tracking.md
+Benchmarks/Player/PlayerEngine.swift docs/specs/tracking.md
+Benchmarks/Player/PlayerTracking.swift docs/specs/tracking.md
+Training/eyelevel_data/tracking.py docs/specs/tracking.md
+Training/tests/test_tracking.py docs/specs/tracking.md

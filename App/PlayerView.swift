@@ -62,6 +62,7 @@ struct PlayerView: View {
 
     @ViewBuilder
     private func diagnostics(_ timeline: PlayerTimeline) -> some View {
+        if let report = model.frame?.tracking { TrackingPanel(report: report) }
         if let frame = model.frame, let irises = frame.irises {
             IrisPanel(
                 frame: irises, source: frame.source,
@@ -145,6 +146,9 @@ struct PlayerView: View {
             if let output = frame.output {
                 let title = model.mode == .proxy ? "Untrained proxy" : "Metal · crop and composite"
                 image(output, title: frame.alignment?.title ?? title)
+                    .overlay {
+                        if let report = frame.tracking { TrackingCropMarks(report: report) }
+                    }
                     .modifier(PlayerZoom(zoom: zoom, focus: $focus))
             } else if let reason = frame.unavailable {
                 Text(reason).foregroundStyle(.white).frame(maxWidth: .infinity)
@@ -280,6 +284,7 @@ private struct PlayerMarks: View {
                 boundary.closeSubpath()
                 context.stroke(boundary, with: .color(.green), lineWidth: 1.5 / scale)
             }
+            if let track = frame.tracking { TrackingPanel.draw(track, in: context, scale: scale) }
             if let irises = frame.irises { IrisPanel.draw(irises, in: context, scale: scale) }
             for points in frame.eyes {
                 var line = Path()
