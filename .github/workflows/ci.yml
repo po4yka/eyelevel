@@ -54,7 +54,6 @@ jobs:
         env:
           SKIP: spec-map
       - name: Python tests
-        if: hashFiles('Training/tests/**/test_*.py') != ''
         working-directory: Training
         run: uv run pytest
       - name: Export tests
@@ -82,12 +81,19 @@ jobs:
         run: >-
           xcodebuild -project Eyelevel.xcodeproj -scheme Eyelevel -derivedDataPath .build/TestData
           -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO test
-      - name: Exercise the local video path without camera access
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: Training/uv.lock
+      - name: Verify the dataset loader and the local video path without camera access
         run: |
           host=.build/TestData/Build/Products/Debug/Eyelevel.app/Contents/MacOS/Eyelevel
-          Scripts/check-local-video.sh "$host" 1
           root=$(mktemp -d)
           mkdir "$root/data"
           "$host" --synthetic-rig "$root/data/session"
           "$host" --verify-rig "$root/data/session"
+          printf '%s\n' '[{"path":"session","day":"2000-01-01","split":"auxiliary_only","fps":30}]' > "$root/data/catalog.json"
+          (cd Training && uv run --locked python -m eyelevel_data --recordings "$root/data/catalog.json" --split auxiliary_only)
+          Scripts/check-local-video.sh "$host" 1
           "$host" --measure 1 --source replay --stream "$root/data/session/a" --output local

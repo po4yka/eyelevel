@@ -1,0 +1,236 @@
+import hashlib
+import json
+from fractions import Fraction
+from pathlib import Path
+from uuid import uuid4
+
+import pytest
+
+from eyelevel_data import recordings, windows
+from eyelevel_data.files import Record
+
+SESSION = str(uuid4()).upper()
+
+
+def line(record: Record) -> bytes:
+    return json.dumps(record).encode() + b"\n"
+
+
+def write_stream(
+    folder: Path, *, fmt: bytes = b"420v", drop: bool = False, target: str = "none"
+) -> Record:
+    folder.mkdir(parents=True)
+    width = 2 if fmt.startswith(b"x") else 1
+    pixels = bytes(range(6 * width))
+    lines = b""
+    for i in range(4):
+        if i == 2 and drop:
+            lines += line(
+                {"dropped": {"presentationValue": 3, "presentationTimescale": 60, "reason": "late"}}
+            )
+        offset = i * len(pixels)
+        planes = [
+            {
+                "width": w,
+                "height": w,
+                "bytesPerRow": 2 * width,
+                "offset": offset + start * width,
+                "rawLength": length * width,
+                "storedLength": length * width,
+            }
+            for w, start, length in [(2, 0, 4), (1, 4, 2)]
+        ]
+        frame = {
+            "index": i,
+            "presentationValue": i,
+            "presentationTimescale": 30,
+            "hostSeconds": 10 + i / 30,
+            "pixelFormat": int.from_bytes(fmt, "big"),
+            "effects": {},
+            "attachments": {},
+            "planes": planes,
+            "sha256": hashlib.sha256(pixels).hexdigest(),
+        }
+        lines += line({"frame": frame})
+    end = {
+        "frames": 4,
+        "dropped": int(drop),
+        "sessionID": SESSION,
+        "bytes": len(pixels) * 4,
+        "targetsSHA256": target,
+        "indexSHA256": hashlib.sha256(lines + f"{SESSION}\n{target}\n".encode()).hexdigest(),
+    }
+    (folder / "frames.bin").write_bytes(pixels * 4)
+    (folder / "index.jsonl").write_bytes(lines + line({"end": end}))
+    return end
+
+
+def catalog(root: Path, folder: str = "cam") -> Path:
+    path = root / "catalog.json"
+    path.write_text(
+        json.dumps([{"path": folder, "day": "2026-01-01", "split": "train", "fps": 30}])
+    )
+    return path
+
+
+@pytest.mark.parametrize("fmt", [b"420v", b"420f", b"x420", b"xf20"])
+def test_drop_and_planes(tmp_path: Path, fmt: bytes):
+    root = tmp_path / "data"
+    write_stream(root / "cam", fmt=fmt, drop=True)
+    frames = list(recordings(catalog(root)).frames("train"))
+    assert frames[2].drops == ((Fraction(3, 60), "late"),)
+    assert [w.anchor.index for w in windows(frames, 2)] == [1, 3]
+    y, uv = frames[0].planes
+    assert y.shape == (2, 2)
+    assert uv.shape == (1, 1, 2)
+    assert y.tobytes() + uv.tobytes() == bytes(range(12 if fmt.startswith(b"x") else 6))
+
+
+def test_group(tmp_path: Path):
+    root = tmp_path / "data"
+    ends = [write_stream(root / "rig" / key) for key in "abc"]
+    path = root / "rig" / "session.json"
+    path.write_text(json.dumps({"sessionID": SESSION, "streams": ends}))
+    source = catalog(root, "rig")
+    data = recordings(source)
+    assert [w.anchor.stream.camera for w in windows(data.frames("train"), 4)] == list("abc")
+    assert len(list(data.frames("train", camera="a"))) == 4
+    ends[0]["bytes"] = 1000
+    path.write_text(json.dumps({"sessionID": SESSION, "streams": ends}))
+    with pytest.raises(ValueError, match="inconsistent"):
+        recordings(source)
+
+
+def test_split_leak(tmp_path: Path):
+    root = tmp_path / "data"
+    write_stream(root / "cam")
+    write_stream(root / "other")
+    path = catalog(root)
+    entry = json.loads(path.read_text())[0]
+    path.write_text(json.dumps([entry, dict(entry, path="other", split="test")]))
+    with pytest.raises(ValueError, match="session"):
+        recordings(path)
+
+
+@pytest.mark.parametrize("part", ["pixels", "metadata", "truncated", "end", "offset", "scale"])
+def test_invalid_stream(tmp_path: Path, part: str):
+    root = tmp_path / "data"
+    folder = root / "cam"
+    write_stream(folder)
+    path = folder / "index.jsonl"
+    raw = path.read_bytes()
+    if part == "pixels":
+        (folder / "frames.bin").write_bytes(bytes(24))
+    else:
+        changes = {
+            "metadata": raw.replace(b'"effects": {}', b'"effects": {"x": true}'),
+            "truncated": raw[:-1],
+            "end": raw + line({"end": {}}),
+            "offset": raw.replace(b'"offset": 0', b'"offset": 1'),
+            "scale": raw.replace(b'"presentationTimescale": 30', b'"presentationTimescale": 0'),
+        }
+        path.write_bytes(changes[part])
+    errors = {
+        "pixels": "frame 0 checksum",
+        "metadata": "index checksum",
+        "truncated": "incomplete",
+        "end": "after end",
+        "offset": "plane layout",
+        "scale": "invalid timestamp",
+    }
+    with pytest.raises(ValueError, match=errors[part]):
+        list(recordings(catalog(root)).frames("train"))
+
+
+def test_targets(tmp_path: Path):
+    root = tmp_path / "data"
+    header = {
+        "sessionID": SESSION,
+        "captureTimestampsOnHostClock": True,
+        "displayName": "Display",
+        "widthMillimeters": 100,
+        "heightMillimeters": 90,
+        "widthPoints": 10,
+        "heightPoints": 10,
+        "widthPixels": 10,
+        "heightPixels": 10,
+        "symbolPoints": 1,
+        "topInsetPoints": 0,
+    }
+    target = {"index": 0, "x": 0.5, "y": 0.5, "orientation": "left"}
+    start = {"kind": "shown", "target": target, "hostSeconds": 10.01}
+    stop = {"kind": "answered", "target": target, "answer": "right", "hostSeconds": 10.06}
+    raw = (
+        line({"session": header})
+        + line({"event": start})
+        + line({"event": stop})
+        + line({"end": 2})
+    )
+    write_stream(root / "cam", target=hashlib.sha256(raw).hexdigest())
+    path = root / "targets.jsonl"
+    path.write_bytes(raw)
+    data = recordings(catalog(root))
+    frames = list(data.frames("train"))
+    assert [f.labels["shown_at_callback"] for f in frames] == [None, target, None, None]
+    assert "answer" not in frames[1].labels["shown_at_callback"]
+    log = data.sources[0].targets
+    assert log
+    assert log.events[1]["answer"] == "right"
+    path.write_bytes(raw.replace(b"right", b"left"))
+    with pytest.raises(ValueError, match="checksum"):
+        recordings(catalog(root))
+
+
+def test_compressed_plane():
+    import ctypes
+    from io import BytesIO
+
+    from eyelevel_data.planes import decode
+
+    encode = ctypes.CDLL("/usr/lib/libcompression.dylib").compression_encode_buffer
+    encode.argtypes = [
+        ctypes.c_void_p,
+        ctypes.c_size_t,
+        ctypes.c_char_p,
+        ctypes.c_size_t,
+        ctypes.c_void_p,
+        ctypes.c_int,
+    ]
+    encode.restype = ctypes.c_size_t
+    raw = bytes(range(256)) * 16
+    buf = ctypes.create_string_buffer(len(raw))
+    size = encode(buf, len(raw), raw, len(raw), None, 0x801)
+    assert 0 < size < len(raw)
+    plane = {"storedLength": size, "rawLength": len(raw), "width": 64, "height": 64}
+    entry = {
+        "pixelFormat": int.from_bytes(b"420v", "big"),
+        "planes": [plane],
+        "sha256": hashlib.sha256(raw).hexdigest(),
+    }
+    assert decode(BytesIO(buf.raw), entry)[0].tobytes() == raw
+    plane["rawLength"] -= 1
+    with pytest.raises(ValueError, match="LZFSE"):
+        decode(BytesIO(buf.raw), entry)
+
+
+def test_day_leak(tmp_path: Path):
+    root = tmp_path / "data"
+    write_stream(root / "cam")
+    write_stream(root / "two")
+    idx = root / "two" / "index.jsonl"
+    lines = idx.read_bytes().splitlines(keepends=True)
+    end = json.loads(lines[-1])["end"]
+    session = str(uuid4()).upper()
+    end["sessionID"] = session
+    body = b"".join(lines[:-1])
+    end["indexSHA256"] = hashlib.sha256(body + f"{session}\nnone\n".encode()).hexdigest()
+    idx.write_bytes(body + line({"end": end}))
+    path = catalog(root)
+    entry = json.loads(path.read_text())[0]
+    other = dict(entry, path="two", split="validation")
+    path.write_text(json.dumps([entry, other]))
+    with pytest.raises(ValueError, match="day shared"):
+        recordings(path)
+    other["day"] = "2026-01-02"
+    path.write_text(json.dumps([entry, other]))
+    assert {f.stream.session for f in recordings(path).frames("validation")} == {session}

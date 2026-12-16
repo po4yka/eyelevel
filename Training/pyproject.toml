@@ -4,7 +4,9 @@ version = "0.0.0"
 description = "Data tools, PyTorch training, teacher pairs, and export for Eyelevel"
 requires-python = ">=3.13,<3.14"
 # PyTorch and the converters are not added yet: the environment split is an open decision (docs/DATA_AND_TRAINING.md section 12).
-dependencies = []
+dependencies = [
+    "numpy>=2.2,<3",
+]
 
 [dependency-groups]
 dev = [
@@ -75,4 +77,5 @@ exclude = [".venv", "**/__pycache__", "**/.ipynb_checkpoints"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
 addopts = ["-ra", "--strict-markers", "--strict-config"]

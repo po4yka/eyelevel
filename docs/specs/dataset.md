@@ -1,0 +1,82 @@
+# Dataset input
+
+## Intent
+
+Read local [recorder streams](recorder.md#format) and auxiliary eye crops in Python. Use the same sequence rules for both sources. See [data and training](../DATA_AND_TRAINING.md) sections 2, 4 and 9.
+
+## Invariants
+
+- Use a local directory under `data/`. The reader rejects known sync paths and links out of the input directory. It sends no data and the command prints only counts. The caller must check the volume and any custom sync rules.
+- Use one catalog for all splits. Keep all streams of a session and all sessions of a day together. Select a split explicitly. Do not use auxiliary labels as ground truth.
+- Each window ends at its last frame. No window crosses a stream boundary, reset or gap. Keep the original times and the order of the eyes. Do not interpolate, repeat frames or remove uncertain frames.
+- The reader keeps a window of pixels and the requested batch. It maps auxiliary crops read-only and reads timing and quality arrays for one clip at a time. Do not change the files during a read.
+
+## Non-goals
+
+This reader does not train a model, calibrate gaze, choose a split, decode a movie to RGB or synchronize cameras. It does not decide whether the user looked at a target. The auxiliary labels can use observations from later frames. Do not use them as causal model inputs.
+
+## Use
+
+Run these commands from `Training/` after `uv sync --locked`. The first command reads the local auxiliary dataset. The second reads a recorder catalog on macOS. Both commands verify the selected input to the end. Use `--day YYYY-MM-DD`, `--session ID` or `--camera NAME` to select a subset.
+
+```sh
+uv run python -m eyelevel_data --auxiliary ../data/auxiliary/legacy --split auxiliary_only --length 8 --stride 1
+uv run python -m eyelevel_data --recordings ../data/catalog.json --split train --length 8 --stride 4
+```
+
+The recorder catalog is a JSON array. Each relative path identifies one stream directory or a complete group with `session.json`. Supply the recording day and nominal frame rate. The stream supplies its session UUID. Allowed splits are `train`, `validation`, `test`, `evaluator` and `auxiliary_only`. Example entry for a single stream in a local catalog is shown below.
+
+```json
+[{"path":"recordings/session-01/camera","day":"2026-01-01","split":"train","fps":30}]
+```
+
+Use the following code to process auxiliary windows. The last batch can be short.
+
+```python
+from pathlib import Path
+from eyelevel_data import auxiliary, batches, prepare_eyes, windows
+
+data = auxiliary(Path("../data/auxiliary/legacy"))
+samples = windows(data.frames("auxiliary_only"), length=8, stride=4)
+for batch in batches(samples, 16, prepare_eyes):
+    for sequence in batch:
+        assert sequence.luma.shape == (8, 2, 64, 96)
+```
+
+## Requirements
+
+### Requirement: preserve auxiliary frame identity and uncertainty
+
+Use `manifest.json` with a relative movie path, clip ID, group day, intent, split, time base and SHA-256. The clip ID is the movie stem. Read the revised `frames.csv`, `eyes.npy`, `quality.npz` and the timestamps in `mesh.npz` beside each movie. Keep raw labels and the patch transform on each frame. The SHA-256 covers the movie only. Coordinate and shape checks cannot detect all edits to derived data.
+
+#### Scenario: process a clip with missing labels
+
+- Given an unknown eye state and a missing patch, keep the sample in the sequence. Return the patch mask and NaN for missing iris coordinates. Keep `direction_known` separate from the blink flag.
+- Return float32 luma codes divided by 255 in time, right and left eye, row and column order. Keep the original transfer function. Times are relative to the anchor in seconds. The first frame of a stream has no previous interval.
+- Test: `test_sequences`
+
+#### Scenario: reject inconsistent sources
+
+- Reject a changed movie, mismatched timestamps, missing rows, invalid masks, invalid shapes, path traversal or promotion of an auxiliary clip to training.
+- Test: `test_damage`
+
+### Requirement: verify recorder input
+
+#### Scenario: read a complete recording
+
+- Check index structure, byte ranges and the end checksum before iteration. Check each frame hash before delivery. Read raw or LZFSE planes. Keep Y and interleaved CbCr as separate arrays. Preserve the high bits of ten-bit samples. Keep color attachments and effects.
+- Expose the target log on the source. The frame carries the target requested at callback time. This does not prove the actual display time or supply an answer.
+- Tests: `test_drop_and_planes`, `test_compressed_plane`, `test_targets`, `test_invalid_stream`
+
+#### Scenario: keep sessions together
+
+- Check all three group ends against the manifest. Reject missing or changed streams, drops in a group, duplicate streams and conflicting session or day assignments. Never join cameras into one sequence.
+- Tests: `test_group`, `test_split_leak`, `test_day_leak`. CI also reads the streams from `--synthetic-rig`.
+
+### Requirement: form causal windows
+
+#### Scenario: start fresh after a discontinuity
+
+- Reset on a new stream, a drop, a format change, a repeated timestamp or a gap. A gap exceeds 1.6 times the nominal interval for a recording or the median interval for a clip. Honor explicit clip gaps too.
+- Retain the actual interval and preceding drop times and reasons. Keep only complete windows. Start the stride again at each reset. Each window has a deterministic random generator for a given seed, epoch and anchor. Apply a transform consistently across the window.
+- Tests: `test_sequences`, `test_invalid_window`, `test_drop_and_planes`, `test_group`

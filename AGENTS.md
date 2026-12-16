@@ -37,7 +37,7 @@ The Python project is `Training/`: CPython 3.13, uv, Ruff, Pyright, pytest. `Tra
 - Set up: `uv sync --project Training`, then `uv run --project Training pre-commit install`. Add `--group notebook` to the sync for JupyterLab.
 - From `Training/`, lint and format with `uv run ruff check --fix` and `uv run ruff format`.
 - From `Training/`, type check with `uv run pyright`.
-- From `Training/`, test with `uv run pytest`. Tests go in `Training/tests/`; none are committed yet.
+- From `Training/`, test with `uv run pytest`. Tests go in `Training/tests/`. See [dataset input](docs/specs/dataset.md) for the local loader.
 - The Core ML export is a second project, `Export/`, with PyTorch and coremltools. Set up: `uv sync --project Export`. From `Export/`, test with `uv run pytest`, type check with `uv run pyright`, and export the proxy graphs with `uv run python export_proxies.py`. Its Ruff settings come from `Training/pyproject.toml`.
 - Measure the avatar proxy: `open -n -W --stdout <log file> -a /Applications/Eyelevel.app --args --measure-avatar <seconds for each configuration>`, with a Release build. It uses no camera.
 - Measure the proxy graphs: `open -n -W --stdout <log file> -a /Applications/Eyelevel.app --args --measure-inference <repository>/models/proxy <seconds>`.
@@ -46,7 +46,7 @@ The Python project is `Training/`: CPython 3.13, uv, Ruff, Pyright, pytest. `Tra
 
 ## CI
 
-`.github/workflows/ci.yml` runs on each push to `main` and on each pull request, on the GitHub `xcode-27` image. One job runs all pre-commit hooks except `spec-map`, and pytest when `Training/tests/` has tests. The other job builds without signing and runs the unit tests. The workflow pins Xcode, SwiftLint, XcodeGen, and uv. When you update a local tool, update its version in the workflow too. There is no release workflow: a build for another Mac needs Developer ID signing and notarization.
+`.github/workflows/ci.yml` runs on each push to `main` and on each pull request, on the GitHub `xcode-27` image. One job runs all pre-commit hooks except `spec-map`, and the Python tests. The other job builds without signing and runs the unit tests. The workflow pins Xcode, SwiftLint, XcodeGen, and uv. When you update a local tool, update its version in the workflow too. There is no release workflow: a build for another Mac needs Developer ID signing and notarization.
 
 ## Size limits
 

@@ -36,3 +36,4 @@ Benchmarks/ReplaySource.swift docs/specs/recorder.md
 Benchmarks/SyntheticRig.swift docs/specs/recorder.md
 Scripts/check-local-video.sh docs/specs/virtual-camera.md
 Scripts/check-local-video.sh docs/specs/proxy-graphs.md
+Training/ docs/specs/dataset.md

@@ -42,6 +42,10 @@ The recorder has the first candidate: LZFSE on each plane ([specs/recorder.md](s
 
 The bit-exact test checks the structure of the index and its SHA-256. It compares the decoded pixels with the hash of each captured frame. See [the recorder format](specs/recorder.md#format) for the file contract. It applies to all data that is stored without loss: the complete frame for the first candidate, the face region for the hybrid. The recorder reports each dropped frame.
 
+### 2.1. Python input
+
+The [dataset loader](specs/dataset.md) reads the recorder format and checks stream integrity. Assign each session a day and a split in one local catalog before use. Keep compressed movies and their automatic labels in a separate auxiliary dataset. Use them to exercise the input path. They do not qualify as training recordings or independent test labels.
+
 ## 3. Recordings
 
 The Stage column gives the stage of [ROADMAP.md](ROADMAP.md) that needs the recording first. Make the recordings with the rig of section 3.4, so that each session has a stream from each supported camera. Keep the state of the video effects and the camera functions constant, with Center Stage, gimbal tracking, and automatic framing off. The user does not wear glasses in any recording.
