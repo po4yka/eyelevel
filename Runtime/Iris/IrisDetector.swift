@@ -19,6 +19,7 @@ struct IrisDetector {
         let radius: Int
         let score: Double
         let support: Int
+        let edge: Double
     }
 
     private static let arcs = (9...19).map { radius in
@@ -29,6 +30,8 @@ struct IrisDetector {
         }
     }
 
+    private let pixels: [UInt8]
+    private let corePenalty: [Double]
     private let gradient: [Double]
     private let rows: ClosedRange<Int>
 
@@ -39,7 +42,7 @@ struct IrisDetector {
         rows = (middle - half)...(middle + half)
         var values = [Double](repeating: 0, count: patch.count)
         for row in rows {
-            for x in 12...83 {
+            for x in 6...89 {
                 let i = row * 96 + x
                 let before = Int(patch[i - 2]) + Int(patch[i - 4])
                 let after = Int(patch[i + 2]) + Int(patch[i + 4])
@@ -48,12 +51,37 @@ struct IrisDetector {
             }
         }
         gradient = values
+        pixels = patch
+        corePenalty = Self.penalties(patch, middle: middle)
+    }
+
+    /// Compare a small region with the darkest region in the same horizontal band.
+    /// Tolerate small changes in luma and avoid selecting a single dark pixel.
+    private static func penalties(_ patch: [UInt8], middle: Int) -> [Double] {
+        var profile = [Double](repeating: 0, count: 96)
+        for x in 24...71 {
+            var sum = 0
+            var count = 0
+            for y in (middle - 3)...(middle + 3) {
+                for i in (x - 5)...(x + 5) {
+                    let value = patch[y * 96 + i]
+                    guard value < 247 else { continue }
+                    sum += Int(value)
+                    count += 1
+                }
+            }
+            // Ignore small highlights. A mostly saturated window cannot be a dark core.
+            profile[x] = count >= 55 ? Double(sum) / Double(count) : 255
+        }
+        let minimum = profile[24...71].min() ?? 0
+        return profile.map { max(0, $0 - minimum - 5) }
     }
 
     private func evaluate(_ x: Int, _ y: Int, _ radius: Int) -> Candidate {
         var left = 0.0
         var right = 0.0
         var paired = 0
+        var contrast = 0.0
         for (step, dx) in Self.arcs[radius - 9].enumerated() where dx > 0 {
             let row = y + 2 * (step - 6)
             guard rows.contains(row) else { continue }
@@ -63,9 +91,14 @@ struct IrisDetector {
             left += max(-10, a)
             right += max(-10, b)
             if min(a, b) >= 7 { paired += 1 }
+            let inner = Int(pixels[i - 4]) + Int(pixels[i + 4])
+            let outer = Int(pixels[i - dx - 3]) + Int(pixels[i + dx + 3])
+            contrast += max(-45, min(45, Double(outer - inner) * 0.5))
         }
-        let score = 0.85 * min(left, right) + 0.15 * max(left, right) + Double(paired) * 6
-        return Candidate(x: x, y: y, radius: radius, score: score, support: paired)
+        let edge = 0.85 * min(left, right) + 0.15 * max(left, right) + Double(paired) * 6
+        // A soft radius prior breaks ties between a limbus and a short lash arc.
+        let score = edge - 3 * corePenalty[x] + 0.15 * contrast - 1.5 * Double((radius - 15) * (radius - 15))
+        return Candidate(x: x, y: y, radius: radius, score: score, support: paired, edge: edge)
     }
 
     private func coarse() -> Candidate {
@@ -96,7 +129,7 @@ struct IrisDetector {
             total += weight
         }
         guard total > 0 else { return center.y }
-        return 0.4 * center.y + 0.6 * weighted / total
+        return 0.1 * center.y + 0.9 * weighted / total
     }
 
     func fit() -> IrisFit? {
@@ -120,7 +153,7 @@ struct IrisDetector {
             total += weight
         }
         let center = sum / total
-        let quality = min(1, peak.score / 600) * min(1, Double(peak.support) / 6)
+        let quality = min(1, min(peak.score, peak.edge) / 600) * min(1, Double(peak.support) / 6)
         return IrisFit(x: center.x, y: vertical(center), radius: center.z, quality: quality)
     }
 }

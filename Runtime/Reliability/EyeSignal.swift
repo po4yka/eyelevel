@@ -45,7 +45,8 @@ struct EyeSignal: Encodable, Sendable {
 
 struct EyeReliability: Encodable, Sendable {
     enum Issue: String, Encodable {
-        case outside, dark, bright, flat, blur, exposureChange, weakIris, narrow, missing, lowSupport, irisConflict
+        case outside, dark, bright, flat, blur, exposureChange, weakIris, narrow, missing, lowSupport, irisConflict,
+            clippedIris
     }
 
     let signal: EyeSignal?
@@ -68,6 +69,9 @@ struct EyeReliability: Encodable, Sendable {
         if signal.contrast < 5 { faults.append(.flat) }
         if signal.detail < 1.4 || signal.detail < 0.055 * signal.contrast { warnings.append(.blur) }
         if let previous, abs(signal.mean - previous.mean) > 42 { warnings.append(.exposureChange) }
+        if let reading, [reading.raw, reading.fit].contains(where: { $0?.crossesCorner == true }) {
+            warnings.append(.clippedIris)
+        }
         inspectIris()
         irisValid = faults.isEmpty && warnings.isEmpty && iris == .visible
     }
@@ -87,5 +91,12 @@ struct EyeReliability: Encodable, Sendable {
         case .narrow: warnings.append(.narrow)
         case .blink, nil: break
         }
+    }
+}
+
+extension IrisFit {
+    /// The outer contrast samples need three pixels beyond both lateral arcs.
+    fileprivate var crossesCorner: Bool {
+        abs(x - 47.5) + radius + 3 > 32
     }
 }

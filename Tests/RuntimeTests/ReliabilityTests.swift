@@ -117,6 +117,18 @@ struct ReliabilityTests {
         #expect(detector.assess(tracked, observation: dark, gap: false).verdict == .unreliable)
     }
 
+    @Test func clippedIrisNeedsReview() throws {
+        let clear = IrisFit(x: 32.5, y: 28, radius: 14, quality: 0.8)
+        let clipped = IrisFit(x: 63, y: 28, radius: 14, quality: 0.8)
+        for (raw, fit) in [(clear, clear), (clear, clipped), (clipped, clear)] {
+            let reading = IrisReading(state: .visible, raw: raw, fit: fit)
+            let eye = EyeReliability(signal: try signal(), reading: reading, previous: nil)
+            let valid = raw.x == clear.x && fit.x == clear.x
+            #expect(eye.irisValid == valid)
+            #expect(eye.warnings == (valid ? [] : [.clippedIris]))
+        }
+    }
+
     @Test func conflictingIrisesNeedReview() throws {
         func mark(_ x: Double, _ y: Double, _ radius: Double) -> IrisMark {
             let fit = IrisFit(x: x, y: y, radius: radius, quality: 0.9)

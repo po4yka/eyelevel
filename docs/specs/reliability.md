@@ -41,6 +41,10 @@ A warning without a fault gives **Review**. Check for weak motion support, large
 
 `ReliabilityTests.closedLidsPreserveFrame` checks that closure alone does not invalidate the frame. Keep the [iris detector](irises.md) state for each eye. Mark both iris observations unavailable during closure. Report asymmetric or prolonged closure for review.
 
+### Scenario: inspect a lateral arc near an eye corner
+
+In `ReliabilityTests.clippedIrisNeedsReview`, check the raw and filtered iris circles. If either circle has less than three patch pixels between a lateral edge and an eye corner along the eye axis, the outer contrast sample can be outside the eye. Keep the visible measurement for inspection. Set `clippedIris` and clear the validity flag for the affected eye. The v2 reader checks this warning in `test_clipped_iris_masks_only_one_eye`.
+
 ### Scenario: reject conflicting iris measurements
 
 In `ReliabilityTests.conflictingIrisesNeedReview`, compare visible fits in the two aligned patches. Use the smaller radius as the unit. Flag both observations if the center difference exceeds 0.75 units horizontally or 0.4 vertically, or if the radii differ by more than 0.35 units. During reopening flag each visible fit. Keep the measurements for inspection. Set the eye warning `irisConflict` and clear the affected iris validity flags. The v2 reader checks the flags in `test_iris_conflict_masks`.

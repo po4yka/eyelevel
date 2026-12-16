@@ -95,11 +95,14 @@ def _eye(data: dict[str, Any]) -> Eye:
             "missing",
             "lowSupport",
             "irisConflict",
+            "clippedIris",
         },
     )
     iris = data["iris"]
     if iris not in {"visible", "weak", "missing", "blink", "narrow"}:
         raise ValueError("invalid iris state")
+    if "clippedIris" in warnings and iris != "visible":
+        raise ValueError("invalid clipped iris")
     if "irisConflict" in warnings and iris != "visible":
         raise ValueError("invalid iris conflict")
     valid = iris == "visible" and not faults and not warnings

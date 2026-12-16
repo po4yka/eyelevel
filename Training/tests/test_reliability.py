@@ -151,3 +151,18 @@ def test_iris_conflict_masks():
     report["blink"] = "reopening"
     with pytest.raises(ValueError, match="reopening"):
         list(with_reliability(frames, map(json.dumps, rows)))
+
+
+def test_clipped_iris_masks_only_one_eye():
+    frames, rows = example()
+    report = rows[2]["reliability"]
+    report.update(verdict="review", warnings=["eyeUncertain"])
+    report["right"] = {**report["right"], "irisValid": False, "warnings": ["clippedIris"]}
+    joined = tuple(with_reliability(frames, map(json.dumps, rows)))
+    result = prepare_reliability(Window(joined))
+    assert result.review[2]
+    assert result.iris_valid[2].tolist() == [False, True]
+    report["right"].update(iris="weak", warnings=["weakIris", "clippedIris"])
+    del report["right"]["quality"]
+    with pytest.raises(ValueError, match="invalid clipped iris"):
+        list(with_reliability(frames, map(json.dumps, rows)))

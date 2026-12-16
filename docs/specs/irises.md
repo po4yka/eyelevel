@@ -39,6 +39,10 @@ Use `--session` to select one clip. The default check verifies the movie hash an
 
 `IrisTests.sourceCoordinates` checks the conversion to the displayed image. Each patch has 96 columns and 64 rows. Pixel centers have integer indices. Subtract (47.5, 31.5) and divide by 64 to get (u, v) in eye widths from the corner midpoint. Both eyes use the same signs.
 
+### Scenario: distinguish two competing arcs
+
+In `IrisTests.rejectBrightDistractor`, locate the darker iris on either side of a brighter circular feature. Compare the mean luma of an 11 by 7 pixel region with the darkest region in the same band. Exclude saturated highlights from this mean. Require at least 55 samples below 247. Check the contrast inside and outside both arcs. Favor a radius near 15 patch pixels when the scores are close. Keep the full radius search range. Limit quality to the evidence from the edges. Give rows with support on both sides 90 percent of the weight for the vertical center when available.
+
 ### Scenario: suppress invalid measurements
 
 `IrisTests.rejectWeakEyes` and `IrisTests.motionAndReset` check contrast, loss of one eye, a blink, motion, a seek and a gap. The states are missing, blink, narrow, weak and visible. Use the [blink detector](blinks.md) to suppress bilateral closure. Also reject a narrow opening or weak edge support for each eye. Filter position and radius with a larger response to fast motion. Reset at a stream change, discontinuity or loss. The first estimate after a reset has no motion.

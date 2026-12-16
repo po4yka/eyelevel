@@ -26,6 +26,22 @@ struct IrisTests {
         #expect((0...1).contains(fit.quality))
     }
 
+    @Test(arguments: [30, 64])
+    func rejectBrightDistractor(center: Int) throws {
+        var pixels = [UInt8](repeating: 160, count: 6144)
+        for i in pixels.indices {
+            let x = i % 96
+            let y = Double(i / 96 - 29)
+            if hypot(Double(x - center), y) < 14 { pixels[i] = 40 }
+            let distance = hypot(Double(x - (94 - center)), y)
+            if distance < 17 { pixels[i] = distance < 13 ? 100 : 230 }
+        }
+        let fit = try #require(IrisDetector(pixels, opening: 0.35, midY: 29)?.fit())
+        #expect(abs(fit.x - Double(center)) < 1)
+        #expect(abs(fit.y - 29) < 1)
+        #expect(abs(fit.radius - 14) < 1)
+    }
+
     @Test func rejectWeakEyes() {
         let flat = [UInt8](repeating: 75, count: 6144)
         #expect(IrisDetector(flat, opening: 0.3)?.fit() == nil)
