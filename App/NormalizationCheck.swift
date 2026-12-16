@@ -33,7 +33,7 @@ enum NormalizationCheck {
         let count = timeline.times.count
         var selected = Set([0, count / 2, count - 1])
         selected.formUnion(timeline.blinks.prefix(2))
-        selected.formUnion(timeline.gaps.filter { $0 < count }.prefix(2))
+        selected.formUnion(timeline.gaps.filter { $0 < count }.sorted().prefix(2))
         let indices = all ? Array(0..<count) : Set(selected.flatMap { $0..<min(count, $0 + 4) }).sorted()
         for mode in [PlayerMode.eyes, .face] {
             var stats = Statistics()

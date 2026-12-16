@@ -6,7 +6,8 @@ import numpy as np
 import pytest
 
 from eyelevel_data.blinks import prepare_blinks, with_blinks
-from eyelevel_data.core import Frame, Stream, Window
+from eyelevel_data.core import Cadence, Frame, Stream, Window
+from eyelevel_data.tracking import with_tracking
 
 
 def sample():
@@ -26,6 +27,7 @@ def sample():
     ]
     rows: list[dict[str, object]] = [
         {
+            "version": 2,
             "session": "session",
             "camera": "a",
             "index": i,
@@ -56,6 +58,8 @@ def test_blink_window():
     "patch",
     [
         {"session": "wrong"},
+        {"version": 1},
+        {"version": 2.0},
         {"camera": "b"},
         {"scale": 0},
         {"index": True},
@@ -80,3 +84,56 @@ def test_event_cannot_cross_loss():
         tuple(with_blinks(frames, map(json.dumps, rows)))
     with pytest.raises(ValueError, match="shorter"):
         tuple(with_blinks(frames, map(json.dumps, rows[:1])))
+
+
+@pytest.mark.parametrize("change", [{"depth": 0.9}, {"duration": 0.8}, {"duration": 0.07}])
+def test_event_history(change):
+    frames, rows = sample()
+    reading = rows[2]["reading"]
+    assert isinstance(reading, dict)
+    reading["event"].update(change)
+    with pytest.raises(ValueError, match="blink interval"):
+        list(with_blinks(frames, map(json.dumps, rows)))
+
+
+def test_join_order():
+    frames, rows = sample()
+    pair = [[68, 64], [188, 64]]
+    first = {
+        "phase": "acquired",
+        "vision": True,
+        "measured": pair,
+        "predicted": pair,
+        "crop": pair,
+        "offset": 0,
+    }
+    lost = {"phase": "lost", "vision": False, "reason": "weak"}
+    tracks = [first, lost, {**first, "phase": "reacquired"}, lost]
+    lines = [
+        json.dumps({**row, "tracking": track}) for row, track in zip(rows, tracks, strict=True)
+    ]
+    a = list(with_blinks(with_tracking(frames, lines), map(json.dumps, rows)))
+    b = list(with_tracking(with_blinks(frames, map(json.dumps, rows)), lines))
+    for x, y in zip(a, b, strict=True):
+        assert x.labels["blink_detection"] == y.labels["blink_detection"]
+        assert x.starts_window == y.starts_window
+        np.testing.assert_equal(x.labels["eye_tracking"].crop, y.labels["eye_tracking"].crop)
+    assert all(f.starts_window for f in a)
+    assert [f.reset for f in a] == [True, False, False, False]
+    assert prepare_blinks(Window(tuple(a))).confirmed[2]
+    with pytest.raises(ValueError, match="duplicate JSON"):
+        list(with_tracking(frames, [line.replace("{", '{"version":2,', 1) for line in lines]))
+
+
+def test_causal_cadence():
+    cadence = Cadence()
+    assert [cadence.gap(Fraction(n, 30), False) for n in (1, 1, 2, 2, 2, 4)] == [
+        False,
+        False,
+        True,
+        False,
+        False,
+        True,
+    ]
+    assert cadence.gap(Fraction(1, 30), True)
+    assert not cadence.gap(Fraction(1, 10), False)

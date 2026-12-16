@@ -1,4 +1,4 @@
-"""Detect irises in auxiliary patches with a local Eyelevel host executable."""
+"""Load player iris measurements or compare auxiliary patches with Eyelevel."""
 
 import argparse
 import json
@@ -6,13 +6,16 @@ import struct
 import subprocess
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, replace
+from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
 from .auxiliary import auxiliary
+from .blinks import _PHASES
 from .core import Array, Frame, Window
+from .files import child, detector_row, document, local
 
 _SIDES = ("right", "left")
 
@@ -84,7 +87,7 @@ def _eye(data: dict[str, Any], transform: Array) -> Eye:
     return Eye(state, (x, y), radius, fit["quality"], uv, raw, motion)
 
 
-def with_irises(frames: Iterable[Frame], host: Path) -> Iterator[Frame]:
+def with_patch_irises(frames: Iterable[Frame], host: Path) -> Iterator[Frame]:
     """Use one request at a time. Never pass iris labels or blink decisions to the detector."""
     command = [str(host.resolve(strict=True)), "--check-irises", "--patches"]
     previous = None
@@ -110,6 +113,46 @@ def with_irises(frames: Iterable[Frame], host: Path) -> Iterator[Frame]:
         proc.stdin.close()
         if proc.stdout.read(1) or proc.wait() != 0:
             raise RuntimeError("invalid end of iris stream")
+
+
+def _mark(mark: dict[str, Any]) -> Eye:
+    reading = mark["reading"]
+    if reading["state"] != "visible":
+        if "center" in mark or "radius" in mark or "normalized" in mark:
+            raise ValueError("invalid hidden iris")
+        return _eye(reading, np.eye(2, 3))
+    x, y = mark["center"]
+    radius = mark["radius"]
+    if not all(type(v) in (int, float) and 0 <= v <= 65536 for v in (x, y, radius)) or radius <= 0:
+        raise ValueError("invalid player iris")
+    fit = _eye(reading, np.eye(2, 3))
+    return replace(fit, xy=(x, y), radius=radius)
+
+
+def with_irises(frames: Iterable[Frame], rows: Iterable[str]) -> Iterator[Frame]:
+    """Use the exact player positions, without another crop, fit or filter."""
+    for frame, line in zip(frames, rows, strict=True):
+        try:
+            row = detector_row(line, "iris")
+            if (
+                row["session"] != frame.stream.session
+                or row["camera"] != frame.stream.camera
+                or any(type(row[k]) is not int for k in ("pts", "scale", "index"))
+                or row["scale"] <= 0
+                or row["index"] != frame.index
+                or Fraction(row["pts"], row["scale"]) != frame.time
+                or "iris_detection" in frame.labels
+            ):
+                raise ValueError("iris frame mismatch")
+            pair = row["irises"]
+            if pair["phase"] not in _PHASES | {"acquiring", "unavailable"}:
+                raise ValueError("invalid iris blink phase")
+            eyes = tuple(_mark(pair[side]) for side in _SIDES)
+            if pair["phase"] in {"closing", "closed", "prolonged"} and any(e.xy for e in eyes):
+                raise ValueError("visible iris during closure")
+        except (KeyError, TypeError) as exc:
+            raise ValueError("invalid player iris row") from exc
+        yield replace(frame, labels={**frame.labels, "iris_detection": eyes})
 
 
 def prepare_irises(window: Window) -> IrisSequence:
@@ -168,14 +211,55 @@ def evaluate(frames: Iterable[Frame]) -> dict[str, Any]:
     }
 
 
+def compare_paths(frames: Iterable[Frame], host: Path) -> dict[str, Any]:
+    """Measure the legacy patch baseline against simultaneous player observations."""
+
+    def baseline():
+        for frame in frames:
+            labels = dict(frame.labels)
+            labels["player"] = labels.pop("iris_detection")
+            yield replace(frame, labels=labels)
+
+    distances = []
+    compared = 0
+    for frame in with_patch_irises(baseline(), host):
+        for a, b in zip(frame.labels["player"], frame.labels["iris_detection"], strict=True):
+            compared += 1
+            if a.xy is not None and b.xy is not None:
+                distances.append(float(np.linalg.norm(np.subtract(a.xy, b.xy))))
+    return {
+        "eyes": compared,
+        "matched": len(distances),
+        "difference_px_p50_p90": np.percentile(distances, [50, 90]).tolist() if distances else None,
+    }
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host", type=Path, required=True)
     parser.add_argument("--auxiliary", type=Path, required=True)
     parser.add_argument("--session")
+    parser.add_argument("--compare-patches", action="store_true")
     args = parser.parse_args()
-    frames = auxiliary(args.auxiliary).frames("auxiliary_only", session=args.session)
-    print(json.dumps(evaluate(with_irises(frames, args.host)), allow_nan=False))
+    root = local(args.auxiliary)
+    data = auxiliary(root)
+    paths = {
+        entry["id"]: child(root, entry["path"]) for entry in document(child(root, "manifest.json"))
+    }
+    if args.session is not None and args.session not in paths:
+        raise ValueError("unknown iris session")
+    for session, movie in paths.items():
+        if args.session is not None and args.session != session:
+            continue
+        command = [str(args.host.resolve(strict=True)), "--check-irises", "--frames", str(movie)]
+        with subprocess.Popen(command, stdout=subprocess.PIPE, text=True) as proc:
+            if proc.stdout is None:
+                raise RuntimeError("cannot start player")
+            frames = with_irises(data.frames("auxiliary_only", session=session), proc.stdout)
+            result = compare_paths(frames, args.host) if args.compare_patches else evaluate(frames)
+            if proc.wait() != 0:
+                raise RuntimeError("iris export failed")
+            print(json.dumps(result, allow_nan=False))
 
 
 if __name__ == "__main__":

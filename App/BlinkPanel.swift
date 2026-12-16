@@ -62,7 +62,7 @@ private struct BlinkGraph: View {
     var body: some View {
         Canvas { context, size in
 
-            let window = max(0, index - 180)...min(index + 180, track.readings.count - 1)
+            let window = timeline.chartWindow(at: index)
             func x(_ i: Int) -> CGFloat { size.width * (0.5 + (timeline.elapsed(i) - timeline.elapsed(index)) / 4) }
             var right = Path()
             var left = Path()

@@ -10,7 +10,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .core import Array, Dataset, Frame, Source, Stream
+from .core import Array, Cadence, Dataset, Frame, Source, Stream
 from .files import Record, child, document, local, number
 
 _FLAGS = {
@@ -141,7 +141,7 @@ def _read(stream: Stream, movie: Path, scale: Fraction, digest: str) -> Iterator
             raise ValueError("source movie checksum mismatch")
     eyes, pts, valid, matrices = _arrays(movie.parent)
     previous = None
-    gap_limit = 1.6 * float(np.median(np.diff(pts))) if len(pts) > 1 else 0
+    cadence = Cadence()
     for i, (tick, row) in enumerate(zip(pts, _labels(movie.parent), strict=True)):
         time = int(tick) * scale
         if (
@@ -156,7 +156,7 @@ def _read(stream: Stream, movie: Path, scale: Fraction, digest: str) -> Iterator
         _validate(row, stream.intent, valid[i])
         row["patch_to_frame"] = matrices[i]
         delta = None if previous is None else time - previous
-        reset = i == 0 or row["gap_before"] or int(tick) - int(pts[i - 1]) > gap_limit
+        reset = cadence.gap(delta, row["gap_before"])
         yield Frame(stream, i, time, delta, reset, (eyes[i],), row)
         previous = time
 

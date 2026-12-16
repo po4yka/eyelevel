@@ -33,7 +33,15 @@ def source():
         {**initial, "phase": "reacquired"},
     ]
     rows: list[dict[str, object]] = [
-        {"session": "clip", "camera": "video", "index": i, "pts": 2 * i, "scale": 60, "tracking": t}
+        {
+            "version": 2,
+            "session": "clip",
+            "camera": "video",
+            "index": i,
+            "pts": 2 * i,
+            "scale": 60,
+            "tracking": t,
+        }
         for i, t in enumerate(records)
     ]
     return frames, rows
@@ -42,7 +50,7 @@ def source():
 def test_tracking_windows():
     frames, rows = source()
     joined = list(with_tracking(frames, map(json.dumps, rows)))
-    assert [f.reset for f in joined] == [True, False, False, False, True, True]
+    assert [f.starts_window for f in joined] == [True, False, False, False, True, True]
     assert [w.anchor.index for w in windows(joined, 2)] == [1, 2, 3]
     sample = prepare_tracking(Window(tuple(joined[:4])))
     assert sample.tracks[3].reference == 1
@@ -77,6 +85,10 @@ def test_tracking_identity(change):
     ("index", "change"),
     [
         (0, {"crop": [[0, 0], [256, 0]]}),
+        (0, {"offset": 220}),
+        (1, {"offset": 5}),
+        (1, {"support": 1}),
+        (3, {"drift": 0.9}),
         (1, {"support": False}),
         (1, {"quality": float("nan")}),
         (2, {"predicted": [[5, 4], [2, 3]]}),

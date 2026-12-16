@@ -22,9 +22,9 @@ Select **Eye tracking** in the [player](player.md). The left pane shows the sour
 
 The panel shows the phase, use of Vision, number of supporting points, match quality Q and maximum anchor offset in crop pixels. Q is the sum of accepted match scores divided by the number of candidate matches. It is not a probability. A corrected frame shows the reference frame number and the drift as a fraction of the distance between the anchors. A lost frame shows the reason.
 
-Run the host executable with `--check-tracking [--sample] [--frames] <path> ...`. Supply movie files or recorder stream directories. The default scan processes every frame. The sample uses five evenly spaced groups of up to 48 consecutive frames each. A jump between groups starts a fresh track. The summary counts frames with optical flow, acquisitions, recoveries, frames that request Vision and losses by reason. Offset statistics cover successful flow frames. Processing time covers all frames and excludes decoding. A pending Vision detection can overlap other work.
+Run the host executable with `--check-tracking [--sample] [--frames] <path> ...`. Supply movie files or recorder stream directories. The default scan processes every frame. The sample uses five evenly spaced groups of up to 48 consecutive frames each. A jump between groups starts a fresh track. The summary counts frames with optical flow, acquisitions, recoveries, frames that request Vision and losses by reason. Offset statistics cover successful flow frames. Processing time excludes decoding. Each percentile uses the last 4096 samples of that metric at most. Counts cover the complete scan. See `TrackingTests.boundedStatistics`. A pending Vision detection can overlap other work.
 
-Use `--frames` for one JSON object per frame. Each row carries session, camera, index, pts, scale and tracking. Time is pts divided by scale. The predicted and measured pairs use source pixels. The crop pair uses binocular crop pixels. A missing estimate has no pair. Use an ignored local directory for these numbers.
+Use `--frames` for one JSON object per frame. Each row carries version 2, session, camera, index, pts, scale and tracking. Time is pts divided by scale. The predicted and measured pairs use source pixels. The crop pair uses binocular crop pixels. A missing estimate has no pair. Use an ignored local directory for these numbers.
 
 ## Requirement: track movement without following the pupils
 
@@ -48,13 +48,13 @@ Use `--frames` for one JSON object per frame. Each row carries session, camera, 
 
 ### Scenario: lose the track or change the source
 
-`TrackingTests.lossRecoveryAndSeek` and `TrackingTests.reacquireAfterGap` check the delayed request, keyframe match, rejected blank image, recovery and seek. Clear motion at a gap, nonpositive time step or interval above 0.1 seconds. Restrict recovery to the last position and size. A seek, source change, image size change or algorithm change clears the selection. The check `--check-tracking` on a synthetic recording without a face gives only missing observations.
+`TrackingTests.lossRecoveryAndSeek` and `TrackingTests.reacquireAfterGap` check the delayed request, keyframe match, rejected blank image, recovery and seek. Cancel and await a pending reference before a new track starts. See `TrackingTests.resetDrainsPendingReference`. Clear motion at a gap, nonpositive time step or interval above 0.1 seconds. Restrict recovery to the last position and size. A seek, source change, image size change or algorithm change clears the selection. The check `--check-tracking` on a synthetic recording without a face gives only missing observations.
 
 ## Requirement: join tracking to training frames
 
 ### Scenario: preserve frame identity and loss
 
-Use the complete `--frames` output without sampling. Pass its lines to `eyelevel_data.tracking.with_tracking(frames, rows)` before window selection. Consume the iterator to check lengths. Use `prepare_tracking(window)` to get the predicted, measured and crop arrays in time, eye, coordinate order. The result also contains the offset, quality, validity mask and per-frame records. Missing values are NaN. Loss and acquisition start new windows. Original labels remain available.
+Use the complete `--frames` output without sampling. Pass its lines to `eyelevel_data.tracking.with_tracking(frames, rows)` before window selection. Consume the iterator to check lengths. Use `prepare_tracking(window)` to get the predicted, measured and crop arrays in time, eye, coordinate order. The result also contains the offset, quality, validity mask and per-frame records. Missing values are NaN. Loss and acquisition start new windows. Original labels remain available. In `test_invalid_track`, reject an inconsistent crop offset, invalid support or excessive drift. A correction must refer to a request two frames earlier on the same track.
 
 `test_tracking_windows`, `test_tracking_identity`, `test_invalid_track` and `test_truncated_track` check exact rational times, indices, session, camera, eye order, validity and the reference interval.
 

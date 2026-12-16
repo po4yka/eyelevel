@@ -25,6 +25,7 @@ enum IrisCheck {
     }
 
     private struct Row: Encodable {
+        let version = 2
         let session: String
         let camera: String
         let index: Int

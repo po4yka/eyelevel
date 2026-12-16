@@ -5,6 +5,7 @@ import Vision
 enum PlayerMode: String, CaseIterable {
     case source = "Source"
     case vision = "Vision"
+    case geometryQuality = "Tracking quality"
     case reliability = "Frame reliability"
     case tracking = "Eye tracking"
     case irises = "Iris detector"
@@ -47,8 +48,9 @@ actor PlayerEngine {
     private var previous: Int?
 
     func open(_ url: URL) async throws -> PlayerTimeline {
+        await reliability?.close()
         reliability = nil
-        tracker.reset()
+        await tracker.reset()
         iris = PlayerIris()
         blinks = BlinkDetector(input: .vision)
         normalization.reset()
@@ -82,10 +84,10 @@ actor PlayerEngine {
         try Task.checkCancellation()
         let source = try render(image)
         let decoded = hostSeconds()
-        resetInactive(mode)
+        await resetInactive(mode)
         var frame = PlayerFrame(index: index, source: source, decodeMS: (decoded - start) * 1000)
-        if mode == .reliability {
-            frame = try await inspector().inspect(frame, timeline: timeline)
+        if mode == .reliability || mode == .geometryQuality {
+            frame = try await inspector(mode).inspect(frame, timeline: timeline)
         } else if mode == .tracking {
             let result = try await tracker.process(source, index: index, timeline: timeline)
             frame.output = result.image
@@ -116,9 +118,10 @@ actor PlayerEngine {
         return frame
     }
 
-    private func inspector() -> PlayerReliability {
-        if let reliability { return reliability }
-        let value = PlayerReliability()
+    private func inspector(_ mode: PlayerMode) -> PlayerReliability {
+        let check = mode == .reliability
+        if let reliability, reliability.compare == check { return reliability }
+        let value = PlayerReliability(compare: check)
         reliability = value
         return value
     }
@@ -132,15 +135,20 @@ actor PlayerEngine {
         if mode == .blinks {
             let reading = blinks.update(
                 LidPair.measure(eyes), index: index, time: timeline.elapsed(index),
-                reset: timeline.blinkGaps.contains(index))
+                reset: timeline.gaps.contains(index))
             return (nil, reading)
         }
         return (nil, nil)
     }
 
-    private func resetInactive(_ mode: PlayerMode) {
-        if mode != .reliability { reliability = nil }
-        if mode != .tracking { tracker.reset() }
+    private func resetInactive(_ mode: PlayerMode) async {
+        if mode != .reliability && mode != .geometryQuality
+            || reliability.map({ $0.compare != (mode == .reliability) }) == true
+        {
+            await reliability?.close()
+            reliability = nil
+        }
+        if mode != .tracking { await tracker.reset() }
         if !mode.normalizes { normalization.reset() }
         if mode != .irises { iris = PlayerIris() }
         if mode != .blinks { blinks = BlinkDetector(input: .vision) }

@@ -12,7 +12,7 @@ from eyelevel_data.reliability import prepare_reliability, with_reliability
 def example() -> tuple[list[Frame], list[dict[str, Any]]]:
     stream = Stream("clip", "video", date(2026, 12, 1), "auxiliary_only", "free")
     frames = [
-        Frame(stream, i, Fraction(i, 30), None, i == 0, (), {"iris_pair": False}) for i in range(3)
+        Frame(stream, i, Fraction(i, 30), None, i == 0, (), {"iris_pair": False}) for i in range(4)
     ]
     points = [[68, 64], [188, 64]]
     track = {
@@ -34,7 +34,7 @@ def example() -> tuple[list[Frame], list[dict[str, Any]]]:
     pair = {
         "verdict": "review",
         "faults": [],
-        "warnings": ["acquiring"],
+        "warnings": ["acquiring", "blinkBaseline"],
         "right": eye,
         "left": eye,
         "blink": "acquiring",
@@ -64,8 +64,19 @@ def example() -> tuple[list[Frame], list[dict[str, Any]]]:
             },
         },
     ]
+    rows.insert(
+        1,
+        {
+            **rows[1],
+            "reliability": {
+                **rows[1]["reliability"],
+                "verdict": "review",
+                "warnings": ["recovery"],
+            },
+        },
+    )
     return frames, [
-        dict(row, session="clip", camera="video", index=i, pts=i, scale=30)
+        dict(row, version=2, session="clip", camera="video", index=i, pts=i, scale=30)
         for i, row in enumerate(rows)
     ]
 
@@ -73,12 +84,12 @@ def example() -> tuple[list[Frame], list[dict[str, Any]]]:
 def test_reliability_masks():
     frames, rows = example()
     joined = list(with_reliability(frames, map(json.dumps, rows)))
-    assert [f.reset for f in joined] == [True, False, True]
+    assert [f.starts_window for f in joined] == [True, False, False, True]
     assert all(not f.labels["iris_pair"] for f in joined)
-    report = prepare_reliability(Window(tuple(joined[:2])))
-    assert report.reliable.tolist() == [False, True]
-    assert report.review.tolist() == [True, False]
-    assert report.iris_valid.tolist() == [[True, True], [True, True]]
+    report = prepare_reliability(Window(tuple(joined[:3])))
+    assert report.reliable.tolist() == [False, False, True]
+    assert report.review.tolist() == [True, True, False]
+    assert report.iris_valid.tolist() == [[True, True]] * 3
     lost = prepare_reliability(Window((joined[-1],)))
     assert lost.unreliable.tolist() == [True]
     assert not lost.iris_valid.any()
@@ -92,6 +103,9 @@ def test_reliability_masks():
         {"right": {}},
         {"left": None},
         {"coverage": 1.1},
+        {"coverage": 0},
+        {"blink": "closed"},
+        {"disagreement": 0.55},
         {"warnings": ["drift", "drift"]},
         {"faces": 2},
         {"disagreement": float("nan")},
@@ -111,4 +125,11 @@ def test_reliability_identity_and_loss():
         list(with_reliability(frames, map(json.dumps, rows)))
     rows[0]["index"] = 1
     with pytest.raises(ValueError, match="mismatch"):
+        list(with_reliability(frames, map(json.dumps, rows)))
+
+
+def test_premature_recovery():
+    frames, rows = example()
+    rows[1]["reliability"] = rows[2]["reliability"]
+    with pytest.raises(ValueError, match="recovery"):
         list(with_reliability(frames, map(json.dumps, rows)))

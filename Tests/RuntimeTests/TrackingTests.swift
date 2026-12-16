@@ -150,4 +150,27 @@ struct TrackingTests {
         #expect(recovered.report.phase == .reacquired)
         #expect(recovered.report.quality == nil)
     }
+
+    @Test func resetDrainsPendingReference() async throws {
+        let timeline = try PlayerTimeline(times: (0...8).map { CMTime(value: Int64($0), timescale: 30) })
+        let pair = anchors
+        let tracker = PlayerTracking { _, prior in
+            if prior != nil { try await Task.sleep(for: .seconds(1)) }
+            return [pair]
+        }
+        let frame = try image()
+        for i in 0...8 { _ = try await tracker.process(frame, index: i, timeline: timeline) }
+        await tracker.reset()
+        let restart = try await tracker.process(frame, index: 0, timeline: timeline)
+        #expect(restart.report.phase == .acquired)
+        #expect(restart.report.referenceIndex == nil)
+    }
+
+    @Test func boundedStatistics() {
+        var samples = RecentMeasurements()
+        #expect(samples.distribution == "n/a")
+        for i in 0..<8192 { samples.append(Double(i)) }
+        #expect(samples.distribution == "6144.00/7987.00")
+    }
+
 }

@@ -36,27 +36,35 @@ struct ReliabilityReport: Encodable, Sendable {
     mutating func inspect(_ observation: FrameReliability.Observation, previous: ReliabilityReport?) {
         coverage = observation.coverage
         faces = observation.faces
-        blink = observation.irises.phase
+        blink = observation.irises?.phase ?? .unavailable
         disagreement = observation.disagreement
-        if observation.faces > 1 { faults.append(.multipleFaces) }
+        if (observation.faces ?? 0) > 1 { faults.append(.multipleFaces) }
         if let disagreement {
             if disagreement >= 0.12 {
                 faults.append(.disagreement)
             } else if disagreement > 0.075 && !warnings.contains(.drift) {
                 warnings.append(.drift)
             }
-        } else {
+        } else if observation.faces != nil {
             warnings.append(.noLandmarks)
         }
         if observation.coverage < 0.95 { warnings.append(.invalidCrop) }
+        inspectLids(observation)
+        inspectEyes(observation, previous: previous)
+    }
+
+    private mutating func inspectLids(_ observation: FrameReliability.Observation) {
         if blink == .asymmetric { warnings.append(.asymmetric) }
         if blink == .prolonged { warnings.append(.prolonged) }
-        if blink == .acquiring || blink == .unavailable { warnings.append(.blinkBaseline) }
+        if observation.irises != nil, blink == .acquiring || blink == .unavailable { warnings.append(.blinkBaseline) }
+    }
+
+    private mutating func inspectEyes(_ observation: FrameReliability.Observation, previous: ReliabilityReport?) {
         let r = EyeReliability(
-            signal: observation.right, reading: observation.irises.right.reading,
+            signal: observation.right, reading: observation.irises?.right.reading,
             previous: previous?.right?.signal)
         let l = EyeReliability(
-            signal: observation.left, reading: observation.irises.left.reading,
+            signal: observation.left, reading: observation.irises?.left.reading,
             previous: previous?.left?.signal)
         right = r
         left = l
@@ -70,8 +78,8 @@ struct FrameReliability {
     struct Observation {
         let right: EyeSignal?
         let left: EyeSignal?
-        let irises: IrisFrame
-        let faces: Int
+        let irises: IrisFrame?
+        let faces: Int?
         let disagreement: Double?
         let coverage: Double
     }

@@ -49,16 +49,16 @@ struct EyeReliability: Encodable, Sendable {
     }
 
     let signal: EyeSignal?
-    let iris: IrisReading.State
+    let iris: IrisReading.State?
     let quality: Double?
     var faults = [Issue]()
     var warnings = [Issue]()
     private(set) var irisValid = false
 
-    init(signal: EyeSignal?, reading: IrisReading, previous: EyeSignal?) {
+    init(signal: EyeSignal?, reading: IrisReading?, previous: EyeSignal?) {
         self.signal = signal
-        iris = reading.state
-        quality = reading.raw?.quality
+        iris = reading?.state
+        quality = reading?.raw?.quality
         guard let signal else {
             faults.append(.outside)
             return
@@ -79,7 +79,7 @@ struct EyeReliability: Encodable, Sendable {
         case .missing: warnings.append(.missing)
         case .weak: warnings.append(.weakIris)
         case .narrow: warnings.append(.narrow)
-        case .blink: break
+        case .blink, nil: break
         }
     }
 }

@@ -119,4 +119,13 @@ struct BlinkTests {
         #expect(track.readings[3].phase == .acquiring)
         #expect(track.comparison(timeline) == nil)
     }
+
+    @Test func openAtProlongedBoundary() {
+        for count in 13...15 {
+            let readings = trace([0.3, 0.3] + Array(repeating: 0.02, count: count) + [0.3])
+            #expect(readings.last?.phase == (count == 13 ? .reopening : .open))
+            #expect((readings.last?.event != nil) == (count == 13))
+        }
+    }
+
 }

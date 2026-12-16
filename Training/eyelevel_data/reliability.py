@@ -7,7 +7,7 @@ from typing import Any
 import numpy as np
 
 from .core import Array, Frame, Window
-from .tracking import joined_rows
+from .tracking import Track, joined_rows
 
 _SCENE = {"darkScene", "brightScene", "flatScene"}
 _FAULTS = _SCENE | {"trackingLoss", "invalidCrop", "invalidEye", "multipleFaces", "disagreement"}
@@ -115,7 +115,55 @@ def _eye(data: dict[str, Any]) -> Eye:
     if (signal is None) != ("outside" in faults):
         raise ValueError("inconsistent eye region")
     quality = _number(data["quality"]) if iris == "visible" else None
-    return Eye(iris, valid, faults, warnings, quality, signal)
+    eye = Eye(iris, valid, faults, warnings, quality, signal)
+    if signal is not None:
+        _check_eye(eye, signal)
+    return eye
+
+
+def _check_eye(eye: Eye, signal: tuple[float, ...]) -> None:
+    mean, contrast, detail, dark, bright = signal
+    expected = {
+        "dark": dark > 0.45 or mean < 16,
+        "bright": bright > 0.45 or mean > 239,
+        "flat": contrast < 5,
+        "blur": detail < 1.4 or detail < 0.055 * contrast,
+        "lowSupport": eye.quality is not None and eye.quality < 0.18,
+        "narrow": eye.iris == "narrow",
+        "weakIris": eye.iris == "weak",
+        "missing": eye.iris == "missing",
+    }
+    issues = set(eye.faults + eye.warnings)
+    if dark + bright > 1 or any((key in issues) != value for key, value in expected.items()):
+        raise ValueError("inconsistent eye signal")
+
+
+def _check_report(report: Reliability, track: Track) -> None:
+    if report.right is None or report.left is None:
+        return
+    closed = report.blink in {"closing", "closed", "prolonged"}
+    for eye in (report.right, report.left):
+        if (eye.iris == "blink") != closed or (
+            (report.disagreement is None or report.disagreement >= 0.12) and eye.iris != "missing"
+        ):
+            raise ValueError("inconsistent iris and lid states")
+    error = report.disagreement or 0
+    expected = {
+        "disagreement": error >= 0.12,
+        "invalidCrop": (report.coverage or 0) < 0.95,
+        "acquiring": track.phase in {"acquired", "reacquired"},
+        "keyframe": track.phase == "keyframe",
+        "offset": (track.offset or 0) > 7,
+        "weakFlow": track.support is not None
+        and (track.support < 7 or (track.quality or 0) < 0.36),
+        "drift": (track.drift or 0) > 0.065 or 0.075 < error < 0.12,
+        "blinkBaseline": report.blink in {"acquiring", "unavailable"},
+        "asymmetric": report.blink == "asymmetric",
+        "prolonged": report.blink == "prolonged",
+    }
+    issues = set(report.faults + report.warnings)
+    if any((key in issues) != value for key, value in expected.items()):
+        raise ValueError("inconsistent frame measurements")
 
 
 def _parse(data: dict[str, Any], lost: bool) -> Reliability:
@@ -149,13 +197,26 @@ def _parse(data: dict[str, Any], lost: bool) -> Reliability:
 
 def with_reliability(frames: Iterable[Frame], rows: Iterable[str]) -> Iterator[Frame]:
     """Load complete --check-reliability --frames output. Keep every frame."""
+    clean = 0
+    recovering = False
     for frame, row in joined_rows(frames, rows):
         if "reliability" in frame.labels:
             raise ValueError("duplicate reliability")
         try:
             report = _parse(row["reliability"], row["tracking"]["phase"] == "lost")
+            _check_report(report, frame.labels["eye_tracking"])
         except (KeyError, TypeError) as exc:
             raise ValueError("invalid reliability row") from exc
+        if frame.starts_window or report.faults:
+            recovering = True
+            clean = 0
+        recovery = False
+        if recovering and not report.faults:
+            clean = 0 if set(report.warnings) - {"recovery"} else clean + 1
+            recovering = clean < 2
+            recovery = clean == 1
+        if ("recovery" in report.warnings) != recovery:
+            raise ValueError("inconsistent recovery interval")
         yield replace(frame, labels={**frame.labels, "reliability": report})
 
 

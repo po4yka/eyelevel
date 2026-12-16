@@ -4,11 +4,13 @@ enum TrackingCheck {
     static func run(_ arguments: [String], mode: PlayerMode = .tracking) -> Never {
         Task {
             do {
-                let paths = arguments.filter { $0 != "--frames" && $0 != "--sample" }
+                let stream = mode == .reliability && arguments.contains("--stream")
+                let paths = arguments.filter { $0 != "--frames" && $0 != "--sample" && (!stream || $0 != "--stream") }
                 guard !paths.isEmpty else { throw LocalFailure("Supply a movie or recording.") }
                 for path in paths {
                     try await scan(
-                        URL(fileURLWithPath: path), mode: mode, frames: arguments.contains("--frames"),
+                        URL(fileURLWithPath: path), mode: stream ? .geometryQuality : mode,
+                        frames: arguments.contains("--frames"),
                         sample: arguments.contains("--sample"))
                 }
                 exit(0)
@@ -21,6 +23,7 @@ enum TrackingCheck {
     }
 
     private struct Row: Encodable {
+        let version = 2
         let session: String
         let camera: String
         let index: Int
@@ -28,6 +31,7 @@ enum TrackingCheck {
         let scale: Int32
         let tracking: TrackingReport
         let reliability: ReliabilityReport?
+        let geometryQuality: ReliabilityReport?
     }
 
     private static func scan(_ url: URL, mode: PlayerMode, frames: Bool, sample: Bool) async throws {
@@ -47,7 +51,9 @@ enum TrackingCheck {
                 var data = try encoder.encode(
                     Row(
                         session: session, camera: camera, index: i,
-                        pts: time.value, scale: time.timescale, tracking: report, reliability: result.reliability))
+                        pts: time.value, scale: time.timescale, tracking: report,
+                        reliability: mode == .reliability ? result.reliability : nil,
+                        geometryQuality: mode == .geometryQuality ? result.reliability : nil))
                 data.append(10)
                 try FileHandle.standardOutput.write(contentsOf: data)
             } else {
@@ -67,11 +73,13 @@ private struct TrackingStatistics {
     var acquired = 0
     var recovered = 0
     var losses = [String: Int]()
-    var offsets = [Double]()
-    var times = [Double]()
+    var comparisons = 0
+    var offsets = RecentMeasurements()
+    var times = RecentMeasurements()
 
     mutating func append(_ report: TrackingReport, reliability: ReliabilityReport?, milliseconds: Double) {
         if let reliability {
+            if reliability.faces != nil { comparisons += 1 }
             verdicts[reliability.verdict.rawValue, default: 0] += 1
             for issue in reliability.faults + reliability.warnings { issues[issue.rawValue, default: 0] += 1 }
         }
@@ -87,15 +95,9 @@ private struct TrackingStatistics {
         times.append(milliseconds)
     }
 
-    private func distribution(_ values: [Double]) -> String {
-        let sorted = values.sorted()
-        guard !sorted.isEmpty else { return "n/a" }
-        return String(format: "%.2f/%.2f", sorted[sorted.count / 2], sorted[sorted.count * 95 / 100])
-    }
-
     var summary: String {
-        "Frames \(total), flow \(flow), acquired \(acquired), recovered \(recovered), Vision \(vision), "
-            + "lost \(losses), offset px p50/p95 \(distribution(offsets)), processing ms p50/p95 \(distribution(times))"
+        "Frames \(total), flow \(flow), acquired \(acquired), recovered \(recovered), tracker Vision \(vision), comparison Vision \(comparisons), "
+            + "lost \(losses), last 4096 samples per metric, offset px p50/p95 \(offsets.distribution), processing ms p50/p95 \(times.distribution)"
             + (verdicts.isEmpty ? "" : ", verdicts \(verdicts), issues \(issues)")
     }
 }

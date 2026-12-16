@@ -103,6 +103,13 @@ struct PlayerTests {
         defer { model.close() }
         model.open(group.appendingPathComponent("a", isDirectory: true))
         try await waitForFrame(model, at: 0)
+        let displayed = try #require(model.frame?.source)
+        model.speed = 0.1
+        model.toggle()
+        try await Task.sleep(for: .milliseconds(30))
+        model.toggle()
+        #expect(model.frame?.source === displayed)
+        model.speed = 1
         model.seek(2)
         model.seek(4)
         model.seek(14)
@@ -144,4 +151,15 @@ struct PlayerTests {
         let bytes = try #require(context.data)
         return bytes.load(as: UInt8.self) > 150
     }
+
+    @Test func causalGapsAndChart() throws {
+        let prefix = [0, 1, 2, 4, 5].map { CMTime(value: $0, timescale: 30) }
+        let suffix = (1...100).map { CMTime(value: 5 + Int64($0) * 2, timescale: 30) }
+        #expect(try PlayerTimeline(times: prefix).gaps == [3])
+        #expect(try PlayerTimeline(times: prefix + suffix).gaps.filter { $0 < 5 } == [3])
+        let fast = try PlayerTimeline(times: (0...600).map { CMTime(value: Int64($0), timescale: 120) })
+        #expect(fast.chartWindow(at: 300) == 60...540)
+        #expect(fast.chartWindow(at: 0) == 0...240)
+    }
+
 }

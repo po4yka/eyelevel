@@ -1,3 +1,4 @@
+import json
 import struct
 from dataclasses import replace
 from datetime import date
@@ -7,7 +8,7 @@ import numpy as np
 import pytest
 
 from eyelevel_data.core import Frame, Stream, Window
-from eyelevel_data.irises import Eye, _eye, _packet, evaluate, prepare_irises
+from eyelevel_data.irises import Eye, _eye, _packet, evaluate, prepare_irises, with_irises
 
 
 def frame():
@@ -76,3 +77,29 @@ def test_invalid_iris_reply():
         _eye({"state": "blink", "fit": {}}, matrix)
     with pytest.raises(ValueError, match="fit"):
         _eye({"state": "visible", "fit": {"x": np.nan, "y": 0}}, matrix)
+
+
+def test_player_iris_rows():
+    fit = {"x": 47.5, "y": 31.5, "radius": 12, "quality": 0.6}
+    right = {
+        "reading": {"state": "visible", "raw": fit, "fit": fit},
+        "center": [100, 76],
+        "radius": 24,
+    }
+    pair = {"phase": "open", "right": right, "left": {"reading": {"state": "weak"}}}
+    row = {
+        "version": 2,
+        "session": "local",
+        "camera": "video",
+        "index": 3,
+        "pts": 1,
+        "scale": 10,
+        "irises": pair,
+    }
+    joined = tuple(with_irises([frame()], [json.dumps(row)]))
+    result = prepare_irises(Window(joined))
+    np.testing.assert_allclose(result.xy[0, 0], [100, 76])
+    assert result.valid.tolist() == [[True, False]]
+    for change in ({"session": "other"}, {"irises": {**pair, "phase": "closed"}}):
+        with pytest.raises(ValueError, match=r"mismatch|closure"):
+            list(with_irises([frame()], [json.dumps({**row, **change})]))

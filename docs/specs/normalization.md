@@ -27,7 +27,7 @@ Use **Lens profile** to select a local JSON file. Supply the intrinsics for the 
 
 A new source clears the profile. Without a profile, estimate both focal lengths as the longer image dimension. Use the frame center and zero distortion. The player identifies this estimate. Do not use it as measured calibration.
 
-Run the host executable with `--check-normalization [--profile file.json] [--all] <path> ...`. The default check samples short sequences at the start, middle, end, blink starts and gaps. Use `--all` for every frame. Each mode reports the valid count, minimum coverage, largest offset and maximum coordinate round-trip error. A source with no valid face fails the check. Coordinate error excludes resampling, detection and calibration error.
+Run the host executable with `--check-normalization [--profile file.json] [--all] <path> ...`. The default check samples short sequences at the start, middle, end, the first two blink starts and the first two gaps in time order. Use `--all` for every frame. Each mode reports the valid count, minimum coverage, largest offset and maximum coordinate round-trip error. A source with no valid face fails the check. Coordinate error excludes resampling, detection and calibration error.
 
 ## Requirement: map stable anchors to a virtual camera
 

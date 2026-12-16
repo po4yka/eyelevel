@@ -45,7 +45,7 @@ struct ReliabilityPanel: View {
             eye.signal.map {
                 String(format: "   Luma %.0f   Contrast %.1f   Detail %.1f", $0.mean, $0.contrast, $0.detail)
             } ?? ""
-        return Text("\(name) · \(eye.iris.rawValue)\(values)   \(issues)")
+        return Text("\(name) · \(eye.iris?.rawValue ?? "not measured")\(values)   \(issues)")
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

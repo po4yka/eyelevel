@@ -24,7 +24,7 @@ uv run python -m eyelevel_data --auxiliary ../data/auxiliary/legacy --split auxi
 uv run python -m eyelevel_data --recordings ../data/catalog.json --split train --length 8 --stride 4
 ```
 
-The recorder catalog is a JSON array. Each relative path identifies one stream directory or a complete group with `session.json`. Supply the recording day and nominal frame rate. The stream supplies its session UUID. Allowed splits are `train`, `validation`, `test`, `evaluator` and `auxiliary_only`. Example entry for a single stream in a local catalog is shown below.
+For independent gaze checks, use the [fixation protocol](fixations.md). The recorder catalog is a JSON array. Each relative path identifies one stream directory or a complete group with `session.json`. Supply the recording day and nominal frame rate. The stream supplies its session UUID. Allowed splits are `train`, `validation`, `test`, `evaluator` and `auxiliary_only`. Example entry for a single stream in a local catalog is shown below.
 
 ```json
 [{"path":"recordings/session-01/camera","day":"2026-01-01","split":"train","fps":30}]
@@ -77,7 +77,7 @@ Use `manifest.json` with a relative movie path, clip ID, group day, intent, spli
 
 #### Scenario: start fresh after a discontinuity
 
-- Reset on a new stream, a drop, a format change, a repeated timestamp or a gap. A gap exceeds 1.6 times the nominal interval for a recording or the median interval for a clip. Honor explicit clip gaps too.
+- Reset on a new stream, a drop, a format change, a repeated timestamp or a gap. Honor explicit gaps. Compare each positive interval with the smaller of 100 ms and 1.6 times the upper median of up to 15 preceding intervals since the last reset. Start with 100 ms. Allow 1 ns for rounding. Use the same rule in the player. See `test_causal_cadence`.
 - Retain the actual interval and preceding drop times and reasons. Keep only complete windows. Start the stride again at each reset. Each window has a deterministic random generator for a given seed, epoch and anchor. Apply a transform consistently across the window.
 - Tests: `test_sequences`, `test_invalid_window`, `test_drop_and_planes`, `test_group`
 
@@ -97,13 +97,13 @@ Join the [detector output](blinks.md) before window selection. Keep the result i
 
 ### Scenario: keep estimates separate from references
 
-Run the [iris detector](irises.md) on auxiliary patches before window selection. Keep the original label mask and the detector mask separate. The tests `test_packet_excludes_labels` and `test_project_and_mask` check the inputs and the sequence output.
+Join the [iris detector](irises.md) output from the player before window selection. Keep the original label mask and the detector mask separate. The tests `test_packet_excludes_labels` and `test_project_and_mask` check the inputs and the sequence output.
 
 ## Requirement: keep windows inside a continuous eye track
 
 ### Scenario: read the tracking output of the player
 
-Attach the [tracking records](tracking.md) in frame order. Retain each missing observation. Reset the window on loss and acquisition. The tests `test_tracking_windows` and `test_tracking_identity` check window boundaries and frame identity.
+Attach the [tracking records](tracking.md) in frame order. Retain each missing observation. Reset the window on loss and acquisition. Keep track boundaries separate from source resets. In `test_join_order`, both orders of the blink and tracking readers preserve a blink across track loss. The tests `test_tracking_windows` and `test_tracking_identity` check window boundaries and frame identity.
 
 ## Requirement: attach frame reliability
 

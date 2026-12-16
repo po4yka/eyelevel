@@ -68,3 +68,10 @@ def number(value: Any) -> float:
     if type(value) not in (float, int) or not math.isfinite(value):
         raise ValueError("expected finite number")
     return float(value)
+
+
+def detector_row(line: str, kind: str) -> Record:
+    row = json.loads(line, object_pairs_hook=_unique)
+    if not isinstance(row, dict) or type(row.get("version")) is not int or row["version"] != 2:
+        raise ValueError(f"invalid {kind} version")
+    return row

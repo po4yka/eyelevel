@@ -102,4 +102,19 @@ struct ReliabilityTests {
             #expect(result.output == nil)
         }
     }
+
+    @Test func geometryOnly() throws {
+        var detector = FrameReliability()
+        let input = FrameReliability.Observation(
+            right: try signal(), left: try signal(), irises: nil, faces: nil, disagreement: nil, coverage: 1)
+        let report = detector.assess(tracked, observation: input, gap: false)
+        #expect(report.verdict == .reliable)
+        #expect(report.faces == nil && report.right?.iris == nil)
+        #expect(report.left?.irisValid == false)
+        let dark = FrameReliability.Observation(
+            right: try signal(0, amplitude: 0), left: try signal(), irises: nil, faces: nil, disagreement: nil,
+            coverage: 1)
+        #expect(detector.assess(tracked, observation: dark, gap: false).verdict == .unreliable)
+    }
+
 }

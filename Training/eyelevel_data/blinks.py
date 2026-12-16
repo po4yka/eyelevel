@@ -1,6 +1,6 @@
 """Join the host detector output to the original stream before making windows."""
 
-import json
+import math
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, replace
 from fractions import Fraction
@@ -9,6 +9,7 @@ from typing import Any
 import numpy as np
 
 from .core import Array, Frame, Window
+from .files import detector_row
 
 _PHASES = {"open", "narrowing", "asymmetric", "closing", "closed", "reopening", "prolonged"}
 
@@ -53,7 +54,7 @@ def _integer(value: Any) -> int:
 def _event(data: dict[str, Any], earliest: int, index: int) -> BlinkEvent:
     onset, peak, offset = (_integer(data[key]) for key in ("onset", "peak", "offset"))
     duration = _number(data["duration"])
-    if not earliest <= onset <= peak < offset == index or duration <= 0:
+    if not earliest <= onset <= peak < offset == index or not 0.025 <= duration <= 0.45:
         raise ValueError("invalid blink interval")
     return BlinkEvent(onset, peak, offset, duration, _number(data["depth"]))
 
@@ -85,19 +86,66 @@ def _reading(row: dict[str, Any], frame: Frame, earliest: int) -> BlinkReading:
     return BlinkReading(row["input"], phase, closure, event)
 
 
+@dataclass(slots=True)
+class _Candidate:
+    start: Frame | None = None
+    peak: int = 0
+    depth: float = 0
+    bilateral: float = 0
+
+    def check(self, frame: Frame, reading: BlinkReading) -> None:
+        if reading.event is not None:
+            self.confirm(frame, reading)
+        if reading.phase not in {"closing", "closed", "reopening"} or reading.event:
+            self.start = None
+        elif reading.closure is not None:
+            if self.start is None:
+                if reading.phase == "reopening":
+                    raise ValueError("invalid blink interval")
+                self.start = frame
+                self.depth = self.bilateral = 0
+            depth = sum(reading.closure) / 2
+            self.bilateral = max(self.bilateral, min(reading.closure))
+            if depth > self.depth:
+                self.peak, self.depth = frame.index, depth
+
+    def confirm(self, frame: Frame, reading: BlinkReading) -> None:
+        e = reading.event
+        if e is None or self.start is None or reading.closure is None:
+            raise ValueError("invalid blink interval")
+        depth, bilateral = (0.48, 0.42) if reading.source == "Vision" else (0.56, 0.52)
+        if (
+            e.onset != self.start.index
+            or e.peak != self.peak
+            or not math.isclose(e.duration, float(frame.time - self.start.time), abs_tol=1e-7)
+            or not math.isclose(e.depth, self.depth)
+            or e.depth < depth
+            or self.bilateral < bilateral
+            or sum(reading.closure) >= 0.76
+            or max(reading.closure) >= 0.54
+            or (e.offset - e.onset < 2 and e.depth < 0.7)
+        ):
+            raise ValueError("invalid blink interval or depth")
+
+
 def with_blinks(frames: Iterable[Frame], rows: Iterable[str]) -> Iterator[Frame]:
     """Read one JSON line per frame. Preserve auxiliary labels and reset boundaries."""
+    candidate = _Candidate()
     previous = None
     earliest = 0
     source = None
     for frame, line in zip(frames, rows, strict=True):
         if previous != frame.stream:
             source = None
+            candidate = _Candidate()
+            earliest = frame.index
             previous = frame.stream
         if frame.reset:
             earliest = frame.index + 1
+            candidate = _Candidate()
         try:
-            reading = _reading(json.loads(line), frame, earliest)
+            reading = _reading(detector_row(line, "blink"), frame, earliest)
+            candidate.check(frame, reading)
         except (KeyError, TypeError) as exc:
             raise ValueError("invalid blink row") from exc
         if source is not None and reading.source != source:

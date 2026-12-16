@@ -105,7 +105,7 @@ struct PlayerIris {
         }
         let pair = tracking.update(
             right: right?.patch(image), left: left?.patch(image),
-            index: index, time: timeline.elapsed(index), reset: timeline.blinkGaps.contains(index))
+            index: index, time: timeline.elapsed(index), reset: timeline.gaps.contains(index))
         return IrisFrame(
             right: IrisMark(pair.right, geometry: right, warp: warp),
             left: IrisMark(pair.left, geometry: left, warp: warp), phase: pair.phase)

@@ -70,7 +70,7 @@ struct PlayerTimeline: Sendable {
     let labels: [PlayerLabel]
     let gaps: Set<Int>
     let blinks: [Int]
-    let blinkGaps: Set<Int>
+    private let declaredGaps: Set<Int>
     let hasOpenings: Bool
     let sessionID: UUID?
 
@@ -83,18 +83,43 @@ struct PlayerTimeline: Sendable {
         self.times = times
         self.labels = labels
         hasOpenings = labels.contains { $0.opening != nil }
-        self.gaps = gaps.union(labels.indices.filter { labels[$0].gap })
-        let intervals = zip(times, times.dropFirst()).map { ($1 - $0).seconds }
-        let sorted = intervals.sorted()
-        let middle = sorted.count / 2
-        let limit = sorted.isEmpty ? 0 : 0.8 * (sorted[middle] + sorted[(sorted.count - 1) / 2])
-        blinkGaps = self.gaps.union(intervals.indices.filter { intervals[$0] > limit }.map { $0 + 1 })
+        var breaks = gaps.union(labels.indices.filter { labels[$0].gap })
+        declaredGaps = breaks
+        var history = [Double]()
+        for i in times.indices.dropFirst() {
+            let delta = (times[i] - times[i - 1]).seconds
+            let sorted = history.sorted()
+            let limit = sorted.isEmpty ? 0.1 : min(0.1, 1.6 * sorted[sorted.count / 2])
+            if delta <= 0 || delta > limit + 1e-9 { breaks.insert(i) }
+            if breaks.contains(i) {
+                history.removeAll(keepingCapacity: true)
+            } else {
+                history.append(delta)
+                if history.count > 15 { history.removeFirst() }
+            }
+        }
+        self.gaps = breaks
         blinks = labels.indices.filter { index in
             labels[index].blink > 0 && (index == 0 || labels[index - 1].blink != labels[index].blink)
         }
     }
 
     func elapsed(_ index: Int) -> Double { (times[index] - times[0]).seconds }
+
+    func chartWindow(at index: Int) -> ClosedRange<Int> {
+        let center = elapsed(index)
+        func bound(_ seconds: Double, upper: Bool) -> Int {
+            var low = 0
+            var high = times.count
+            while low < high {
+                let mid = (low + high) / 2
+                let time = elapsed(mid)
+                if time < seconds || (upper && time == seconds) { low = mid + 1 } else { high = mid }
+            }
+            return low
+        }
+        return bound(center - 2, upper: false)...(bound(center + 2, upper: true) - 1)
+    }
 
     func next(after index: Int, loop: ClosedRange<Int>?) -> Int? {
         if let loop, !loop.contains(index) || index == loop.upperBound { return loop.lowerBound }
@@ -107,7 +132,7 @@ struct PlayerTimeline: Sendable {
         for index in times.indices.dropFirst() {
             let recorded = times[index] - times[index - 1]
             let decoded = samples[index] - samples[index - 1]
-            guard decoded > .zero, decoded == recorded || (gaps.contains(index) && decoded < recorded)
+            guard decoded > .zero, decoded == recorded || (declaredGaps.contains(index) && decoded < recorded)
             else { throw LocalFailure("Movie and labels disagree at frame \(index).") }
         }
     }

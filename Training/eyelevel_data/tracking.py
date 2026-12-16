@@ -1,6 +1,5 @@
 """Attach causal eye tracking from the local player before window selection."""
 
-import json
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, replace
 from fractions import Fraction
@@ -9,6 +8,7 @@ from typing import Any
 import numpy as np
 
 from .core import Array, Frame, Window
+from .files import detector_row
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,15 +82,25 @@ def _reading(data: dict[str, Any], index: int, start: int) -> Track:
     crop = _points(data["crop"])
     if np.any(crop >= [256, 128]):
         raise ValueError("eye outside binocular crop")
+    residual = np.linalg.norm(crop - [[68, 64], [188, 64]], axis=1).max()
+    if abs(residual - _number(data["offset"], 16)) > 1e-5:
+        raise ValueError("invalid tracking offset")
     track = Track(
         phase,
         vision,
         predicted=_points(data["predicted"]),
         measured=_points(data["measured"]),
         crop=crop,
-        offset=_number(data["offset"], 256),
+        offset=_number(data["offset"], 16),
     )
     if phase in {"acquired", "reacquired"}:
+        if (
+            track.offset != 0
+            or track.predicted is None
+            or track.measured is None
+            or not np.array_equal(track.predicted, track.measured)
+        ):
+            raise ValueError("invalid acquisition position")
         if not vision or {"quality", "support", "drift", "referenceIndex"} & data.keys():
             raise ValueError("invalid acquisition")
         return track
@@ -99,12 +109,16 @@ def _reading(data: dict[str, Any], index: int, start: int) -> Track:
 
 def _motion(track: Track, data: dict[str, Any], index: int, start: int) -> Track:
     support = data["support"]
-    if type(support) is not int or not 1 <= support <= 16 or index <= start:
+    if type(support) is not int or not 5 <= support <= 16 or index <= start:
         raise ValueError("invalid motion history")
     result = replace(track, quality=_number(data["quality"], 1), support=support)
     if track.phase == "corrected":
         ref = data["referenceIndex"]
-        if type(ref) is not int or not start <= ref < index:
+        if (
+            type(ref) is not int
+            or not start <= ref == index - 2
+            or _number(data["drift"], 1) >= 0.12
+        ):
             raise ValueError("invalid drift reference")
         return replace(result, reference=ref, drift=_number(data["drift"], 1))
     if {"drift", "referenceIndex"} & data.keys():
@@ -114,7 +128,7 @@ def _motion(track: Track, data: dict[str, Any], index: int, start: int) -> Track
 
 def _parse(line: str, frame: Frame, start: int) -> tuple[Track, dict[str, Any]]:
     try:
-        row = json.loads(line)
+        row = detector_row(line, "tracking")
         if (
             row["session"] != frame.stream.session
             or row["camera"] != frame.stream.camera
@@ -145,6 +159,7 @@ def joined_rows(
     for frame, line in zip(frames, rows, strict=True):
         if previous is None or previous.stream != frame.stream or frame.reset:
             start = frame.index
+            pending = None
         elif frame.index != previous.index + 1 or frame.time <= previous.time:
             raise ValueError("nonconsecutive tracking input")
         if "eye_tracking" in frame.labels:
@@ -161,9 +176,7 @@ def joined_rows(
         if track.vision and not reset:
             pending = frame.index
         yield (
-            replace(
-                frame, labels={**frame.labels, "eye_tracking": track}, reset=frame.reset or reset
-            ),
+            replace(frame, labels={**frame.labels, "eye_tracking": track}, track_reset=reset),
             row,
         )
         previous = frame

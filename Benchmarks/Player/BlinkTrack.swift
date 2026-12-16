@@ -17,7 +17,7 @@ struct BlinkTrack: Sendable {
         let index = readings.count
         let reading = detector.update(
             pair, index: index, time: timeline.elapsed(index),
-            reset: timeline.blinkGaps.contains(index))
+            reset: timeline.gaps.contains(index))
         readings.append(reading)
         if let event = reading.event { events.append(event) }
     }

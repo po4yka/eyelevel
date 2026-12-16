@@ -10,7 +10,7 @@ from pathlib import Path
 from uuid import UUID
 
 from . import planes
-from .core import Dataset, Frame, Source, Stream
+from .core import Cadence, Dataset, Frame, Source, Stream
 from .files import Record, child, document, integer, local, number, records
 from .targets import Targets, targets
 
@@ -92,7 +92,6 @@ def _scan(directory: Path) -> tuple[Record, Targets | None]:
 @dataclass(frozen=True)
 class _Recording:
     directory: Path
-    period: Fraction
     end: Record
     log: Targets | None
 
@@ -108,6 +107,7 @@ class _Recording:
             raise ValueError("recording changed")
         previous = None
         layout = None
+        cadence = Cadence()
         drops = []
         with child(self.directory, "frames.bin").open("rb") as src:
             for _, key, entry in records(child(self.directory, "index.jsonl")):
@@ -120,12 +120,7 @@ class _Recording:
                 data = planes.decode(src, entry)
                 current = entry["pixelFormat"], data[0].shape
                 dt = None if previous is None else t - previous
-                reset = (
-                    bool(drops)
-                    or current != layout
-                    or dt is None
-                    or not 0 < dt <= self.period * Fraction(8, 5)
-                )
+                reset = cadence.gap(dt, bool(drops) or current != layout)
                 yield Frame(
                     stream, entry["index"], t, dt, reset, data, self._metadata(entry), tuple(drops)
                 )
@@ -171,6 +166,6 @@ def recordings(catalog: Path) -> Dataset:
             stream = Stream(
                 end["sessionID"], directory.name, day, split, item.get("intent", "unknown")
             )
-            recording = _Recording(directory, 1 / fps, end, log)
+            recording = _Recording(directory, end, log)
             sources.append(Source(stream, partial(recording.read, stream), log))
     return Dataset(sources)

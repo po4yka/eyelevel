@@ -19,11 +19,11 @@ This prototype does not control a handover or change the video. Relative closure
 
 Select **Blink detector** in the [player](player.md). The player reads stored opening ratios if available. Otherwise it runs Vision during playback. Select **Scan Vision** to process all frames from pixels. A scan stops playback. Cancel keeps the previous complete index. A seek during unindexed playback can require a new baseline.
 
-The chart covers four seconds around the cursor. Orange shows right closure and blue shows left closure. Green intervals show confirmed events. Cyan marks show auxiliary labels. Select **Previous blink** or **Next blink** to visit a detected onset. Select **Peak** to inspect maximum mean closure. The chart shows the result of the complete scan. Frame indices start at zero.
+The chart covers two seconds on each side of the cursor at any frame rate. See `PlayerTests.causalGapsAndChart`. Orange shows right closure and blue shows left closure. Green intervals show confirmed events. Cyan marks show auxiliary labels. Select **Previous blink** or **Next blink** to visit a detected onset. Select **Peak** to inspect maximum mean closure. The chart shows the result of the complete scan. Frame indices start at zero.
 
 Run the host executable with `--check-blinks [--vision] [--frames] <path> ...`. Use a movie file or a recorder stream directory. The default check uses stored openings if available. The option `--vision` forces a new scan. The report gives the number of frames with a closure estimate and the event count for each input in order. With auxiliary labels it also gives precision, recall and F1. An empty denominator gives `n/a`.
 
-Use `--frames` to write one JSON object per frame to standard output. Each row contains session, camera, index, presentation time as pts divided by scale, input and reading. The reading contains phase, optional closure and optional event. The event gives onset, peak and first reopened frame (offset), duration in seconds and peak mean closure (depth). An unlabelled movie uses the file stem as its session key. Keep the output under a local ignored directory.
+Use `--frames` to write one JSON object per frame to standard output. Each row contains version 2, session, camera, index, presentation time as pts divided by scale, input and reading. The reading contains phase, optional closure and optional event. The event gives onset, peak and first reopened frame (offset), duration in seconds and peak mean closure (depth). An unlabelled movie uses the file stem as its session key. Keep the output under a local ignored directory.
 
 ## Requirement: detect bilateral motion
 
@@ -33,7 +33,7 @@ Use `--frames` to write one JSON object per frame to standard output. Each row c
 
 ### Scenario: reject unreliable events
 
-`BlinkTests.rejectNonBlinks` checks slow narrowing, one-sided motion and prolonged closure. `BlinkTests.contoursUseEyeAxis` checks roll, scale, eye order and missing contours. `BlinkTests.discardIncompleteEvents` and `BlinkTests.resetAtTimestampGap` check loss, discontinuities and a truncated blink. Discard pending events at a seek, a drop, a change of frame layout, a nonpositive time step or a long gap. Use the median frame interval of the indexed source to find gaps.
+`BlinkTests.rejectNonBlinks` checks slow narrowing, one-sided motion and prolonged closure. `BlinkTests.contoursUseEyeAxis` checks roll, scale, eye order and missing contours. `BlinkTests.discardIncompleteEvents` and `BlinkTests.resetAtTimestampGap` check loss, discontinuities and a truncated blink. Discard pending events at a seek, a drop, a change of frame layout, a nonpositive time step or a long gap. Use the [causal interval rule](dataset.md). In `BlinkTests.openAtProlongedBoundary`, show open lids immediately when the first open frame comes after the event time limit. Do not confirm a prolonged closure.
 
 ## Requirement: compare events independently of detection
 
@@ -45,7 +45,7 @@ Use `--frames` to write one JSON object per frame to standard output. Each row c
 
 ### Scenario: attach the host output
 
-Use `with_blinks(frames, rows)` from `eyelevel_data.blinks` before `windows`. Supply the JSON lines in the same order as the input streams. Consume the complete iterator to check its length. Use `prepare_blinks(window)` to get float32 closure and a valid mask of shape (time, 2), a confirmation mask of shape (time,) and the readings. Missing closure is NaN. The tests `test_blink_window`, `test_invalid_blink_row` and `test_event_cannot_cross_loss` check identity, values, ordering and missing data.
+Use `with_blinks(frames, rows)` from `eyelevel_data.blinks` before `windows`. In `test_event_history`, reject a duration or depth that conflicts with the observed candidate. Supply the JSON lines in the same order as the input streams. Consume the complete iterator to check its length. Use `prepare_blinks(window)` to get float32 closure and a valid mask of shape (time, 2), a confirmation mask of shape (time,) and the readings. Missing closure is NaN. The tests `test_blink_window`, `test_invalid_blink_row` and `test_event_cannot_cross_loss` check identity, values, ordering and missing data.
 
 ### Scenario: compensate for downward gaze with personal calibration
 

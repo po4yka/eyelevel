@@ -93,3 +93,6 @@ Benchmarks/Player/PlayerReliability.swift docs/specs/reliability.md
 Training/eyelevel_data/reliability.py docs/specs/reliability.md
 Training/eyelevel_data/tracking.py docs/specs/reliability.md
 Training/tests/test_reliability.py docs/specs/reliability.md
+Benchmarks/Player/TrackingStatistics.swift docs/specs/tracking.md
+Training/eyelevel_data/fixations.py docs/specs/fixations.md
+Training/tests/test_fixations.py docs/specs/fixations.md

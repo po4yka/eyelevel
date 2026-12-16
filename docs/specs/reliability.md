@@ -19,9 +19,9 @@ The detector uses heuristic limits. It cannot identify an object that covers the
 
 Select **Frame reliability** in the [player](player.md). Read the frame decision, reasons, lid phase and difference between the tracked and current Vision anchors. The difference is the larger eye error divided by the tracked anchor span. The eye rows show iris state, mean luma, contrast, detail and issues. The track panel gives the loss reason. The source and the crop remain available for inspection when tracking succeeds.
 
-Run the host with `--check-reliability [--sample] [--frames] <path> ...`. The input and sampling rules are the same as for [tracking](tracking.md#operation). The summary counts each frame once per verdict. One frame can have several issues. The Vision count covers tracker requests only. The extra comparison uses Vision revision 3 on each source frame with a tracked crop.
+Run the host with `--check-reliability [--stream] [--sample] [--frames] <path> ...`. The input and sampling rules are the same as for [tracking](tracking.md#operation). The summary counts each frame once per verdict. One frame can have several issues. Count tracker requests and current comparisons separately. The extra comparison uses Vision revision 3 on each source frame with a tracked crop.
 
-Use `--frames` for JSON lines with the tracking row and a reliability object. Use an ignored local directory. Each report includes the verdict, faults, warnings and blink phase. For a usable crop it also includes coverage, face count and one record per eye. The anchor difference is absent when the contours are missing or ambiguous. The local iris flag requires a visible fit without eye issues. Check the frame verdict separately.
+Use `--frames` for version 2 JSON lines with the tracking row and a reliability object. Use an ignored local directory. Each report includes the verdict, faults, warnings and blink phase. For a usable crop it also includes coverage, face count and one record per eye. The anchor difference is absent when the contours are missing or ambiguous. The local iris flag requires a visible fit without eye issues. Check the frame verdict separately.
 
 ## Requirement: distinguish loss from uncertain measurements
 
@@ -48,3 +48,13 @@ A warning without a fault gives **Review**. Check for weak motion support, large
 Pass complete unsampled output to `eyelevel_data.reliability.with_reliability(frames, rows)`. Consume the iterator to check both lengths. Apply window selection after the join. Use `prepare_reliability(window)` to get three frame masks, local iris flags in time and right/left order, and the observations. The signal tuple contains mean, contrast, detail and the fractions of dark and bright pixels. Preserve the tracking resets. A review decision by itself does not split a window.
 
 `test_reliability_masks`, `test_invalid_reliability` and `test_reliability_identity_and_loss` check frame identity, label preservation, masks, invalid values and contradictory loss records.
+
+## Requirement: check tracking without a second landmark request
+
+### Scenario: measure only the track and the crop
+
+Select **Tracking quality** or add `--stream` to the check. Assess motion, geometry, coverage and eye pixels. Omit the current Vision comparison. Show that iris and lid measurements are unavailable. The verdict applies only to the measured signals. Use the `geometryQuality` field for this result. The full report reader requires `reliability`. See `ReliabilityTests.geometryOnly`.
+
+### Scenario: reject conflicting reports
+
+In `test_invalid_reliability` and `test_premature_recovery`, reject a verdict that conflicts with coverage, eye measurements, lid state, landmark disagreement or the two clean frames required for recovery.

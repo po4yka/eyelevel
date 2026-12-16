@@ -1,0 +1,107 @@
+"""Select independent calibration and evaluation observations from verified target sessions."""
+
+import argparse
+import json
+import math
+from collections import Counter
+from collections.abc import Iterator
+from dataclasses import dataclass
+from pathlib import Path
+
+from .core import Dataset, Frame, Source
+from .recorder import recordings
+
+
+@dataclass(frozen=True, slots=True)
+class Fixation:
+    frame: Frame
+    target_index: int
+    x: float
+    y: float
+
+
+def _sessions(data: Dataset, split: str) -> tuple[Source, ...]:
+    selected = tuple(s for s in data.sources if s.stream.split == split)
+    if not selected:
+        raise ValueError(f"missing {split} sessions")
+    for source in selected:
+        log = source.targets
+        if not log or not log.display["captureTimestampsOnHostClock"]:
+            raise ValueError("expected targets and a shared clock")
+    return selected
+
+
+def partition(data: Dataset) -> tuple[tuple[Source, ...], tuple[Source, ...]]:
+    """Never fit on the evaluator, legacy candidates or the final test."""
+    calibration = _sessions(data, "train")
+    evaluation = _sessions(data, "evaluator")
+    if {s.stream.day for s in calibration} & {s.stream.day for s in evaluation}:
+        raise ValueError("shared recording day")
+    if {s.stream.session for s in calibration} & {s.stream.session for s in evaluation}:
+        raise ValueError("shared recording session")
+    for group in (calibration, evaluation):
+        if len({s.stream.camera for s in group}) != 1:
+            raise ValueError("select one camera per catalog")
+    if calibration[0].stream.camera != evaluation[0].stream.camera:
+        raise ValueError("camera mismatch")
+    keys = (
+        "displayName",
+        "widthPixels",
+        "heightPixels",
+        "widthPoints",
+        "heightPoints",
+        "topInsetPoints",
+    )
+    displays = {
+        tuple(s.targets.display[k] for k in keys) for s in calibration + evaluation if s.targets
+    }
+    if len(displays) != 1:
+        raise ValueError("display mismatch")
+    return calibration, evaluation
+
+
+def fixations(source: Source, settle: float) -> Iterator[Fixation]:
+    """Use exposure time, only correct answers, and the requested settling interval."""
+    log = source.targets
+    if not log or not log.display["captureTimestampsOnHostClock"]:
+        raise ValueError("expected synchronized targets")
+    if not math.isfinite(settle) or settle < 0:
+        raise ValueError("invalid settling time")
+    i = 0
+    for frame in source.read():
+        t = float(frame.time)
+        while i < len(log.events) and t >= log.times[i + 1]:
+            i += 2
+        if i == len(log.events) or t < log.times[i] + settle:
+            continue
+        event = log.events[i + 1]
+        target = event["target"]
+        if event["kind"] == "answered" and event["answer"] == target["orientation"]:
+            yield Fixation(frame, target["index"], target["x"], target["y"])
+
+
+def coverage(group: tuple[Source, ...], settle: float) -> dict[str, int]:
+    positions = Counter((f.x, f.y) for source in group for f in fixations(source, settle))
+    if not positions:
+        raise ValueError("no eligible fixation frames")
+    return {"sessions": len(group), "frames": positions.total(), "positions": len(positions)}
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("catalog", type=Path)
+    parser.add_argument("--settle", type=float, required=True)
+    args = parser.parse_args()
+    calibration, evaluation = partition(recordings(args.catalog))
+    print(
+        json.dumps(
+            {
+                "calibration": coverage(calibration, args.settle),
+                "evaluation": coverage(evaluation, args.settle),
+            }
+        )
+    )
+
+
+if __name__ == "__main__":
+    main()

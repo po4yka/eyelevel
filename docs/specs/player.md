@@ -33,13 +33,13 @@ The player fits the source into the host output size with black margins. It conv
 
 ### Scenario: change the playback position during a read
 
-`PlayerTests.playbackCommands` issues several seeks, plays to the end and pauses a one-frame loop. When a second stream replaces the first, discard the previous result and reset the loop.
+`PlayerTests.playbackCommands` issues several seeks, plays to the end and pauses a one-frame loop. On pause, let an active frame finish. On resume, start with the next frame and keep the detector history. When a second stream replaces the first, discard the previous result and reset the loop.
 
 ### Scenario: inspect a labeled movie
 
 For a movie with an adjacent `frames.csv`, verify the movie hash in the dataset manifest. Check the frame numbers and times. Require the exact presentation time of the selected video sample at decode. The movie can start at a different time from the labels. An edit can shorten a marked gap. Keep the original intervals for playback. `PlayerTests.removedEditGap` checks that all other intervals and the frame count agree. For a movie without labels, index the video samples in presentation order. Apply the track transform before drawing the labels.
 
-`PlayerTests.blinkAndGap` checks blink starts, gaps and invalid times. `PlayerTests.reliableIrisOnly` checks the iris mask and invalid eye regions. The previous and next blink buttons select the first frame of a blink.
+`PlayerTests.causalGapsAndChart` checks the [causal interval rule](dataset.md) and the time range of the chart at high frame rates. Only a declared gap can explain a shorter interval in the movie. `PlayerTests.blinkAndGap` checks blink starts, gaps and invalid times. `PlayerTests.reliableIrisOnly` checks the iris mask and invalid eye regions. The previous and next blink buttons select the first frame of a blink.
 
 ## Requirement: inspect a recording without publication
 

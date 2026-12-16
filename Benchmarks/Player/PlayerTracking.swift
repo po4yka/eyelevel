@@ -41,8 +41,15 @@ final class PlayerTracking {
 
     deinit { pending?.task.cancel() }
 
-    func reset() {
-        pending?.task.cancel()
+    private nonisolated(nonsending) func discardReference() async {
+        guard let reference = pending else { return }
+        pending = nil
+        reference.task.cancel()
+        _ = await reference.task.result
+    }
+
+    nonisolated(nonsending) func reset() async {
+        await discardReference()
         trajectory = EyeTrajectory()
         previous = nil
         keyframe = nil
@@ -91,9 +98,9 @@ final class PlayerTracking {
         let lens = NormalizationCamera.estimate(width: image.width, height: image.height)
         let delta = time - (lastTime ?? time)
         if camera?.width != lens.width || camera?.height != lens.height || lastIndex != index - 1 {
-            reset()
-        } else if delta <= 0 || delta > 0.1 || timeline.blinkGaps.contains(index) {
-            pending?.task.cancel()
+            await reset()
+        } else if delta <= 0 || delta > 0.1 || timeline.gaps.contains(index) {
+            await discardReference()
             trajectory.lose()
             previous = nil
         }
@@ -106,11 +113,11 @@ final class PlayerTracking {
             if previous == nil { return try await acquire(request) }
             return try await follow(request, vision: vision)
         } catch let loss as TrackLoss {
-            return lost(loss, vision: vision)
+            return await lost(loss, vision: vision)
         } catch is GeometryFailure {
-            return lost(.outside, vision: vision)
+            return await lost(.outside, vision: vision)
         } catch {
-            reset()
+            await reset()
             throw error
         }
     }
@@ -122,20 +129,16 @@ final class PlayerTracking {
         let time: Double
     }
 
-    private func lost(_ reason: TrackLoss, vision: Bool) -> Result {
+    private nonisolated(nonsending) func lost(_ reason: TrackLoss, vision: Bool) async -> Result {
         trajectory.lose()
         previous = nil
         keyframe = nil
         needsMatch = false
-        pending?.task.cancel()
+        await discardReference()
         return Result(report: TrackingReport(phase: .lost, vision: vision, reason: reason))
     }
 
     private nonisolated(nonsending) func acquire(_ request: Request) async throws -> Result {
-        if let pending {
-            _ = await pending.task.result
-            self.pending = nil
-        }
         try Task.checkCancellation()
         let faces = try await detector(request.image, trajectory.lastKnown)
         try Task.checkCancellation()

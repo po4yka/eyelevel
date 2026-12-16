@@ -2,7 +2,7 @@
 
 ## Intent
 
-Locate each iris from eye pixels. Show the measured position in the [player](player.md) and use the same detector for auxiliary patches in [Training](dataset.md). Keep the result separate from the auxiliary reference.
+Locate each iris from eye pixels. Show the measured position in the [player](player.md) and read the same positions in [Training](dataset.md). Keep the result separate from the auxiliary reference.
 
 ## Invariants
 
@@ -21,7 +21,7 @@ In **Iris detector**, Vision must find one face with two eye contours. The playe
 
 Run the host executable with `--check-irises [--sample] [--frames] <path> ...`. Supply movie files or recorder stream directories. The default scan covers all frames. The sample uses five evenly spaced groups of up to twelve consecutive frames. Overlapping groups share frames. Each file has a separate summary. Use `--frames` to write one JSON object per selected frame instead. Keep this output in a local ignored directory.
 
-Each row contains the session, camera, index, presentation time (pts divided by scale) and irises. Each eye has a reading and, when available, the source center, radius and projected center in the [normalized binocular crop](normalization.md). The projection uses the estimated lens and current anchors. The reading has a state, raw fit, filtered fit and optional displacement in eye widths since the previous frame.
+Each row contains version 2, the session, camera, index, presentation time (pts divided by scale) and irises. Each eye has a reading and, when available, the source center, radius and projected center in the [normalized binocular crop](normalization.md). The projection uses the estimated lens and current anchors. The reading has a state, raw fit, filtered fit and optional displacement in eye widths since the previous frame.
 
 From Training, run the following command with a trusted local build of Eyelevel.
 
@@ -29,7 +29,7 @@ From Training, run the following command with a trusted local build of Eyelevel.
 uv run python -m eyelevel_data.irises --host /path/to/Eyelevel.app/Contents/MacOS/Eyelevel --auxiliary ../data/auxiliary/legacy
 ```
 
-Use `--session` to select one clip. This check uses the stored eye patches, opening ratios and patch transforms. It bypasses Vision. The two paths can differ because they use different eye contours and image samples.
+Use `--session` to select one clip. The default check verifies the movie hash and reads the player output. Add `--compare-patches` to compare it with a separate estimate from stored patches. Only this diagnostic path bypasses Vision. The two paths can differ because they use different eye contours and image samples.
 
 ## Requirement: measure the center and radius
 
@@ -47,7 +47,9 @@ Use `--session` to select one clip. This check uses the stored eye patches, open
 
 ### Scenario: process a window
 
-Use `eyelevel_data.irises.with_irises(frames, host)` before `windows` and `prepare_irises(window)` afterwards. The host reads a little-endian time in seconds (float64), two opening ratios (float32, negative for missing), a reset byte and two row-major uint8 patches through `--check-irises --patches`. It returns one JSON line per request. The loader keeps source labels and adds `iris_detection`. Arrays start with time and eye in right, left order. The arrays xy, uv, raw_uv and motion have a final axis of length two. Missing values are NaN. Use valid for the center and check motion separately.
+Pass all lines from `--check-irises --frames` to `eyelevel_data.irises.with_irises(frames, rows)` before `windows`. Use `prepare_irises(window)` afterwards. In `test_player_iris_rows`, preserve the source center and radius from the player. Reject a different frame or a visible iris during closure.
+
+For the diagnostic comparison only, use `with_patch_irises(frames, host)`. The host reads a little-endian time in seconds (float64), two opening ratios (float32, negative for missing), a reset byte and two row-major uint8 patches through `--check-irises --patches`. It returns one JSON line per request. The loader keeps source labels and adds `iris_detection`. Arrays start with time and eye in right, left order. The arrays xy, uv, raw_uv and motion have a final axis of length two. Missing values are NaN. Use valid for the center and check motion separately.
 
 `test_packet_excludes_labels`, `test_project_and_mask` and `test_invalid_iris_reply` check the detector inputs, the transform, the mask and invalid results.
 

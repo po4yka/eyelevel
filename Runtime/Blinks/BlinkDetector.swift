@@ -159,9 +159,9 @@ struct BlinkDetector {
         let closure = sample.opening.closure(relativeTo: state.baseline)
         let duration = sample.time - state.start.time
         if duration > 0.45 {
-            prolonged = true
             candidate = nil
-            return BlinkReading(.prolonged, closure)
+            prolonged = closure.mean >= 0.38 || closure.upper >= 0.54
+            return BlinkReading(prolonged ? .prolonged : .open, closure)
         }
         if closure.mean < 0.38 && closure.upper < 0.54 {
             candidate = nil

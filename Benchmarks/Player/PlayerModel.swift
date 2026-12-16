@@ -7,6 +7,7 @@ final class PlayerModel {
     private var engine = PlayerEngine()
     private var active: Task<Void, Never>?
     private var pending = false
+    private var rendering = false
     private(set) var url: URL?
     private(set) var timeline: PlayerTimeline?
     private(set) var frame: PlayerFrame?
@@ -90,8 +91,13 @@ final class PlayerModel {
 
     func toggle() {
         if playing {
-            stop()
-            if let frame { index = frame.index }
+            // Let an active calculation publish once. Never abandon advanced detector state.
+            playing = false
+            if !rendering { stop() }
+            return
+        }
+        if rendering && active?.isCancelled == false {
+            playing = true
             return
         }
         guard let timeline else { return }
@@ -157,25 +163,41 @@ final class PlayerModel {
         }
     }
 
+    private func nextIndex(_ timeline: PlayerTimeline, after index: Int) -> Int? {
+        timeline.next(after: index, loop: loop ? lower...upper : nil)
+    }
+
+    private func nextDeadline(
+        _ timeline: PlayerTimeline, from index: Int, to next: Int, start: ContinuousClock.Instant = .now
+    ) -> ContinuousClock.Instant {
+        let interval = next > index ? timeline.elapsed(next) - timeline.elapsed(index) : 1.0 / 30
+        return start.advanced(by: .seconds(max(0, interval) / speed))
+    }
+
     private func run(_ timeline: PlayerTimeline) async throws {
         var target = index
         var deadline = ContinuousClock.now
+        if playing, frame?.index == index, let next = nextIndex(timeline, after: index) {
+            deadline = nextDeadline(timeline, from: index, to: next)
+            target = next
+        }
         while true {
+            if deadline > .now { try await Task.sleep(until: deadline, clock: .continuous) }
             try Task.checkCancellation()
+            let started = ContinuousClock.now
+            rendering = true
+            defer { rendering = false }
             let displayMode = mode == .blinks && track != nil ? PlayerMode.source : mode
             let result = try await engine.frame(target, mode: displayMode, proxies: proxies, settings: settings)
             try Task.checkCancellation()
-            if deadline > .now { try await Task.sleep(until: deadline, clock: .continuous) }
-            try Task.checkCancellation()
             frame = result
             index = target
-            guard playing, let next = timeline.next(after: target, loop: loop ? lower...upper : nil)
+            guard playing, let next = nextIndex(timeline, after: target)
             else {
                 playing = false
                 return
             }
-            let interval = next > target ? timeline.elapsed(next) - timeline.elapsed(target) : 1.0 / 30
-            deadline = max(deadline, .now).advanced(by: .seconds(max(0, interval) / speed))
+            deadline = nextDeadline(timeline, from: target, to: next, start: started)
             target = next
         }
     }

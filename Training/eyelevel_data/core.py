@@ -35,6 +35,27 @@ class Frame:
     planes: tuple[Array, ...] = field(repr=False)
     labels: Mapping[str, Any] = field(repr=False)
     drops: tuple[tuple[Fraction, str], ...] = ()
+    track_reset: bool = False
+
+    @property
+    def starts_window(self) -> bool:
+        return self.reset or self.track_reset
+
+
+class Cadence:
+    """Use only intervals that precede the current frame, as in PlayerTimeline."""
+
+    def __init__(self) -> None:
+        self.history: deque[float] = deque(maxlen=15)
+
+    def gap(self, delta: Fraction | None, declared: bool) -> bool:
+        prior = sorted(self.history)
+        limit = min(0.1, 1.6 * prior[len(prior) // 2]) if prior else 0.1
+        if declared or delta is None or delta <= 0 or float(delta) > limit + 1e-9:
+            self.history.clear()
+            return True
+        self.history.append(float(delta))
+        return False
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,7 +84,7 @@ def windows(frames: Iterable[Frame], length: int, stride: int = 1) -> Iterator[W
     history: deque[Frame] = deque(maxlen=length)
     count = 0
     for frame in frames:
-        if frame.reset or not history or history[-1].stream != frame.stream:
+        if frame.starts_window or not history or history[-1].stream != frame.stream:
             history.clear()
             count = 0
         elif frame.index != history[-1].index + 1 or frame.time <= history[-1].time:
