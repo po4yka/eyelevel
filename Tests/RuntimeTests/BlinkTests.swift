@@ -128,4 +128,23 @@ struct BlinkTests {
         }
     }
 
+    @Test func recoverOpenReference() {
+        let values = [0.5, 0.5] + Array(repeating: 0.04, count: 20) + [0.24, 0.24, 0.06, 0.06, 0.24]
+        let result = trace(values, input: .vision)
+        #expect(result[20].phase == .prolonged)
+        #expect(result[22].phase == .open)
+        #expect(result[23].closure?.mean == 0)
+        #expect(result.compactMap(\.event).map(\.onset) == [24])
+        let invalid = trace([0.3, 0.75, 0.3], input: .vision)
+        #expect(invalid.map(\.phase) == [.acquiring, .unavailable, .acquiring])
+    }
+
+    @Test func rejectRelativeDropInOpenEyes() {
+        let high = trace([0.5, 0.5, 0.23, 0.21, 0.49], input: .vision)
+        #expect(high.compactMap(\.event).isEmpty)
+        let narrow = trace([0.17, 0.04, 0.05, 0.17])
+        #expect(narrow.compactMap(\.event).isEmpty)
+        let partial = trace([0.3, 0.16, 0.147, 0.18, 0.26], input: .vision)
+        #expect(partial.last?.event?.peak == 2)
+    }
 }

@@ -35,6 +35,12 @@ Use `--frames` to write one JSON object per frame to standard output. Each row c
 
 `BlinkTests.rejectNonBlinks` checks slow narrowing, one-sided motion and prolonged closure. `BlinkTests.contoursUseEyeAxis` checks roll, scale, eye order and missing contours. `BlinkTests.discardIncompleteEvents` and `BlinkTests.resetAtTimestampGap` check loss, discontinuities and a truncated blink. Discard pending events at a seek, a drop, a change of frame layout, a nonpositive time step or a long gap. Use the [causal interval rule](dataset.md). In `BlinkTests.openAtProlongedBoundary`, show open lids immediately when the first open frame comes after the event time limit. Do not confirm a prolonged closure.
 
+### Scenario: recover after a change in the open reference
+
+In `BlinkTests.recoverOpenReference`, reject a Vision opening above 0.55 eye widths. When a prolonged closure ends with both openings at least 0.18 and a mean of at least 0.21, clear a stale reference and the recent peak history. Keep a true sustained closure until the eyes reopen.
+
+In `BlinkTests.rejectRelativeDropInOpenEyes`, require a recent opening of at least 0.15 on each side and a mean of at least 0.19. Check the minimum mean opening as well as relative depth. The limit is 0.18 for Vision and 0.11 for stored openings. Require a mean opening of at least 0.15 on confirmation. Retain short bilateral blinks.
+
 ## Requirement: compare events independently of detection
 
 ### Scenario: use an auxiliary stream

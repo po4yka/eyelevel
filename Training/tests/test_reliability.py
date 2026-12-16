@@ -133,3 +133,21 @@ def test_premature_recovery():
     rows[1]["reliability"] = rows[2]["reliability"]
     with pytest.raises(ValueError, match="recovery"):
         list(with_reliability(frames, map(json.dumps, rows)))
+
+
+def test_iris_conflict_masks():
+    frames, rows = example()
+    report = rows[2]["reliability"]
+    report.update(verdict="review", warnings=["eyeUncertain"])
+    for side in ("right", "left"):
+        report[side] = {**report[side], "irisValid": False, "warnings": ["irisConflict"]}
+    joined = tuple(with_reliability(frames, map(json.dumps, rows)))
+    result = prepare_reliability(Window(joined))
+    assert result.review[2]
+    assert not result.iris_valid[2].any()
+    report["left"].update(irisValid=True, warnings=[])
+    with pytest.raises(ValueError, match="binocular conflict"):
+        list(with_reliability(frames, map(json.dumps, rows)))
+    report["blink"] = "reopening"
+    with pytest.raises(ValueError, match="reopening"):
+        list(with_reliability(frames, map(json.dumps, rows)))

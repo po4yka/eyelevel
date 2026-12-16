@@ -5,6 +5,22 @@ struct IrisPatch {
     let pixels: [UInt8]
     let opening: Double
     var midY: Double = 28
+    var contour: [SIMD2<Double>] = []
+
+    /// Intersect the vertical line through the fit with the ordered lid polygon.
+    func contains(_ fit: IrisFit) -> Bool {
+        guard var a = contour.last else { return true }
+        var low = Double.infinity
+        var high = -Double.infinity
+        for b in contour {
+            defer { a = b }
+            guard (a.x <= fit.x) != (b.x <= fit.x) else { continue }
+            let y = a.y + (fit.x - a.x) * (b.y - a.y) / (b.x - a.x)
+            low = min(low, y)
+            high = max(high, y)
+        }
+        return fit.y >= low && fit.y <= high
+    }
 }
 
 struct IrisReading: Encodable, Sendable {
@@ -32,9 +48,10 @@ struct IrisTracking {
             previous = nil
             guard let patch else { return IrisReading(state: .missing) }
             if [.closing, .closed, .prolonged].contains(phase) { return IrisReading(state: .blink) }
+            if phase == .reopening && patch.opening < 0.22 { return IrisReading(state: .narrow) }
             guard let detector = IrisDetector(patch.pixels, opening: patch.opening, midY: patch.midY)
             else { return IrisReading(state: .narrow) }
-            guard let raw = detector.fit() else { return IrisReading(state: .weak) }
+            guard let raw = detector.fit(), patch.contains(raw) else { return IrisReading(state: .weak) }
             guard let last, delta > 0, delta <= 0.1 else {
                 previous = raw
                 return IrisReading(state: .visible, raw: raw, fit: raw)
@@ -45,6 +62,10 @@ struct IrisTracking {
             let fit = IrisFit(
                 x: last.x + shift.x * weight, y: last.y + shift.y * weight,
                 radius: last.radius + (raw.radius - last.radius) * weight, quality: raw.quality)
+            guard patch.contains(fit) else {
+                previous = raw
+                return IrisReading(state: .visible, raw: raw, fit: raw)
+            }
             previous = fit
             return IrisReading(state: .visible, raw: raw, fit: fit, motion: shift * weight / 64)
         }

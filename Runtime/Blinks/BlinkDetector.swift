@@ -100,8 +100,9 @@ struct BlinkDetector {
     private var refractoryUntil = -Double.infinity
 
     mutating func update(_ opening: LidPair?, index: Int, time: Double, reset: Bool = false) -> BlinkReading {
-        guard let opening, time.isFinite, (0...1).contains(opening.right), (0...1).contains(opening.left)
-        else {
+        // A malformed contour must not become the open reference.
+        let limit = input == .vision ? 0.55 : 1.0
+        guard let opening, time.isFinite, (0...limit).contains(opening.right), (0...limit).contains(opening.left) else {
             self = BlinkDetector(input: input)
             return BlinkReading(.unavailable)
         }
@@ -122,10 +123,13 @@ struct BlinkDetector {
         let closure = opening.closure(relativeTo: reference.combined(LidPair(0.1, 0.1), max))
         let drop = opening.closure(relativeTo: recent.combined(LidPair(0.1, 0.1), max))
         if prolonged {
-            if closure.mean > 0.32 { return BlinkReading(.prolonged, closure) }
+            if closure.mean > 0.32 {
+                guard clearlyOpen(opening) else { return BlinkReading(.prolonged, closure) }
+                return rebase(sample)
+            }
             prolonged = false
         }
-        if time >= refractoryUntil, recent.lower >= 0.12, drop.mean >= 0.43, drop.lower >= 0.25 {
+        if time >= refractoryUntil, recent.lower >= 0.15, recent.mean >= 0.19, drop.mean >= 0.43, drop.lower >= 0.25 {
             candidate = Candidate(
                 start: sample, baseline: recent, peak: index, depth: drop.mean, bilateral: drop.lower,
                 minimum: opening.mean)
@@ -144,13 +148,24 @@ struct BlinkDetector {
         return index != previous.index + 1 || time <= previous.time || time - previous.time > 0.1
     }
 
+    private func clearlyOpen(_ opening: LidPair) -> Bool {
+        opening.lower >= 0.18 && opening.mean >= 0.21
+    }
+
+    private mutating func rebase(_ sample: Sample) -> BlinkReading {
+        prolonged = false
+        history.removeAll(keepingCapacity: true)
+        reference = sample.opening
+        return BlinkReading(.open, LidPair(0, 0))
+    }
+
     private func isDeep(_ state: Candidate) -> Bool {
         switch input {
         case .measurements:
             state.depth >= 0.56 && state.bilateral >= 0.52 && state.minimum <= 0.11
         case .vision:
             // The Vision outline retains a gap even when the lids touch.
-            state.depth >= 0.48 && state.bilateral >= 0.42
+            state.depth >= 0.48 && state.bilateral >= 0.42 && state.minimum <= 0.18
         }
     }
 
@@ -160,12 +175,13 @@ struct BlinkDetector {
         let duration = sample.time - state.start.time
         if duration > 0.45 {
             candidate = nil
+            if clearlyOpen(sample.opening) { return rebase(sample) }
             prolonged = closure.mean >= 0.38 || closure.upper >= 0.54
             return BlinkReading(prolonged ? .prolonged : .open, closure)
         }
         if closure.mean < 0.38 && closure.upper < 0.54 {
             candidate = nil
-            guard duration >= 0.025, isDeep(state),
+            guard duration >= 0.025, sample.opening.mean >= 0.15, isDeep(state),
                 sample.index - state.start.index >= 2 || state.depth >= 0.7
             else { return BlinkReading(.narrowing, closure) }
             refractoryUntil = sample.time + 0.06

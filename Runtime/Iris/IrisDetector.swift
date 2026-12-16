@@ -64,7 +64,7 @@ struct IrisDetector {
             right += max(-10, b)
             if min(a, b) >= 7 { paired += 1 }
         }
-        let score = 0.65 * min(left, right) + 0.35 * max(left, right) + Double(paired) * 6
+        let score = 0.85 * min(left, right) + 0.15 * max(left, right) + Double(paired) * 6
         return Candidate(x: x, y: y, radius: radius, score: score, support: paired)
     }
 

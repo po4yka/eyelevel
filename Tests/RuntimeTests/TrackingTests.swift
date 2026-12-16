@@ -173,4 +173,39 @@ struct TrackingTests {
         #expect(samples.distribution == "6144.00/7987.00")
     }
 
+    @Test func wideRecoveryNeedsStableUniquePair() throws {
+        let camera = NormalizationCamera.estimate(width: 400, height: 200)
+        var recovery = TrackRecovery()
+        recovery.lost(at: 1)
+        recovery.lost(at: 1.2)
+        #expect(!recovery.requiresSearch(at: 1.24))
+        #expect(recovery.requiresSearch(at: 1.25))
+        let moved = anchors.mapPoints { $0 + ImagePoint(90, 0) }
+        #expect(throws: TrackLoss.displaced) { try recovery.confirm([anchors], camera: camera) }
+        #expect(throws: TrackLoss.ambiguous) { try recovery.confirm([anchors, moved], camera: camera) }
+        #expect(throws: TrackLoss.displaced) { try recovery.confirm([anchors], camera: camera) }
+        #expect(throws: TrackLoss.missing) { try recovery.confirm([], camera: camera) }
+        #expect(throws: TrackLoss.displaced) { try recovery.confirm([anchors], camera: camera) }
+        #expect(throws: TrackLoss.displaced) { try recovery.confirm([moved], camera: camera) }
+        #expect(throws: TrackLoss.displaced) { try recovery.confirm([moved], camera: camera) }
+        #expect(try recovery.confirm([moved], camera: camera).first == moved.first)
+    }
+
+    @Test func recoverOutsideLocalRegion() async throws {
+        let timeline = try PlayerTimeline(times: (0...12).map { CMTime(value: Int64($0), timescale: 30) })
+        let pair = anchors
+        let tracker = PlayerTracking { _, prior in prior == nil ? [pair] : [] }
+        let frame = try image()
+        _ = try await tracker.process(frame, index: 0, timeline: timeline)
+        _ = try await tracker.process(image(blank: true), index: 1, timeline: timeline)
+        for i in 2...10 {
+            let result = try await tracker.process(frame, index: i, timeline: timeline)
+            #expect(result.report.phase == .lost && result.image == nil)
+        }
+        let recovered = try await tracker.process(frame, index: 11, timeline: timeline)
+        #expect(recovered.report.phase == .reacquired)
+        #expect(recovered.image != nil && recovered.report.quality == nil)
+        let next = try await tracker.process(frame, index: 12, timeline: timeline)
+        #expect(next.report.phase == .tracked)
+    }
 }

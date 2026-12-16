@@ -74,4 +74,30 @@ struct IrisTests {
         #expect(abs(point.x - 91) < 1)
         #expect(abs(point.y - 55) < 1.5)
     }
+
+    @Test func rejectFitBeyondLids() throws {
+        var sample = patch()
+        sample.contour = [ImagePoint(15, 32), ImagePoint(47, 30), ImagePoint(79, 32), ImagePoint(47, 42)]
+        let fit = try #require(IrisDetector(sample.pixels, opening: sample.opening)?.fit())
+        #expect(!sample.contains(fit))
+        var tracker = IrisTracking(input: .vision)
+        let result = tracker.update(right: sample, left: patch(), index: 0, time: 0, reset: false)
+        #expect(result.right.state == .weak && result.right.fit == nil)
+        #expect(result.left.state == .visible)
+        sample.contour = [ImagePoint(15, 32), ImagePoint(47, 17), ImagePoint(79, 32), ImagePoint(47, 42)]
+        #expect(sample.contains(fit))
+        sample.contour.reverse()
+        #expect(sample.contains(fit))
+    }
+
+    @Test func narrowReopeningDoesNotRestoreFit() {
+        var tracker = IrisTracking(input: .vision)
+        var result = IrisPair(right: .init(state: .missing), left: .init(state: .missing), phase: .unavailable)
+        for (i, opening) in [0.3, 0.06, 0.06, 0.20].enumerated() {
+            let sample = patch(opening: opening)
+            result = tracker.update(right: sample, left: sample, index: i, time: Double(i) / 30, reset: false)
+        }
+        #expect(result.phase == .reopening)
+        #expect(result.left.state == .narrow && result.right.fit == nil)
+    }
 }

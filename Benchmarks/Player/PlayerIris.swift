@@ -7,6 +7,7 @@ struct IrisGeometry {
     let step: ImagePoint
     let opening: Double
     let midY: Double
+    private let boundary: [ImagePoint]
 
     init?(_ contour: [CGPoint], axis: ImagePoint) {
         let points = contour.map { ImagePoint($0.x, $0.y) }
@@ -21,6 +22,12 @@ struct IrisGeometry {
         step = (end - start) / 64
         midY = 31.5 + (top + bottom) * 32
         opening = bottom - top
+        let center = (start + end) / 2
+        let along = (end - start) / width
+        boundary = points.map {
+            ImagePoint(simd_dot($0 - center, along), simd_dot($0 - center, normal)) * (64 / width)
+                + ImagePoint(47.5, 31.5)
+        }
     }
 
     func source(_ x: Double, _ y: Double) -> ImagePoint {
@@ -49,7 +56,7 @@ struct IrisGeometry {
         context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
         guard let data = context.data else { return nil }
         let bytes = UnsafeBufferPointer(start: data.assumingMemoryBound(to: UInt8.self), count: 96 * 64)
-        return IrisPatch(pixels: Array(bytes), opening: opening, midY: midY)
+        return IrisPatch(pixels: Array(bytes), opening: opening, midY: midY, contour: boundary)
     }
 }
 

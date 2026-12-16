@@ -60,12 +60,16 @@ struct ReliabilityReport: Encodable, Sendable {
     }
 
     private mutating func inspectEyes(_ observation: FrameReliability.Observation, previous: ReliabilityReport?) {
-        let r = EyeReliability(
+        var r = EyeReliability(
             signal: observation.right, reading: observation.irises?.right.reading,
             previous: previous?.right?.signal)
-        let l = EyeReliability(
+        var l = EyeReliability(
             signal: observation.left, reading: observation.irises?.left.reading,
             previous: previous?.left?.signal)
+        if let pair = observation.irises, pair.conflictingFits {
+            r.flagConflict()
+            l.flagConflict()
+        }
         right = r
         left = l
         if !r.faults.isEmpty || !l.faults.isEmpty { faults.append(.invalidEye) }
@@ -114,5 +118,16 @@ struct FrameReliability {
         if !report.warnings.isEmpty { report.verdict = .review }
         previous = report
         return report
+    }
+}
+
+extension IrisFrame {
+    /// Coordinates use the same 64-pixel eye width on both sides.
+    var conflictingFits: Bool {
+        if phase == .reopening { return true }
+        guard let a = right.reading.fit, let b = left.reading.fit else { return false }
+        let scale = min(a.radius, b.radius)
+        return abs(a.x - b.x) > 0.75 * scale || abs(a.y - b.y) > 0.4 * scale
+            || abs(a.radius - b.radius) > 0.35 * scale
     }
 }

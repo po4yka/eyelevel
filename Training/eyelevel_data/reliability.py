@@ -94,11 +94,14 @@ def _eye(data: dict[str, Any]) -> Eye:
             "narrow",
             "missing",
             "lowSupport",
+            "irisConflict",
         },
     )
     iris = data["iris"]
     if iris not in {"visible", "weak", "missing", "blink", "narrow"}:
         raise ValueError("invalid iris state")
+    if "irisConflict" in warnings and iris != "visible":
+        raise ValueError("invalid iris conflict")
     valid = iris == "visible" and not faults and not warnings
     if data["irisValid"] is not valid or ("quality" in data) != (iris == "visible"):
         raise ValueError("inconsistent iris state")
@@ -147,6 +150,13 @@ def _check_report(report: Reliability, track: Track) -> None:
             (report.disagreement is None or report.disagreement >= 0.12) and eye.iris != "missing"
         ):
             raise ValueError("inconsistent iris and lid states")
+    visible = [e for e in (report.right, report.left) if e.iris == "visible"]
+    conflicts = sum("irisConflict" in e.warnings for e in visible)
+    if report.blink == "reopening":
+        if conflicts != len(visible):
+            raise ValueError("inconsistent reopening observation")
+    elif conflicts and (len(visible) != 2 or conflicts != 2):
+        raise ValueError("inconsistent binocular conflict")
     error = report.disagreement or 0
     expected = {
         "disagreement": error >= 0.12,

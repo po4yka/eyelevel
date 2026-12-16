@@ -22,6 +22,7 @@ final class PlayerTracking {
 
     private var pending: Reference?
     private var trajectory = EyeTrajectory()
+    private var recovery = TrackRecovery()
     private var previous: Previous?
     private var keyframe: Previous?
     private var keyTime = -Double.infinity
@@ -51,6 +52,7 @@ final class PlayerTracking {
     nonisolated(nonsending) func reset() async {
         await discardReference()
         trajectory = EyeTrajectory()
+        recovery = TrackRecovery()
         previous = nil
         keyframe = nil
         needsMatch = false
@@ -101,6 +103,7 @@ final class PlayerTracking {
             await reset()
         } else if delta <= 0 || delta > 0.1 || timeline.gaps.contains(index) {
             await discardReference()
+            recovery = TrackRecovery()
             trajectory.lose()
             previous = nil
         }
@@ -130,6 +133,7 @@ final class PlayerTracking {
     }
 
     private nonisolated(nonsending) func lost(_ reason: TrackLoss, vision: Bool) async -> Result {
+        recovery.lost(at: lastTime)
         trajectory.lose()
         previous = nil
         keyframe = nil
@@ -140,14 +144,22 @@ final class PlayerTracking {
 
     private nonisolated(nonsending) func acquire(_ request: Request) async throws -> Result {
         try Task.checkCancellation()
-        let faces = try await detector(request.image, trajectory.lastKnown)
+        let prior = trajectory.lastKnown
+        let wide = prior != nil && recovery.requiresSearch(at: request.time)
+        let faces = try await detector(request.image, wide ? nil : prior)
         try Task.checkCancellation()
         checked = request.time
-        let prior = trajectory.lastKnown
-        let anchors = try EyeTrajectory.select(faces, near: prior, camera: request.camera)
+        let anchors: EyeAnchors
+        if wide {
+            anchors = try recovery.confirm(faces, camera: request.camera)
+        } else {
+            anchors = try EyeTrajectory.select(faces, near: prior, camera: request.camera)
+        }
         needsMatch = false
         let report = TrackingReport(phase: prior == nil ? .acquired : .reacquired, vision: true)
-        return try render(request, prediction: anchors, report: report, correction: nil)
+        let result = try render(request, prediction: anchors, report: report, correction: nil)
+        recovery = TrackRecovery()
+        return result
     }
 
     private nonisolated(nonsending) func follow(_ request: Request, vision: Bool) async throws -> Result {

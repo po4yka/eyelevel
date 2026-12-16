@@ -35,13 +35,17 @@ Use `--session` to select one clip. The default check verifies the movie hash an
 
 ### Scenario: recover a partly visible iris
 
-`IrisTests.recoverArcs` checks different positions with a reflection and covered upper and lower arcs. Search for opposed intensity gradients on the two sides of a circle. Limit the contribution of each sample. Refine the strongest candidate with a local weighted fit. Use the rows that support both edges to constrain the vertical position. Retain fractional coordinates.
+`IrisTests.recoverArcs` checks different positions with a reflection and covered upper and lower arcs. Search for opposed intensity gradients on the two sides of a circle. Limit the contribution of each sample. Give the weaker lateral arc more weight to reduce one-sided fits. Refine the strongest candidate with a local weighted fit. Use the rows that support both edges to constrain the vertical position. Retain fractional coordinates.
 
 `IrisTests.sourceCoordinates` checks the conversion to the displayed image. Each patch has 96 columns and 64 rows. Pixel centers have integer indices. Subtract (47.5, 31.5) and divide by 64 to get (u, v) in eye widths from the corner midpoint. Both eyes use the same signs.
 
 ### Scenario: suppress invalid measurements
 
 `IrisTests.rejectWeakEyes` and `IrisTests.motionAndReset` check contrast, loss of one eye, a blink, motion, a seek and a gap. The states are missing, blink, narrow, weak and visible. Use the [blink detector](blinks.md) to suppress bilateral closure. Also reject a narrow opening or weak edge support for each eye. Filter position and radius with a larger response to fast motion. Reset at a stream change, discontinuity or loss. The first estimate after a reset has no motion.
+
+### Scenario: check the current eyelid boundary
+
+In `IrisTests.rejectFitBeyondLids`, intersect the vertical line through the center with the measured eyelid contour in patch coordinates. Reject a raw fit outside the opening. If only the filtered fit is outside, restart with the current raw fit and omit motion. Stored patches have no contour. In `IrisTests.narrowReopeningDoesNotRestoreFit`, wait for an opening of at least 0.22 eye widths during reopening.
 
 ## Requirement: prepare sequences and compare positions
 

@@ -117,4 +117,24 @@ struct ReliabilityTests {
         #expect(detector.assess(tracked, observation: dark, gap: false).verdict == .unreliable)
     }
 
+    @Test func conflictingIrisesNeedReview() throws {
+        func mark(_ x: Double, _ y: Double, _ radius: Double) -> IrisMark {
+            let fit = IrisFit(x: x, y: y, radius: radius, quality: 0.9)
+            return IrisMark(IrisReading(state: .visible, raw: fit, fit: fit), geometry: nil, warp: nil)
+        }
+        let left = mark(47, 30, 14)
+        for right in [mark(62, 30, 14), mark(47, 38, 14), mark(47, 30, 9)] {
+            var detector = FrameReliability()
+            let pair = IrisFrame(right: right, left: left, phase: .open)
+            let input = FrameReliability.Observation(
+                right: try signal(), left: try signal(), irises: pair,
+                faces: 1, disagreement: 0.01, coverage: 1)
+            let result = detector.assess(tracked, observation: input, gap: false)
+            #expect(result.verdict == .review && result.warnings == [.eyeUncertain])
+            #expect(result.left?.irisValid == false && result.right?.irisValid == false)
+            #expect(result.right?.warnings == [.irisConflict])
+        }
+        #expect(IrisFrame(right: left, left: left, phase: .reopening).conflictingFits)
+        #expect(!IrisFrame(right: mark(42, 31, 13), left: left, phase: .open).conflictingFits)
+    }
 }

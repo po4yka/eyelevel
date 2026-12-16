@@ -102,3 +102,39 @@ struct EyeTrajectory {
         return (match.add(old, scale: -1).mapPoints { $0 * gain }, error)
     }
 }
+
+/// A stale position cannot restrict the search indefinitely. Confirm a unique
+/// central pair in three successive frames before starting a new segment.
+struct TrackRecovery {
+    private var since: Double?
+    private var candidate: EyeAnchors?
+    private var count = 0
+
+    mutating func lost(at time: Double?) {
+        if since == nil { since = time }
+    }
+
+    func requiresSearch(at time: Double) -> Bool {
+        guard let since else { return false }
+        return time - since >= 0.25
+    }
+
+    mutating func confirm(_ faces: [EyeAnchors], camera: NormalizationCamera) throws -> EyeAnchors {
+        guard faces.count == 1, let pair = try? EyeTrajectory.select(faces, near: nil, camera: camera) else {
+            candidate = nil
+            count = 0
+            if faces.isEmpty { throw TrackLoss.missing }
+            throw faces.count > 1 ? TrackLoss.ambiguous : TrackLoss.displaced
+        }
+        if let candidate, pair.offset(from: candidate) <= 0.15 * candidate.span {
+            count += 1
+        } else {
+            candidate = pair
+            count = 1
+        }
+        guard count >= 3 else { throw TrackLoss.displaced }
+        candidate = nil
+        count = 0
+        return pair
+    }
+}
