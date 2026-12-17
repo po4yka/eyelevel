@@ -137,3 +137,16 @@ def test_causal_cadence():
     ]
     assert cadence.gap(Fraction(1, 30), True)
     assert not cadence.gap(Fraction(1, 10), False)
+
+
+def test_separate_depth_and_bilateral_evidence():
+    frames, rows = sample()
+    rows[1]["reading"] = {"phase": "closing", "closure": {"right": 0.44, "left": 0.44}}
+    rows[2]["reading"] = {"phase": "closing", "closure": {"right": 0.9, "left": 0.3}}
+    rows[3]["reading"] = {
+        "phase": "reopening",
+        "closure": {"right": 0, "left": 0},
+        "event": {"onset": 1, "peak": 2, "offset": 3, "duration": 2 / 30, "depth": 0.6},
+    }
+    with pytest.raises(ValueError, match="blink interval"):
+        list(with_blinks(frames, map(json.dumps, rows)))

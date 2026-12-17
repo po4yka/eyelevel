@@ -88,7 +88,7 @@ struct BlinkDetector {
         let baseline: LidPair
         var peak: Int
         var depth: Double
-        var bilateral: Double
+        var deep: Bool
         var minimum: Double
     }
 
@@ -121,7 +121,7 @@ struct BlinkDetector {
             self.reference = opening
             return BlinkReading(.acquiring)
         }
-        let recent = history.reduce(opening) { $0.combined($1.opening, max) }
+        let recent = recentPair() ?? opening
         let closure = opening.closure(relativeTo: reference.combined(LidPair(0.1, 0.1), max))
         let drop = opening.closure(relativeTo: recent.combined(LidPair(0.1, 0.1), max))
         if prolonged {
@@ -133,7 +133,7 @@ struct BlinkDetector {
         }
         if time >= refractoryUntil, recent.lower >= 0.15, recent.mean >= 0.19, drop.mean >= 0.43, drop.lower >= 0.25 {
             candidate = Candidate(
-                start: sample, baseline: recent, peak: index, depth: drop.mean, bilateral: drop.lower,
+                start: sample, baseline: recent, peak: index, depth: drop.mean, deep: isDeep(drop, opening),
                 minimum: opening.mean)
             return BlinkReading(drop.lower >= 0.6 ? .closed : .closing, drop)
         }
@@ -168,13 +168,31 @@ struct BlinkDetector {
         return BlinkReading(.open, LidPair(0, 0))
     }
 
-    private func isDeep(_ state: Candidate) -> Bool {
+    /// Never combine the widest openings from two different frames.
+    private func recentPair() -> LidPair? {
+        var best: LidPair?
+        var second: LidPair?
+        for sample in history {
+            let pair = sample.opening
+            if pair.lower > (best?.lower ?? -1) {
+                second = best
+                best = pair
+            } else if pair.lower > (second?.lower ?? -1) {
+                second = pair
+            }
+        }
+        if let best, let second, best.lower > second.lower * 1.5, history.count >= 3 {
+            return second
+        }
+        return best
+    }
+
+    private func isDeep(_ closure: LidPair, _ opening: LidPair) -> Bool {
         switch input {
         case .measurements:
-            state.depth >= 0.56 && state.bilateral >= 0.52 && state.minimum <= 0.11
+            closure.mean >= 0.56 && closure.lower >= 0.52 && opening.mean <= 0.11
         case .vision:
-            // The Vision outline retains a gap even when the lids touch.
-            state.depth >= 0.48 && state.bilateral >= 0.42 && state.minimum <= 0.18
+            closure.mean >= 0.48 && closure.lower >= 0.42 && opening.mean <= 0.18
         }
     }
 
@@ -191,7 +209,7 @@ struct BlinkDetector {
         }
         if closure.mean < 0.38 && closure.upper < 0.54 {
             candidate = nil
-            guard duration >= 0.025, sample.opening.mean >= 0.15, isDeep(state),
+            guard duration >= 0.025, sample.opening.mean >= 0.15, state.deep,
                 sample.index - state.start.index >= 2 || state.depth >= 0.7
             else { return BlinkReading(.narrowing, closure) }
             refractoryUntil = sample.time + 0.06
@@ -205,7 +223,7 @@ struct BlinkDetector {
             state.depth = closure.mean
         }
         state.minimum = min(state.minimum, sample.opening.mean)
-        state.bilateral = max(state.bilateral, closure.lower)
+        state.deep = state.deep || isDeep(closure, sample.opening)
         candidate = state
         if closure.mean < state.depth - 0.09 { return BlinkReading(.reopening, closure) }
         return BlinkReading(closure.lower >= 0.55 ? .closed : .closing, closure)

@@ -33,6 +33,10 @@ Use `--frames` to write one JSON object per frame to standard output. Each row c
 
 `BlinkTests.confirmOnReopening` and `BlinkTests.distinctProfilesAndDoubleBlink` check timing, peak depth, confirmation and adjacent events. A rapid drop in both eyes starts a candidate. Freeze the recent open reference until the eyes reopen or the closure lasts too long. Vision can leave a gap between closed lids. Use a separate relative depth threshold for its contours. For stored ratios also check the absolute gap.
 
+### Scenario: require bilateral evidence in one frame
+
+Select both recent openings from one frame. Rank each pair by the smaller opening. With at least three recent frames, use the second pair if the largest value exceeds the second by a factor greater than 1.5. Do not combine the two eyes from different frames. Require the mean closure, closure of each eye and absolute opening to reach their limits in the same sample. Keep the peak time at the largest mean closure. See `BlinkRobustnessTests.isolatedWideContour`, `mismatchedOpenings` and `simultaneousDepth`.
+
 ### Scenario: reject unreliable events
 
 `BlinkTests.rejectNonBlinks` checks slow narrowing, one-sided motion and prolonged closure. `BlinkTests.contoursUseEyeAxis` checks roll, scale, eye order and missing contours. `BlinkTests.discardIncompleteEvents` and `BlinkTests.resetAtTimestampGap` check loss, discontinuities and a truncated blink. Discard pending events at a seek, a drop, a change of frame layout, a nonpositive time step or a long gap. Use the [causal interval rule](dataset.md). In `BlinkTests.openAtProlongedBoundary`, show open lids immediately when the first open frame comes after the event time limit. Do not confirm a prolonged closure.
@@ -53,7 +57,7 @@ In `BlinkTests.rejectRelativeDropInOpenEyes`, require a recent opening of at lea
 
 ### Scenario: attach the host output
 
-Use `with_blinks(frames, rows)` from `eyelevel_data.blinks` before `windows`. In `test_event_history`, reject a duration or depth that conflicts with the observed candidate. Supply the JSON lines in the same order as the input streams. Consume the complete iterator to check its length. Use `prepare_blinks(window)` to get float32 closure and a valid mask of shape (time, 2), a confirmation mask of shape (time,) and the readings. Missing closure is NaN. The tests `test_blink_window`, `test_invalid_blink_row` and `test_event_cannot_cross_loss` check identity, values, ordering and missing data.
+Use `with_blinks(frames, rows)` from `eyelevel_data.blinks` before `windows`. In `test_separate_depth_and_bilateral_evidence`, reject a confirmation if no sample meets both relative closure limits at once. In `test_event_history`, reject a duration or depth that conflicts with the observed candidate. Supply the JSON lines in the same order as the input streams. Consume the complete iterator to check its length. Use `prepare_blinks(window)` to get float32 closure and a valid mask of shape (time, 2), a confirmation mask of shape (time,) and the readings. Missing closure is NaN. The tests `test_blink_window`, `test_invalid_blink_row` and `test_event_cannot_cross_loss` check identity, values, ordering and missing data.
 
 ### Scenario: compensate for downward gaze with personal calibration
 

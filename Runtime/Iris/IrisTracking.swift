@@ -93,6 +93,8 @@ struct IrisTracking {
         let delta = time - (lastTime ?? time)
         lastTime = time
         lastIndex = index
+        let r = input == .vision && (r?.opening ?? 0) > 0.55 ? nil : r
+        let l = input == .vision && (l?.opening ?? 0) > 0.55 ? nil : l
         let opening = r.flatMap { a in l.map { b in LidPair(a.opening, b.opening) } }
         let phase = blinks.update(opening, index: index, time: time).phase
         let perspective = Self.perspective(r, l)

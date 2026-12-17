@@ -105,7 +105,9 @@ class _Candidate:
                 self.start = frame
                 self.depth = self.bilateral = 0
             depth = sum(reading.closure) / 2
-            self.bilateral = max(self.bilateral, min(reading.closure))
+            threshold = 0.48 if reading.source == "Vision" else 0.56
+            if depth >= threshold:
+                self.bilateral = max(self.bilateral, min(reading.closure))
             if depth > self.depth:
                 self.peak, self.depth = frame.index, depth
 

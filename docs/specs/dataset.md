@@ -13,6 +13,8 @@ Read local [recorder streams](recorder.md#format) and auxiliary eye crops in Pyt
 
 Use [independent tracker evaluation](tracker-evaluation.md) to attach local manual observations by frame identity after both detector exports.
 
+The [blink reader](blinks.md) checks simultaneous closure of both eyes before it accepts an event. See `test_separate_depth_and_bilateral_evidence`.
+
 ## Non-goals
 
 This reader does not train a model, calibrate gaze, choose a split, decode a movie to RGB or synchronize cameras. It does not decide whether the user looked at a target. The auxiliary labels can use observations from later frames. Do not use them as causal model inputs.

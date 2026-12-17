@@ -101,35 +101,26 @@ struct IrisDetector {
         return Candidate(x: x, y: y, radius: radius, score: score, support: paired, edge: edge)
     }
 
-    private func coarse() -> Candidate {
+    private func coarse() -> Candidate? {
+        var peaks = [Candidate]()
         var best = evaluate(48, 28, 14)
         for x in stride(from: 28, through: 68, by: 2) {
-            for y in stride(from: 18, through: 42, by: 4) {
+            var column = evaluate(x, 28, 14)
+            for y in stride(from: rows.lowerBound, through: rows.upperBound, by: 3) {
                 for r in stride(from: 10, through: 18, by: 2) {
                     let test = evaluate(x, y, r)
-                    if test.score > best.score { best = test }
+                    if test.score > column.score { column = test }
                 }
             }
+            peaks.append(column)
+            if column.score > best.score { best = column }
         }
+        guard
+            !peaks.contains(where: {
+                abs($0.x - best.x) >= 16 && $0.support >= 3 && $0.score >= 0.92 * best.score
+            })
+        else { return nil }
         return best
-    }
-
-    /// The two short arcs constrain height less than width. Weight their visible rows.
-    private func vertical(_ center: SIMD3<Double>) -> Double {
-        let x = Int(center.x.rounded())
-        let r = Int(center.z.rounded())
-        var weighted = 0.0
-        var total = 0.0
-        for row in rows {
-            let i = row * 96 + x
-            let a = max(-gradient[i - r], -gradient[i - r + 2])
-            let b = max(gradient[i + r], gradient[i + r - 2])
-            let weight = max(0, min(a, b))
-            weighted += Double(row) * weight
-            total += weight
-        }
-        guard total > 0 else { return center.y }
-        return 0.1 * center.y + 0.9 * weighted / total
     }
 
     /// A partly hidden lateral arc can pull a narrow fit toward the nose.
@@ -151,7 +142,7 @@ struct IrisDetector {
     }
 
     func fit(perspective: Double = 0) -> IrisFit? {
-        let seed = coarse()
+        guard let seed = coarse() else { return nil }
         var candidates = [Candidate]()
         for x in (seed.x - 2)...(seed.x + 2) {
             for y in (seed.y - 4)...(seed.y + 4) {
@@ -170,10 +161,12 @@ struct IrisDetector {
             sum += SIMD3(Double(item.x), Double(item.y), Double(item.radius)) * weight
             total += weight
         }
-        let center = sum / total
+        let estimate = sum / total
+        let boundary = IrisBoundary(pixels: pixels, rows: rows, seed: estimate)
+        guard let center = boundary.refine(estimate) else { return nil }
         let quality = min(1, min(peak.score, peak.edge) / 600) * min(1, Double(peak.support) / 6)
         return IrisFit(
-            x: center.x + lateralShift(center, perspective: perspective), y: vertical(center), radius: center.z,
+            x: center.x + lateralShift(center, perspective: perspective), y: center.y, radius: center.z,
             quality: quality)
     }
 }

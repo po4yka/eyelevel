@@ -37,13 +37,21 @@ Use `--session` to select one clip. The default check verifies the movie hash an
 
 ### Scenario: recover a partly visible iris
 
-`IrisTests.recoverArcs` checks different positions with a reflection and covered upper and lower arcs. Search for opposed intensity gradients on the two sides of a circle. Limit the contribution of each sample. Give the weaker lateral arc more weight to reduce one-sided fits. Refine the strongest candidate with a local weighted fit. Use the rows that support both edges to constrain the vertical position. Retain fractional coordinates.
+`IrisTests.recoverArcs` checks different positions with a reflection and covered upper and lower arcs. Search for opposed intensity gradients on the two sides of a circle. Limit the contribution of each sample. Give the weaker lateral arc more weight to reduce one-sided fits. Refine the strongest candidate with a local weighted fit. Use the change in width between rows to estimate the vertical position. Retain fractional coordinates.
 
 `IrisTests.sourceCoordinates` checks the conversion to the displayed image. Each patch has 96 columns and 64 rows. Pixel centers have integer indices. Subtract (47.5, 31.5) and divide by 64 to get (u, v) in eye widths from the corner midpoint. Both eyes use the same signs.
 
 ### Scenario: distinguish two competing arcs
 
-In `IrisTests.rejectBrightDistractor`, locate the darker iris on either side of a brighter circular feature. Compare the mean luma of an 11 by 7 pixel region with the darkest region in the same band. Exclude saturated highlights from this mean. Require at least 55 samples below 247. Check the contrast inside and outside both arcs. Favor a radius near 15 patch pixels when the scores are close. Keep the full radius search range. Limit quality to the evidence from the edges. Give rows with support on both sides 90 percent of the weight for the vertical center when available.
+In `IrisTests.rejectBrightDistractor`, locate the darker iris on either side of a brighter circular feature. Compare the mean luma of an 11 by 7 pixel region with the darkest region in the same band. Exclude saturated highlights from this mean. Require at least 55 samples below 247. Check the contrast inside and outside both arcs. Favor a radius near 15 patch pixels when the scores are close. Keep the full radius search range. Limit quality to the evidence from the edges. Reject competing peaks with similar support at distinct positions. See `IrisRobustnessTests.rejectAmbiguousArcs`.
+
+### Scenario: follow vertical gaze behind fixed lids
+
+Search the band of the current opening. Refine the left and right transitions separately on each row. Verify the luma difference on both sides of each transition. Use the median midpoint of the horizontal chords for the horizontal center. For a circle, the square of the half width plus the square of the row coordinate varies linearly with the row coordinate. Half the slope gives the vertical center. Use the median slope from separated rows and the median distance to the center for the radius. `IrisRobustnessTests.verticalGaze`, `dimArcs` and `noisyGazeSweep` move a synthetic iris behind fixed lids with a highlight, a lighting gradient or noise.
+
+### Scenario: reject a straight edge pair
+
+Require at least five aligned chords across at least six row intervals. Check that the middle chords are wider than an interpolation between the outer groups. Require at least two thirds of the aligned chords to agree with the radius within 1.1 patch pixels. Report weak support if the checks fail. See `IrisRobustnessTests.rejectParallelEdges` and `noisyDistractors`.
 
 ### Scenario: refine an off-axis center
 
@@ -52,6 +60,8 @@ In `IrisTests.refineForeshortenedEye`, compare the two corner spans in source pi
 ### Scenario: suppress invalid measurements
 
 `IrisTests.rejectWeakEyes` and `IrisTests.motionAndReset` check contrast, loss of one eye, a blink, motion, a seek and a gap. The states are missing, blink, narrow, weak and visible. Use the [blink detector](blinks.md) to suppress bilateral closure. Also reject a narrow opening or weak edge support for each eye. Filter position and radius with a larger response to fast motion. Reset at a stream change, discontinuity or loss. The first estimate after a reset has no motion.
+
+In `IrisRobustnessTests.rejectInvalidVisionOpening`, exclude a Vision contour above the opening limit of the [blink detector](blinks.md). Keep the other eye available for a separate measurement.
 
 ### Scenario: check the current eyelid boundary
 
