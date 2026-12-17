@@ -143,3 +143,9 @@ Tests/RecorderTests/WizardTests.swift docs/specs/recording-wizard.md
 App/Wizard/RecordingResultView.swift docs/specs/recording-report.md
 Recorder/RecordingReport.swift docs/specs/recording-report.md
 Tests/RecorderTests/RecordingReportTests.swift docs/specs/recording-report.md
+Recorder/LibrarySession.swift docs/specs/session-library.md
+App/Workspace/SessionLibrary.swift docs/specs/session-library.md
+App/Workspace/LibraryView.swift docs/specs/session-library.md
+App/Workspace/SessionView.swift docs/specs/session-library.md
+Tests/RecorderTests/LibraryTests.swift docs/specs/session-library.md
+Tests/RecorderTests/WizardTests.swift docs/specs/session-library.md

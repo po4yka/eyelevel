@@ -136,6 +136,7 @@ struct WizardTests {
         #expect(throws: RecorderError.self) { try RecordingReport.read(folder, plan: plan, cameraID: "other") }
         #expect(throws: (any Error).self) { try RecordingReport.verify(stream, plan: plan, folder: folder) }
         try GuidedCatalog.finish(report, stream: stream, scenario: plan, day: day)
+        try checkLibrary(folder: folder, stream: stream)
         let file = folder.appendingPathComponent("catalog.json")
         let data = try Data(contentsOf: file)
         let json = try #require(try JSONSerialization.jsonObject(with: data) as? [[String: Any]])
@@ -143,5 +144,33 @@ struct WizardTests {
         #expect(json.first?["planned_targets"] as? Int == plan.steps.count)
         #expect(json.first?["path"] as? String == "time/camera")
         #expect(throws: (any Error).self) { try GuidedCatalog.finish(report, stream: stream, scenario: plan, day: day) }
+    }
+
+    private func checkLibrary(folder: URL, stream: URL) throws {
+        let root = folder.deletingLastPathComponent().deletingLastPathComponent()
+        let other = folder.deletingLastPathComponent().appendingPathComponent("incomplete")
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: false)
+        let rows = try LibrarySession.scan(root)
+        #expect(rows.map(\.status) == [.partial, .invalid], "\(rows.map { $0.problem })")
+        #expect(rows.first?.frames == 3)
+        let item = try SessionDetail.load(folder)
+        #expect(item.stream.path == stream.path)
+        #expect(try item.verify().contains("Verified 3 frames"))
+        let file = folder.appendingPathComponent(RecordingReport.filename)
+        let direct = stream.deletingLastPathComponent().appendingPathComponent(RecordingReport.filename)
+        let contents = try String(contentsOf: file, encoding: .utf8)
+        try FileManager.default.removeItem(at: file)
+        #expect(try SessionDetail.load(folder).row.status == .unknown)
+        try contents.replacing("time\\/camera", with: "camera").replacing("time/camera", with: "camera")
+            .write(to: direct, atomically: true, encoding: .utf8)
+        #expect(try SessionDetail.load(folder).row.status == .partial)
+        try Data("{}".utf8).write(to: file)
+        #expect(try SessionDetail.load(folder).row.status == .invalid)
+        let frames = stream.appendingPathComponent(FrameStreamWriter.framesFile)
+        try Data([0]).write(to: frames)
+        #expect(throws: (any Error).self) { try item.verify() }
+        try FileManager.default.removeItem(at: frames)
+        try FileManager.default.createSymbolicLink(at: frames, withDestinationURL: file)
+        #expect(throws: RecorderError.self) { try SessionDetail.load(folder) }
     }
 }

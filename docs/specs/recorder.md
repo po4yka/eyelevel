@@ -248,4 +248,4 @@ The host accepts optional `--lighting <description>`, `--distance-mm <positive e
 
 #### Scenario: finish a guided recording
 
-Create the [recording report](recording-report.md) during verification. Keep the catalog gate independent of task completion. A later verification must not replace the report. Test: `WizardTests.sessionHandoff`.
+Create the [recording report](recording-report.md) during verification. Keep the catalog gate independent of task completion. A later verification must not replace the report. Test: `WizardTests.sessionHandoff`. Verify in the [session library](session-library.md) runs the same read-only stream check.

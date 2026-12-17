@@ -40,7 +40,13 @@ struct ContentView: View {
         .onReceive(NotificationCenter.default.publisher(for: AVCaptureDevice.wasDisconnectedNotification)) { _ in
             model.refreshCameras()
         }
+        .onChange(of: workspace.wizard.stage) {
+            if workspace.wizard.stage == .finished, let root = workspace.wizard.setup.root {
+                workspace.library.refresh(root)
+            }
+        }
         .task {
+            workspace.library.restore()
             model.registerShortcut()
             model.refreshCameras()
             while !Task.isCancelled {
@@ -92,7 +98,8 @@ struct ContentView: View {
             CameraControls(model: model, reserved: workspace.wizard.busy, settings: workspace.destination == .settings)
         case .overview: Overview(model: model, workspace: workspace)
         case .record: WizardView(workspace: workspace, model: model, wizard: workspace.wizard)
-        case .sessions, .coverage, .accuracy: Reports(workspace: workspace)
+        case .sessions: LibraryView(workspace: workspace, library: workspace.library, model: model)
+        case .coverage, .accuracy: Reports(workspace: workspace)
         case .player, .detectors: AnalysisTools(workspace: workspace)
         }
     }

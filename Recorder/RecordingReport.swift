@@ -42,6 +42,17 @@ struct RecordingReport: Codable {
     var fixations: Int { usable ? visits.count { $0.outcome == .correct } : 0 }
     var eligibleFrames: Int { usable ? visits.reduce(0) { $0 + $1.eligible } : 0 }
 
+    var hasValidCounts: Bool {
+        var remaining = frames
+        for visit in visits {
+            guard visit.eligible >= 0, visit.frames >= visit.eligible, visit.frames <= remaining,
+                visit.outcome.accepted == (visit.eligible > 0)
+            else { return false }
+            remaining -= visit.frames
+        }
+        return true
+    }
+
     static func verify(_ directory: URL, plan: RecordingScenario, folder: URL) throws -> FrameStreamReader.Report {
         let log = try TargetLog.read(directory: directory.deletingLastPathComponent())
         guard log.session.scenario == plan else { throw RecorderError.file("Recorded plan differs from request.") }
@@ -72,6 +83,10 @@ struct RecordingReport: Codable {
     }
 
     static func read(_ folder: URL, plan: RecordingScenario, cameraID: String) throws -> Self {
+        try read(folder, plan: plan, cameraKey: CameraModeKey.key(cameraID))
+    }
+
+    static func read(_ folder: URL, plan: RecordingScenario, cameraKey: String, direct: Bool = false) throws -> Self {
         let url = folder.appendingPathComponent(filename)
         let file = try FileHandle(forReadingFrom: url)
         defer { try? file.close() }
@@ -81,15 +96,17 @@ struct RecordingReport: Codable {
         let report = try JSONDecoder().decode(Self.self, from: data)
         let stream = folder.appendingPathComponent(report.stream)
         let parts = report.stream.components(separatedBy: "/")
-        guard report.version == 1, report.scenario == plan, report.cameraKey == CameraModeKey.key(cameraID),
+        guard report.version == 1, report.hasValidCounts, report.scenario == plan, report.cameraKey == cameraKey,
             report.visits.map(\.sourceIndex) == (plan.sourceSteps ?? Array(plan.steps.indices)),
-            parts.count == 2, parts.allSatisfy({ !["", ".", ".."].contains($0) }),
+            parts.count == (direct ? 1 : 2), parts.allSatisfy({ !["", ".", ".."].contains($0) }),
             stream.resolvingSymlinksInPath().path == stream.path
         else { throw RecorderError.file("Unexpected report or stream.") }
         let metadata = try JSONDecoder().decode(
             CameraMetadata.self,
             from: CameraMetadata.readFile(stream.appendingPathComponent(CameraMetadata.file)))
-        guard report.sessionID == metadata.sessionID, metadata.mode.cameraKey == report.cameraKey else {
+        guard report.sessionID == metadata.sessionID, report.started == metadata.started,
+            metadata.mode.cameraKey == report.cameraKey
+        else {
             throw RecorderError.file("Report session mismatch.")
         }
         return report

@@ -1,0 +1,38 @@
+# Session library
+
+## Intent
+
+Find a local single-camera session, inspect its recording conditions, check the stored video and prepare another recording.
+
+## Invariants
+
+- Read session folders under the gaze directory of a local data folder. Apply the recorder storage checks. Reject symbolic links in stream paths and parent references in catalogs.
+- Read catalogs, camera metadata, target logs and available reports in the background. Do not decode frames to build the list. Retain a summary for each folder.
+- Do not change recordings, catalogs, splits or reports. Keep only the selected data path in local preferences. Forget folder clears the selection without deleting files.
+- Keep the collection [coverage report](coverage.md) separate. A complete session describes recorded tasks. It does not prove correct gaze or complete collection coverage.
+
+## Non-goals
+
+The library does not import arbitrary movies, run detectors, assign splits or repair incomplete files.
+
+## Requirement: browse one collection
+
+#### Scenario: select and refresh a folder
+
+Open Sessions with Command–4. Choose the data folder. List the immediate session folders in gaze, newest first. Restore the folder after restart. Refresh with Command–R or after the wizard finishes. Show recent recordings in Overview. Keep the current list and show the error if a new location fails. Tests: `LibraryTests.folderBoundary`, manual folder and navigation check.
+
+#### Scenario: find a session
+
+Search by date, folder, scenario, split, camera key or lighting. Match all words across fields. Combine the search with camera, scenario, split and status filters. Reverse the order or reset the filters. Show the result count and the total size of the frame files that the library could read. Test: `LibraryTests.filters`.
+
+## Requirement: inspect and check a recording
+
+#### Scenario: inspect a partial session
+
+Open a row to see the session ID, camera settings, lighting, distance, calibration status and plan. Show the [recording report](recording-report.md) when it matches the stream. Show No report when the file is absent. Keep a damaged session visible with an error and access to Finder. An invalid report cannot supply steps to repeat. Test: `WizardTests.sessionHandoff`.
+
+#### Scenario: verify and repeat
+
+Open video sends the stream to the local player. Verify reads the current files with the [recorder](recorder.md) and checks the session identity. Cancel stops the check between records. Keep a failed check visible during refresh of the current library. A successful check clears the failure. Tests: `WizardTests.sessionHandoff` and manual player and cancellation checks.
+
+Repeat plan uses the recorded plan. Repeat missing uses the original indices of missed steps. Return to camera setup with the matching camera if available. Review the format, lighting and distance. Select calibration data again. Require a new preview and confirmation. Tests: `RecordingReportTests.repeatSelection` and manual wizard handoff.

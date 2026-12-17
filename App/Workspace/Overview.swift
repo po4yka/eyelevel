@@ -94,15 +94,28 @@ struct Overview: View {
         HStack {
             Text("Recent sessions").font(.title2.bold())
             Spacer()
-            Button("View all") { workspace.destination = .sessions }.disabled(workspace.report == nil)
+            Button("View all") {
+                workspace.library.selection = nil
+                workspace.destination = .sessions
+            }
         }
-        if let report = workspace.report, !report.sessions.isEmpty {
+        if workspace.library.root != nil {
+            if workspace.library.rows.isEmpty { Text("No sessions in the selected folder.") }
+            ForEach(workspace.library.rows.prefix(4)) { row in
+                Button {
+                    workspace.library.selection = row.id
+                    workspace.destination = .sessions
+                } label: {
+                    LibraryRow(row: row)
+                }.buttonStyle(.plain)
+            }
+        } else if let report = workspace.report, !report.sessions.isEmpty {
             SessionRows(report: report, limit: 4)
         } else {
             VStack(alignment: .leading, spacing: 12) {
                 Text(
                     workspace.report == nil
-                        ? "Open a coverage report to see recorded sessions."
+                        ? "Choose a data folder in Sessions or open a coverage report."
                         : "This report contains no sessions."
                 )
                 .foregroundStyle(.secondary)

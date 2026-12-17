@@ -10,6 +10,7 @@ final class Workspace {
     var failure: String?
     var reading = false
     var rehearsing = false
+    let library = SessionLibrary()
     let player = PlayerModel()
     let wizard = RecordingWizard()
 

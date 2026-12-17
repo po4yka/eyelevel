@@ -35,7 +35,7 @@ Choose a scenario in Record. Select a permitted split, seed and number of rounds
 
 #### Scenario: inspect session history
 
-Use Open report to select a full [coverage report](coverage.md) from the output option. Compare the counts, date and sessions with the file. Prepare the next scenario from Overview or Coverage. Keep the previous report if the new file is invalid. Tests: `WorkspaceTests.coverageImport` and manual report check.
+Use Open report to select a full [coverage report](coverage.md) from the output option. Compare the counts, date and sessions with the file. Prepare the next scenario from Overview or Coverage. Keep the previous report if the new file is invalid. Tests: `WorkspaceTests.coverageImport` and manual report check. Sessions opens the [local library](session-library.md). Overview shows recent local sessions when a folder is selected.
 
 #### Scenario: inspect independent accuracy
 

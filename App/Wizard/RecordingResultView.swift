@@ -7,6 +7,37 @@ struct RecordingResultView: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
+        RecordingSummary(report: report, saved: workspace.wizard.saved)
+        Divider()
+        actions
+    }
+
+    private var actions: some View {
+        HStack {
+            Button("Show in Finder", systemImage: "folder") {
+                NSWorkspace.shared.activateFileViewerSelecting([folder.appendingPathComponent(RecordingReport.filename)]
+                )
+            }.labelStyle(.iconOnly).help("Show in Finder")
+            Button("Review recording") {
+                workspace.player.select(.source)
+                workspace.player.open(folder.appendingPathComponent(report.stream))
+                openWindow(id: "player")
+            }.disabled(!report.intact || workspace.player.scanProgress != nil)
+            Spacer()
+            Button("New session", action: workspace.wizard.reset)
+            if !report.missing.isEmpty {
+                Button(report.usable ? "Repeat missing" : "Repeat session", action: workspace.wizard.repeatMissing)
+                    .buttonStyle(.borderedProminent)
+            }
+        }.padding()
+    }
+}
+
+struct RecordingSummary: View {
+    let report: RecordingReport
+    let saved: Bool
+
+    var body: some View {
         Form {
             Section {
                 Label(title, systemImage: ready ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
@@ -26,14 +57,12 @@ struct RecordingResultView: View {
             capture
             details
         }.formStyle(.grouped).monospacedDigit()
-        Divider()
-        actions
     }
 
-    private var ready: Bool { workspace.wizard.saved && report.missing.isEmpty }
+    private var ready: Bool { saved && report.missing.isEmpty }
     private var title: String {
         if !report.usable { return "Recording failed verification" }
-        if !workspace.wizard.saved { return "Catalog unavailable" }
+        if !saved { return "Catalog unavailable" }
         if report.missing.count == 1 { return "1 step to repeat" }
         return ready ? "Session complete" : "\(report.missing.count) steps to repeat"
     }
@@ -101,25 +130,6 @@ struct RecordingResultView: View {
         }
     }
 
-    private var actions: some View {
-        HStack {
-            Button("Show in Finder", systemImage: "folder") {
-                NSWorkspace.shared.activateFileViewerSelecting([folder.appendingPathComponent(RecordingReport.filename)]
-                )
-            }.labelStyle(.iconOnly).help("Show in Finder")
-            Button("Review recording") {
-                workspace.player.select(.source)
-                workspace.player.open(folder.appendingPathComponent(report.stream))
-                openWindow(id: "player")
-            }.disabled(!report.intact || workspace.player.scanProgress != nil)
-            Spacer()
-            Button("New session", action: workspace.wizard.reset)
-            if !report.missing.isEmpty {
-                Button(report.usable ? "Repeat missing" : "Repeat session", action: workspace.wizard.repeatMissing)
-                    .buttonStyle(.borderedProminent)
-            }
-        }.padding()
-    }
 }
 
 extension RecordingReport.Outcome {
