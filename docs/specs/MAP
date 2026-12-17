@@ -101,3 +101,5 @@ Training/eyelevel_data/gaze_capture.py docs/specs/fixations.md
 Training/eyelevel_data/gaze_metrics.py docs/specs/fixations.md
 Training/tests/test_gaze.py docs/specs/fixations.md
 Training/tests/test_gaze_pipeline.py docs/specs/fixations.md
+Training/eyelevel_data/recovery.py docs/specs/recorder.md
+Training/tests/test_recovery.py docs/specs/recorder.md

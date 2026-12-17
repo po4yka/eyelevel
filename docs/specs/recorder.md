@@ -13,7 +13,7 @@ The camera selector follows the [capture rules](virtual-camera.md#scenario-use-o
 - A recording has the face of the user. It starts only on the explicit launch argument `--record`, and the user gives the directory. The user gives an absolute local path without parent references ([DATA_AND_TRAINING.md](../DATA_AND_TRAINING.md) section 1). The recorder resolves symbolic links before it requests camera access. In a checkout, it accepts only a directory in the top-level `data/` tree that passes `git check-ignore`. Outside a checkout, it also requires a directory in a `data/` tree. The nearest existing directory must be on a known local volume. The recorder rejects iCloud items and known sync paths. It checks the path again after it makes the directory. Git ignores each recording file name in this project. The files are readable only by the user. The recorder sends nothing and logs no image.
 - The stored pixels are the rows of each plane of the buffer that the capture output gives, without the row padding. The capture output can scale or convert the camera format before that (see the not goals). Each plane is stored with LZFSE, or without compression when LZFSE does not make it smaller. The recorder adds no lossy step.
 - Each frame has the SHA-256 of its plane rows before compression. The bit-exact test decodes each frame and compares the hash.
-- The recorder stores the frames in the capture callback, on the capture queue. It has no queue of frames. When the disk is slow, the capture session drops frames, and the recorder writes each dropped frame to the index.
+- Copy visible rows, time, color attachments and effect state in the capture callback. Release the camera buffer after the copy. One serial queue computes the hashes, compresses the planes and writes the index in order. One active item and one pending item are the limit. The limit includes copies in progress and drop records. Exhaustion stops the session without an end record.
 - A recording is never written over. A directory that has a file of a recording is refused.
 - A complete stream ends with an end record. A stream that stopped before its end has none, and the bit-exact test fails for it. A capture error, an interruption, a storage error, a change of the fixation display, or a loss of focus that exceeds the limit stops the recording. The index gets no end record.
 - The recorder does not run Vision and does not change the frame.
@@ -28,7 +28,7 @@ The camera selector follows the [capture rules](virtual-camera.md#scenario-use-o
 - The selection of the storage format. LZFSE on each plane is the first candidate of open decision 5 of the roadmap. Its compression ratio and write speed are not measured.
 - A hybrid format, a video codec, and packed pixel formats.
 - A tool that reads a recording in Python. The attachments are text now and get a typed form with that tool.
-- A report of frames that the camera did not supply. The index has the frames that the capture output dropped.
+- A count of frames that the camera never supplied. The verifier reports irregular presentation intervals separately from explicit drops.
 
 ## Format
 
@@ -122,7 +122,35 @@ With `--targets <count>` after the arguments of `--record`, a window on the comp
 
 ### Requirement: the host records the selected camera on a command
 
-The launch argument `--record <directory> <seconds>` starts the host without a window, or with the target window when `--targets` is given. Use the [capture selection options](virtual-camera.md#requirement-select-a-camera-and-capture-mode) to select a camera and format. The recorder writes the selected camera to `<directory>/<start time>/<camera name>/`, then prints the count of frames and of dropped frames, the raw size and the stored size, the time to store one frame, and the result of the bit-exact test on the new stream. The launch argument `--verify <stream directory>` runs only the bit-exact test. When the session of the stream has a target log, the test reads it too. The process ends with status 0 only when each frame passes, the stream structure has no fault, the target log agrees with the end record, and the stream has a frame. A frame without an image buffer goes to the index as a dropped frame.
+The launch argument `--record <directory> <seconds>` starts the host without a window, or with the target window when `--targets` is given. Use the [capture selection options](virtual-camera.md#requirement-select-a-camera-and-capture-mode) to select a camera and format. The recorder writes the selected camera to `<directory>/<start time>/<camera name>/`, then prints the count of frames and of dropped frames, the raw size and the stored size, the time to store one frame, and the result of the bit-exact test on the new stream. The launch argument `--verify <stream directory>` checks integrity and capture continuity. When the session of the stream has a target log, the test reads it too. The process ends with status 0 only when each frame passes, the stream structure has no fault, the target log agrees with the end record, and the continuity check passes. A frame without an image buffer goes to the index as a dropped frame.
+
+#### Scenario: reject an unsafe recording before opening a camera
+
+- Before the permission request, require space for the uncompressed 8-bit planes at the selected size and nominal rate for the requested duration. Add a reserve of 1 GiB. This is a conservative estimate. The storage queue checks the reserve before the first frame and each 30 frames thereafter. A failed check stops the recording.
+- Test: `RecordingReliabilityTests.reserve`
+
+#### Scenario: drain the writer before completion
+
+- Stop capture and drain accepted writes before reading the counters or closing the stream. Synchronize the target log and frame data before committing the end of the index. Synchronize the index before success. On an index write or flush error, attempt to remove the end record and report failure.
+- Retain the last 3600 arrival-to-storage durations. These include the copy, queue delay, compression, hashes and writes.
+- Tests: `RecordingReliabilityTests.drainBeforeClose`, `overflowStopsCapture`, `failedWorkerCannotSeal`
+
+#### Scenario: distinguish intact pixels from continuous capture
+
+- A continuous stream has at least two frames, no explicit drop, positive presentation intervals of at most 1.6 nominal frame periods and no change of size, pixel format or effects. This interval limit is a diagnostic for the selected capture rate. It cannot detect loss outside the first and last frame.
+- The command reports separate integrity and capture results. A failure of either makes the final result FAIL. The player can still inspect intact frames across gaps. Neither check confirms fixation or training coverage.
+- Test: `RecordingReliabilityTests.intactButUnusable`
+
+#### Scenario: recover an interrupted stream without completing it
+
+- After 30 frames and at each multiple of 1800 frames, synchronize the pixels and index. Write an exclusive owner-only `prefix-<frames>.json` file with the session, counts, byte boundary and index checksum. Use `incomplete` in place of the target digest. No marker goes in the index. Each marker covers the entire prefix. A partial marker does not change earlier markers.
+- From Training, run `uv run python -m eyelevel_data.recovery <marker>` with the last intact marker. If the last marker or its data was cut short, select an earlier marker. The Python function `recover(path)` yields verified metadata and decoded Y and UV planes. It does not use target events, change the source, or admit incomplete data to training.
+- Tests: `test_interrupted_prefix` and the camera-free recording check in CI.
+
+#### Scenario: exercise the writer without a camera
+
+- Run the host with `--synthetic-record <new local directory under data/> <whole seconds>`. A paced 720p pattern enters the recording sink. Compare the frame count, timestamps and decoded bytes after the last write. Presentation timestamps are simulated. Storage duration is measured. The patterns do not establish the compression ratio of a face recording.
+- Test: the camera-free recording check in CI.
 
 #### Scenario: record at capture resolution
 

@@ -18,6 +18,8 @@ enum Recording {
         do {
             request = try CaptureRequest(arguments: all)
             directory = try RecordingLimits.directory(arguments[0])
+            try RecordingSpace.check(
+                directory, required: RecordingSpace.required(size: request.mode.size, seconds: limits.seconds))
         } catch {
             print("FAIL: \(error.localizedDescription)")
             exit(2)
@@ -89,7 +91,8 @@ enum Recording {
             let report = try FrameStreamReader(directory: stream).verify()
             if let events = report.events { reportTargets(events) }
             print("bit-exact test: \(report.frames) frames, \(report.failed) with a difference \(report.examples)")
-            let passed = report.failed == 0 && report.frames > 0
+            print(report.captureReport)
+            let passed = report.usable
             print(passed ? "PASS" : "FAIL")
             exit(passed ? 0 : 1)
         } catch {
@@ -147,7 +150,8 @@ final class RecordingRun: @unchecked Sendable {
                 Double(writer.rawBytes) / Double(max(writer.storedBytes, 1)),
                 Double(writer.storedBytes) / megabyte / elapsed),
             String(
-                format: "store of one frame, ms: p50 / p95 / max %.2f / %.2f / %.2f", percentile(0.5), percentile(0.95),
+                format: "arrival to storage, last up to 3600 frames, ms: p50 / p95 / max %.2f / %.2f / %.2f",
+                percentile(0.5), percentile(0.95),
                 (sink.appendSeconds.max() ?? 0) * 1000),
         ].joined(separator: "\n")
     }

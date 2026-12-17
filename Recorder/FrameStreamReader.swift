@@ -32,6 +32,7 @@ struct FrameStreamReader {
         var events: [TargetEvent]?
         var frames = 0
         var dropped = 0
+        var quality = RecordingQuality()
         var failed = 0
         var examples: [Int] = []
 
@@ -109,6 +110,7 @@ struct FrameStreamReader {
         _ frame: StoredFrame, entry: StreamEntry, data: FileHandle, report: inout Report,
         visit: (StreamEntry, [Data]) throws -> Void
     ) throws {
+        report.quality.observe(frame)
         report.frames += 1
         let planes: [Data]
         do {

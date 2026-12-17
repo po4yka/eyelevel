@@ -40,7 +40,7 @@ Raw 1080p frames in 8-bit 4:2:0 use approximately 93 MB for each second, which i
 
 The recorder has the first candidate: LZFSE on each plane ([specs/recorder.md](specs/recorder.md)). Its compression ratio and write speed are not measured, and the decision stays open.
 
-The bit-exact test checks the structure of the index and its SHA-256. It compares the decoded pixels with the hash of each captured frame. See [the recorder format](specs/recorder.md#format) for the file contract. It applies to all data that is stored without loss: the complete frame for the first candidate, the face region for the hybrid. The recorder reports each dropped frame.
+The bit-exact test checks the structure of the index and its SHA-256. It compares the decoded pixels with the hash of each captured frame. See [the recorder format](specs/recorder.md#format) for the file contract. It applies to all data that is stored without loss: the complete frame for the first candidate, the face region for the hybrid. The recorder reports explicit drops and checks capture continuity separately. The [recovery reader](specs/recorder.md#scenario-recover-an-interrupted-stream-without-completing-it) can read verified frames after an interruption. Keep these frames out of training.
 
 ### 2.1. Python input
 

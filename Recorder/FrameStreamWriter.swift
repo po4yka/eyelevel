@@ -4,9 +4,29 @@ import CoreVideo
 import CryptoKit
 import Foundation
 
+/// Copy the visible rows before the capture system can reuse its buffer.
+struct RecordingFrame: Sendable {
+    let rows: [PlaneRows]
+    let format: UInt32
+    let attachments: [String: String]
+    let time: CMTime
+    let arrival: Double
+    let effects: [String: Bool]
+
+    init(_ buffer: CVPixelBuffer, time: CMTime, arrival: Double, effects: [String: Bool]) throws {
+        rows = try PlaneRows.copy(buffer)
+        format = CVPixelBufferGetPixelFormatType(buffer)
+        let values = CVBufferCopyAttachments(buffer, .shouldPropagate) as? [String: Any] ?? [:]
+        attachments = values.mapValues { "\($0)" }
+        self.time = time
+        self.arrival = arrival
+        self.effects = effects
+    }
+}
+
 /// Writes the frames of one camera stream without loss (DATA_AND_TRAINING.md section 2).
 /// `frames.bin` has the planes, each with LZFSE or without compression. `index.jsonl` has one line for each frame and each dropped frame.
-/// One queue calls it. A slow disk delays the capture callback, and the capture session then reports dropped frames.
+/// One serial writer owns the files until it drains and closes.
 final class FrameStreamWriter {
     static let framesFile = "frames.bin"
     static let indexFile = "index.jsonl"
@@ -33,10 +53,13 @@ final class FrameStreamWriter {
     }
 
     func append(_ buffer: CVPixelBuffer, time: CMTime, hostSeconds: Double, effects: [String: Bool]) throws {
-        let rows = try PlaneRows.copy(buffer)
+        try append(RecordingFrame(buffer, time: time, arrival: hostSeconds, effects: effects))
+    }
+
+    func append(_ input: RecordingFrame) throws {
         var planes: [StoredPlane] = []
         var hash = SHA256()
-        for plane in rows {
+        for plane in input.rows {
             hash.update(data: plane.bytes)
             let stored = compress(plane.bytes)
             try data.write(contentsOf: stored)
@@ -48,12 +71,11 @@ final class FrameStreamWriter {
             rawBytes += plane.bytes.count
             storedBytes += stored.count
         }
-        let attachments = CVBufferCopyAttachments(buffer, .shouldPropagate) as? [String: Any] ?? [:]
         let frame = StoredFrame(
-            index: frames, presentationValue: time.value, presentationTimescale: time.timescale,
-            hostSeconds: hostSeconds, pixelFormat: CVPixelBufferGetPixelFormatType(buffer), planes: planes,
+            index: frames, presentationValue: input.time.value, presentationTimescale: input.time.timescale,
+            hostSeconds: input.arrival, pixelFormat: input.format, planes: planes,
             sha256: hash.finalize().map { String(format: "%02x", $0) }.joined(),
-            attachments: attachments.mapValues { "\($0)" }, effects: effects)
+            attachments: input.attachments, effects: input.effects)
         try write(StreamEntry(frame: frame))
         frames += 1
     }
@@ -65,16 +87,40 @@ final class FrameStreamWriter {
         dropped += 1
     }
 
+    /// A recovery boundary is outside the index. It cannot complete the recording.
+    func checkpoint(in directory: URL) throws {
+        try data.synchronize()
+        try index.synchronize()
+        let marker = "incomplete"
+        let digest = StreamEnd.checksum(indexHash, sessionID: sessionID, targetsSHA256: marker)
+        let prefix = StreamEnd(
+            frames: frames, dropped: dropped, bytes: offset, sessionID: sessionID,
+            targetsSHA256: marker, indexSHA256: digest)
+        let path = directory.appendingPathComponent("prefix-\(frames).json")
+        let file = try createRecordingFile(path)
+        try file.write(contentsOf: encoder.encode(prefix))
+        try file.synchronize()
+        try file.close()
+    }
+
     /// Writes the end record. Call it only after a recording without an error.
     @discardableResult
     func close(targetsSHA256: String = StreamEnd.noTargets) throws -> StreamEnd {
+        try data.synchronize()
         try data.close()
         let digest = StreamEnd.checksum(indexHash, sessionID: sessionID, targetsSHA256: targetsSHA256)
         let end = StreamEnd(
             frames: frames, dropped: dropped, bytes: offset, sessionID: sessionID,
             targetsSHA256: targetsSHA256, indexSHA256: digest)
-        try write(StreamEntry(end: end))
-        try index.close()
+        let boundary = try index.offset()
+        do {
+            try write(StreamEntry(end: end))
+            try index.synchronize()
+            try index.close()
+        } catch {
+            try? index.truncate(atOffset: boundary)
+            throw error
+        }
         return end
     }
 

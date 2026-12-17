@@ -62,7 +62,7 @@ enum LocalRun {
         arguments.contains { value in
             [
                 "--source", "--output", "--stream", "--synthetic-rig", "--verify-rig", "--fps", "--drop-every",
-                "--delay-ms", "--missing-color-every",
+                "--delay-ms", "--missing-color-every", "--synthetic-record",
             ].contains {
                 value == $0 || value.hasPrefix($0 + "=")
             }
@@ -83,6 +83,10 @@ enum LocalRun {
 
     static func run(_ arguments: [String]) -> Never {
         do {
+            if arguments.first == "--synthetic-record" {
+                try SyntheticRig.record(arguments)
+                exit(0)
+            }
             if arguments.first == "--synthetic-rig" || arguments.first == "--verify-rig" {
                 try rig(arguments)
                 exit(0)

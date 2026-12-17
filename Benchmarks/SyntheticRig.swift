@@ -30,3 +30,39 @@ enum SyntheticRig {
         try group.close()
     }
 }
+
+extension SyntheticRig {
+    /// Exercise the physical recording sink without a camera or a publication client.
+    static func record(_ arguments: [String]) throws {
+        guard arguments.count == 3, let seconds = Int(arguments[2]), (1...86400).contains(seconds) else {
+            throw LocalFailure("Use --synthetic-record <new local directory> <whole seconds>.")
+        }
+        let directory = try RecordingLimits.directory(arguments[1])
+        guard !FileManager.default.fileExists(atPath: directory.path) else {
+            throw LocalFailure("Select a new stream directory.")
+        }
+        try RecordingSpace.check(directory, required: RecordingSpace.required(size: .hd, seconds: Double(seconds)))
+        let pool = try LocalBuffers(size: .hd)
+        let window = RecordingWindow(start: hostSeconds(), seconds: Double(seconds))
+        let sink = try RecordingSink(directory: directory, window: window)
+        let start = hostSeconds()
+        for index in 0..<(seconds * 30) {
+            try autoreleasepool {
+                let time = CMTime(value: Int64(index), timescale: 30)
+                let delay = start + time.seconds - hostSeconds()
+                if delay > 0 { Thread.sleep(forTimeInterval: delay) }
+                if let error = sink.error { throw error }
+                let buffer = try pool.take()
+                try SyntheticSource.paint(buffer, token: UInt32(index))
+                sink.enqueue(buffer, time: time, arrival: hostSeconds(), effects: [:])
+            }
+        }
+        try sink.finish(status: .running, failure: nil, targetsSHA256: StreamEnd.noTargets)
+        let elapsed = hostSeconds() - start
+        let report = try FrameStreamReader(directory: directory).verify()
+        print("Generated frames \(report.frames), storage seconds \(elapsed), stored bytes \(sink.writer.storedBytes)")
+        print(report.captureReport)
+        guard report.usable, report.frames == seconds * 30 else { throw LocalFailure("Synthetic capture failed.") }
+        print("PASS")
+    }
+}
