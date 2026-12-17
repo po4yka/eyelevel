@@ -96,6 +96,7 @@ def _eye(data: dict[str, Any]) -> Eye:
             "lowSupport",
             "irisConflict",
             "clippedIris",
+            "settlingIris",
         },
     )
     iris = data["iris"]
@@ -212,6 +213,7 @@ def with_reliability(frames: Iterable[Frame], rows: Iterable[str]) -> Iterator[F
     """Load complete --check-reliability --frames output. Keep every frame."""
     clean = 0
     recovering = False
+    reopened = False
     for frame, row in joined_rows(frames, rows):
         if "reliability" in frame.labels:
             raise ValueError("duplicate reliability")
@@ -220,6 +222,11 @@ def with_reliability(frames: Iterable[Frame], rows: Iterable[str]) -> Iterator[F
             _check_report(report, frame.labels["eye_tracking"])
         except (KeyError, TypeError) as exc:
             raise ValueError("invalid reliability row") from exc
+        settling = reopened and not frame.track_reset and "gap" not in report.warnings
+        for eye in (report.right, report.left):
+            if eye and ("settlingIris" in eye.warnings) != (settling and eye.iris == "visible"):
+                raise ValueError("inconsistent iris settling interval")
+        reopened = report.blink == "reopening" and not report.faults
         if frame.starts_window or report.faults:
             recovering = True
             clean = 0

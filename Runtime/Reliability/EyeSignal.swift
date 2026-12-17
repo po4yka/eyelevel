@@ -46,7 +46,7 @@ struct EyeSignal: Encodable, Sendable {
 struct EyeReliability: Encodable, Sendable {
     enum Issue: String, Encodable {
         case outside, dark, bright, flat, blur, exposureChange, weakIris, narrow, missing, lowSupport, irisConflict,
-            clippedIris
+            clippedIris, settlingIris
     }
 
     let signal: EyeSignal?
@@ -74,6 +74,12 @@ struct EyeReliability: Encodable, Sendable {
         }
         inspectIris()
         irisValid = faults.isEmpty && warnings.isEmpty && iris == .visible
+    }
+
+    mutating func flagSettling() {
+        guard iris == .visible else { return }
+        warnings.append(.settlingIris)
+        irisValid = false
     }
 
     mutating func flagConflict() {

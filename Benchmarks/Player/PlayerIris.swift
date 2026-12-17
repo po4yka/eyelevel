@@ -56,7 +56,8 @@ struct IrisGeometry {
         context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
         guard let data = context.data else { return nil }
         let bytes = UnsafeBufferPointer(start: data.assumingMemoryBound(to: UInt8.self), count: 96 * 64)
-        return IrisPatch(pixels: Array(bytes), opening: opening, midY: midY, contour: boundary)
+        return IrisPatch(
+            pixels: Array(bytes), opening: opening, midY: midY, contour: boundary, sourceWidth: simd_length(step) * 64)
     }
 }
 

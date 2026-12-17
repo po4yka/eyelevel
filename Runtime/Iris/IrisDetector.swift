@@ -132,7 +132,25 @@ struct IrisDetector {
         return 0.1 * center.y + 0.9 * weighted / total
     }
 
-    func fit() -> IrisFit? {
+    /// A partly hidden lateral arc can pull a narrow fit toward the nose.
+    /// Require the exposed side to be brighter and the measured center to agree.
+    private func lateralShift(_ center: SIMD3<Double>, perspective: Double) -> Double {
+        guard perspective != 0, center.z < 16 else { return 0 }
+        let side = perspective > 0 ? 1.0 : -1.0
+        let offset = (center.x - 47.5) * side
+        guard offset > 0 else { return 0 }
+        let left = Int((center.x - 1.2 * center.z).rounded())
+        let right = Int((center.x + 1.2 * center.z).rounded())
+        let middle = (rows.lowerBound + rows.upperBound) / 2
+        var difference = 0
+        for row in (middle - 4)...(middle + 4) {
+            difference += Int(pixels[row * 96 + left]) - Int(pixels[row * 96 + right])
+        }
+        let contrast = min(1, max(0, (side * Double(difference) / 9 - 10) / 25))
+        return perspective * contrast * min(1, offset / 5) * min(3, 16 - center.z)
+    }
+
+    func fit(perspective: Double = 0) -> IrisFit? {
         let seed = coarse()
         var candidates = [Candidate]()
         for x in (seed.x - 2)...(seed.x + 2) {
@@ -154,6 +172,8 @@ struct IrisDetector {
         }
         let center = sum / total
         let quality = min(1, min(peak.score, peak.edge) / 600) * min(1, Double(peak.support) / 6)
-        return IrisFit(x: center.x, y: vertical(center), radius: center.z, quality: quality)
+        return IrisFit(
+            x: center.x + lateralShift(center, perspective: perspective), y: vertical(center), radius: center.z,
+            quality: quality)
     }
 }

@@ -7,6 +7,8 @@ struct IrisPatch {
     var midY: Double = 28
     var contour: [SIMD2<Double>] = []
 
+    var sourceWidth: Double?
+
     /// Intersect the vertical line through the fit with the ordered lid polygon.
     func contains(_ fit: IrisFit) -> Bool {
         guard var a = contour.last else { return true }
@@ -43,7 +45,8 @@ struct IrisTracking {
     private struct Eye {
         var previous: IrisFit?
 
-        mutating func update(_ patch: IrisPatch?, phase: BlinkPhase, delta: Double) -> IrisReading {
+        mutating func update(_ patch: IrisPatch?, phase: BlinkPhase, delta: Double, perspective: Double) -> IrisReading
+        {
             let last = previous
             previous = nil
             guard let patch else { return IrisReading(state: .missing) }
@@ -51,7 +54,9 @@ struct IrisTracking {
             if phase == .reopening && patch.opening < 0.22 { return IrisReading(state: .narrow) }
             guard let detector = IrisDetector(patch.pixels, opening: patch.opening, midY: patch.midY)
             else { return IrisReading(state: .narrow) }
-            guard let raw = detector.fit(), patch.contains(raw) else { return IrisReading(state: .weak) }
+            guard let raw = detector.fit(perspective: perspective), patch.contains(raw) else {
+                return IrisReading(state: .weak)
+            }
             guard let last, delta > 0, delta <= 0.1 else {
                 previous = raw
                 return IrisReading(state: .visible, raw: raw, fit: raw)
@@ -90,8 +95,18 @@ struct IrisTracking {
         lastIndex = index
         let opening = r.flatMap { a in l.map { b in LidPair(a.opening, b.opening) } }
         let phase = blinks.update(opening, index: index, time: time).phase
+        let perspective = Self.perspective(r, l)
         return IrisPair(
-            right: right.update(r, phase: phase, delta: delta),
-            left: left.update(l, phase: phase, delta: delta), phase: phase)
+            right: right.update(r, phase: phase, delta: delta, perspective: min(0, perspective)),
+            left: left.update(l, phase: phase, delta: delta, perspective: max(0, perspective)), phase: phase)
+    }
+
+    /// A positive value identifies the narrower eye on image right.
+    private static func perspective(_ right: IrisPatch?, _ left: IrisPatch?) -> Double {
+        guard let a = right?.sourceWidth, let b = left?.sourceWidth,
+            a.isFinite, b.isFinite, min(a, b) > 0
+        else { return 0 }
+        let ratio = max(a, b) / min(a, b)
+        return (a > b ? 1 : -1) * min(1, max(0, (ratio - 1.06) / 0.06))
     }
 }

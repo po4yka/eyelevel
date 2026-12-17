@@ -49,6 +49,12 @@ In `ReliabilityTests.clippedIrisNeedsReview`, check the raw and filtered iris ci
 
 In `ReliabilityTests.conflictingIrisesNeedReview`, compare visible fits in the two aligned patches. Use the smaller radius as the unit. Flag both observations if the center difference exceeds 0.75 units horizontally or 0.4 vertically, or if the radii differ by more than 0.35 units. During reopening flag each visible fit. Keep the measurements for inspection. Set the eye warning `irisConflict` and clear the affected iris validity flags. The v2 reader checks the flags in `test_iris_conflict_masks`.
 
+In `ReliabilityTests.sourceScaleConflict`, also compare dimensions in the source image. When one corner span exceeds the other by more than 8 percent and the larger source radius exceeds the smaller by more than 15 percent, flag both fits with `irisConflict`. Independent normalization can hide this disagreement.
+
+### Scenario: inspect the first observation after reopening
+
+In `ReliabilityTests.firstFrameAfterReopening`, keep each visible fit on the frame immediately after a reopening phase. Set its `settlingIris` warning and clear its iris validity flag. Clear this history on a fault, a gap or a new track. The Training reader checks the interval in `test_iris_settling_interval`.
+
 ## Requirement: preserve training references
 
 ### Scenario: join an entire stream

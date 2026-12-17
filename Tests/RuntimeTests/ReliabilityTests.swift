@@ -129,6 +129,33 @@ struct ReliabilityTests {
         }
     }
 
+    @Test func sourceScaleConflict() {
+        let fit = IrisFit(x: 47, y: 28, radius: 14, quality: 0.8)
+        func mark(_ width: Double, _ radius: Double) -> IrisMark {
+            var result = IrisMark(IrisReading(state: .visible, raw: fit, fit: fit), geometry: nil, warp: nil)
+            result.region = CGRect(x: 0, y: 0, width: width, height: 64)
+            result.radius = radius
+            return result
+        }
+        let left = mark(96, 14)
+        #expect(IrisFrame(right: mark(116, 17), left: left, phase: .open).conflictingFits)
+        #expect(!IrisFrame(right: mark(99, 17), left: left, phase: .open).conflictingFits)
+        #expect(!IrisFrame(right: mark(116, 15), left: left, phase: .open).conflictingFits)
+    }
+
+    @Test func firstFrameAfterReopening() throws {
+        var detector = FrameReliability()
+        let opening = try observation(signal(), phase: .reopening)
+        let open = try observation(signal())
+        _ = detector.assess(tracked, observation: opening, gap: false)
+        let first = detector.assess(tracked, observation: open, gap: false)
+        #expect(first.right?.warnings == [.settlingIris] && first.left?.irisValid == false)
+        #expect(first.verdict == .review)
+        #expect(detector.assess(tracked, observation: open, gap: false).verdict == .reliable)
+        _ = detector.assess(tracked, observation: opening, gap: false)
+        #expect(detector.assess(tracked, observation: open, gap: true).right?.irisValid == true)
+    }
+
     @Test func conflictingIrisesNeedReview() throws {
         func mark(_ x: Double, _ y: Double, _ radius: Double) -> IrisMark {
             let fit = IrisFit(x: x, y: y, radius: radius, quality: 0.9)

@@ -166,3 +166,18 @@ def test_clipped_iris_masks_only_one_eye():
     del report["right"]["quality"]
     with pytest.raises(ValueError, match="invalid clipped iris"):
         list(with_reliability(frames, map(json.dumps, rows)))
+
+
+def test_iris_settling_interval():
+    frames, rows = example()
+    first, second = (row["reliability"] for row in rows[:2])
+    first.update(blink="reopening", warnings=["acquiring", "eyeUncertain"])
+    second.update(warnings=["eyeUncertain"])
+    for side in ("right", "left"):
+        first[side] = {**first[side], "irisValid": False, "warnings": ["irisConflict"]}
+        second[side] = {**second[side], "irisValid": False, "warnings": ["settlingIris"]}
+    pair = tuple(with_reliability(frames[:2], map(json.dumps, rows[:2])))
+    assert not prepare_reliability(Window(pair)).iris_valid.any()
+    second["left"].update(irisValid=True, warnings=[])
+    with pytest.raises(ValueError, match="settling interval"):
+        list(with_reliability(frames[:2], map(json.dumps, rows[:2])))

@@ -42,6 +42,32 @@ struct IrisTests {
         #expect(abs(fit.radius - 14) < 1)
     }
 
+    @Test(arguments: [-1.0, 1.0])
+    func refineForeshortenedEye(side: Double) throws {
+        let x = 47.5 + side * 8
+        var pixels = [UInt8](repeating: 40, count: 6144)
+        for i in pixels.indices {
+            let dx = Double(i % 96) - x
+            if hypot(dx, Double(i / 96) - 28) > 13 { pixels[i] = dx * side > 0 ? 120 : 200 }
+        }
+        func measure(_ width: Double?) throws -> IrisFit {
+            let narrow = IrisPatch(pixels: pixels, opening: 0.34, sourceWidth: 64)
+            let other = IrisPatch(pixels: pixels, opening: 0.34, sourceWidth: width)
+            var tracker = IrisTracking(input: .vision)
+            let pair = tracker.update(
+                right: side < 0 ? narrow : other, left: side < 0 ? other : narrow, index: 0, time: 0, reset: false)
+            return try #require((side < 0 ? pair.right : pair.left).fit)
+        }
+        let base = try measure(nil)
+        let equal = try measure(64)
+        let adjusted = try measure(80)
+        #expect(base.x == equal.x)
+        #expect((adjusted.x - base.x) * side > 1)
+        #expect(abs(adjusted.x - base.x) <= 3)
+        #expect(adjusted.y == base.y && adjusted.radius == base.radius)
+        #expect(try measure(50).x == base.x)
+    }
+
     @Test func rejectWeakEyes() {
         let flat = [UInt8](repeating: 75, count: 6144)
         #expect(IrisDetector(flat, opening: 0.3)?.fit() == nil)

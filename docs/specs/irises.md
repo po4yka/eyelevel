@@ -43,6 +43,10 @@ Use `--session` to select one clip. The default check verifies the movie hash an
 
 In `IrisTests.rejectBrightDistractor`, locate the darker iris on either side of a brighter circular feature. Compare the mean luma of an 11 by 7 pixel region with the darkest region in the same band. Exclude saturated highlights from this mean. Require at least 55 samples below 247. Check the contrast inside and outside both arcs. Favor a radius near 15 patch pixels when the scores are close. Keep the full radius search range. Limit quality to the evidence from the edges. Give rows with support on both sides 90 percent of the weight for the vertical center when available.
 
+### Scenario: refine an off-axis center
+
+In `IrisTests.refineForeshortenedEye`, compare the two corner spans in source pixels before normalization. Apply a horizontal adjustment only to the narrower eye. Increase the weight from zero at a span ratio of 1.06 to one at 1.12. Require a center toward the outer corner and a brighter region on the nasal side. Compare nine rows at 1.2 fitted radii on each side. Limit the adjustment to three patch pixels and the positive difference between 16 pixels and this eye’s fitted radius. Keep the measured height and radius. Check the adjusted center against the current lid contour before filtering. Do not adjust a pair with a missing span or a stored patch without source geometry.
+
 ### Scenario: suppress invalid measurements
 
 `IrisTests.rejectWeakEyes` and `IrisTests.motionAndReset` check contrast, loss of one eye, a blink, motion, a seek and a gap. The states are missing, blink, narrow, weak and visible. Use the [blink detector](blinks.md) to suppress bilateral closure. Also reject a narrow opening or weak edge support for each eye. Filter position and radius with a larger response to fast motion. Reset at a stream change, discontinuity or loss. The first estimate after a reset has no motion.

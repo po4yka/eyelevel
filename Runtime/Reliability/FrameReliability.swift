@@ -70,6 +70,10 @@ struct ReliabilityReport: Encodable, Sendable {
             r.flagConflict()
             l.flagConflict()
         }
+        if previous?.blink == .reopening {
+            r.flagSettling()
+            l.flagSettling()
+        }
         right = r
         left = l
         if !r.faults.isEmpty || !l.faults.isEmpty { faults.append(.invalidEye) }
@@ -126,6 +130,13 @@ extension IrisFrame {
     var conflictingFits: Bool {
         if phase == .reopening { return true }
         guard let a = right.reading.fit, let b = left.reading.fit else { return false }
+        if let widthA = right.region?.width, let widthB = left.region?.width,
+            let radiusA = right.radius, let radiusB = left.radius,
+            max(widthA, widthB) > 1.08 * min(widthA, widthB),
+            max(radiusA, radiusB) > 1.15 * min(radiusA, radiusB)
+        {
+            return true
+        }
         let scale = min(a.radius, b.radius)
         return abs(a.x - b.x) > 0.75 * scale || abs(a.y - b.y) > 0.4 * scale
             || abs(a.radius - b.radius) > 0.35 * scale
