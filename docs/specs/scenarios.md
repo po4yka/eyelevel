@@ -30,6 +30,8 @@ Use the catalog path that the recorder prints for CATALOG. Select a camera at th
 
 The native commands are `--plan-scenario NAME`, `--rehearse-scenario NAME` and `--record DIRECTORY SECONDS --scenario NAME`. Supply `--split` in all three modes. Do not combine a scenario with `--targets`. Use a 32-bit unsigned seed and 1 to 10 rounds. Both default to 1.
 
+The check also applies the [dataset coverage](coverage.md) rules to each step and requires all planned rounds. Add `--dataset-coverage` to `record` or `check` to verify the collection under the parent of the session folder. This reads all sibling recordings and returns the starter plan with the next action. The exit status for a valid report describes the current session. Test: `test_collection_and_day_priority`.
+
 ## Requirement: repeat the same instructions
 
 | Name | One round | Allowed split |

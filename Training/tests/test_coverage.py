@@ -1,0 +1,225 @@
+"""Exercise the full catalog scan and its independent collection plan."""
+
+import argparse
+import json
+from dataclasses import replace
+from datetime import date
+from pathlib import Path
+
+import pytest
+from test_gaze_pipeline import stream
+from test_scenarios import guided
+
+from eyelevel_data import coverage
+from eyelevel_data.coverage_plan import Goal, matrix, plan
+from eyelevel_data.coverage_scan import Cell, Policy, scan
+from eyelevel_data.gaze_capture import check_day, check_session
+from eyelevel_data.scenarios import check
+
+
+def options(root: Path, *goals: str):
+    return argparse.Namespace(
+        inputs=[root],
+        goal=list(goals),
+        min_frames=1,
+        geometry_mm=None,
+        settle=0.3,
+        timing_margin_ms=0,
+        host=None,
+        camera_key=[],
+        lighting=[],
+    )
+
+
+def test_empty_and_absent(tmp_path: Path):
+    root = tmp_path / "data"
+    root.mkdir()
+    args = options(root, "train:head", "evaluator:fine:2:2")
+    args.camera_key = ["a" * 64, "b" * 64]
+    result = coverage.run(args)
+    assert not result["complete"]
+    assert result["required_cells"] == 2 * (45 + 18)
+    assert result["next"]["scenario"] == "head"
+    assert result["next"]["can_record_today"]
+    assert result["covered_cells"] == 0
+    assert len(result["setups"]) == 2
+
+
+def test_partial_grid_and_seed(tmp_path: Path):
+    catalog = guided(tmp_path, "pilot")
+    args = options(catalog, "train:pilot")
+    result = coverage.run(args)
+    assert result["coverage"] == pytest.approx(4 / 9)
+    assert result["sessions"][0]["eligible_fixation_frames"] == 80
+    group = result["setups"][0]["groups"][0]
+    assert check(catalog)["coverage"] == group
+    missing = {c["target"] for c in group["cells"] if c["missing_visits"]}
+    assert len(missing) == 5
+    goal = Goal("train", "pilot")
+
+    def cost(seed):
+        return sum(i for i, s in enumerate(goal.steps(seed)) if Cell.from_step(s).target in missing)
+
+    assert cost(result["next"]["seed"]) == min(cost(i) for i in range(1, 33))
+    args.min_frames = 21
+    assert coverage.run(args)["covered_cells"] == 0
+    args.min_frames = 20
+    args.timing_margin_ms = 50
+    assert coverage.run(args)["sessions"][0]["outcomes"]["too_short"] == 4
+
+
+def test_union_and_day_quota(tmp_path: Path):
+    root = tmp_path / "data"
+    for seed in range(6):
+        guided(root / str(seed), "pilot", seed)
+    result = coverage.run(options(root, "train:pilot"))
+    assert result["complete"]
+    assert result["coverage"] == 1
+    assert result["next"] is None
+    assert result["catalogs"] == 6
+    args = options(root, "train:pilot:2:2")
+    assert coverage.run(args)["covered_cells"] == 0
+    for seed in range(6):
+        guided(root / f"second-{seed}", "pilot", seed, 2)
+    assert coverage.run(args)["complete"]
+
+
+def test_timed_and_lighting(tmp_path: Path):
+    catalog = guided(tmp_path, "eyelids")
+    source = check_session(catalog)
+    measured = scan(
+        replace(source, metadata={**(source.metadata or {}), "lighting": "Day"}), Policy()
+    )
+    goal = Goal("train", "eyelids")
+    report = plan([measured], [goal], ["day", "lamp"], [])
+    assert report["covered_cells"] == 1
+    assert report["required_cells"] == 90
+    assert measured.summary()["eligible_fixation_frames"] == 0
+    assert measured.summary()["timed_seconds"] == pytest.approx(91 / 30)
+    truncated = scan(
+        replace(source, read=lambda: (f for f in source.read() if f.index < 30)), Policy()
+    )
+    assert truncated.visits[0].outcome == "truncated"
+    assert matrix([truncated], goal, None)["covered_cells"] == 0
+
+
+def test_exclusions_and_setup(tmp_path: Path):
+    catalog = guided(tmp_path, "grid")
+    source = check_session(catalog)
+    observed = scan(source, Policy())
+    goal = Goal("train", "grid")
+    for invalid in [
+        replace(source, dropped=1),
+        replace(source, metadata={**(source.metadata or {}), "changes": 1}),
+        replace(source, metadata={**(source.metadata or {}), "synthetic": True}),
+    ]:
+        rejected = scan(invalid, Policy())
+        assert rejected.exclusions
+        assert not matrix([rejected], goal, None)["covered_cells"]
+    other = replace(source, metadata={**(source.metadata or {}), "profile": "other"})
+    result = plan([observed, scan(other, Policy())], [goal], [], [])
+    assert len(result["setups"]) == 2
+    assert result["covered_cells"] == 8
+
+
+def test_reject_duplicate_and_shared_day(tmp_path: Path):
+    root = tmp_path / "data"
+    a = stream(root, "train", 1)
+    with pytest.raises(ValueError, match="duplicate stream"):
+        coverage.sources([a, a])
+    b = stream(root, "validation", 1)
+    with pytest.raises(ValueError, match="day shared"):
+        coverage.sources([a, b])
+    with pytest.raises(ValueError, match="already belongs"):
+        check_day(root, date(2026, 1, 1), "test")
+
+
+def test_corruption_fails_closed(tmp_path: Path):
+    catalog = guided(tmp_path, "pilot")
+    pixels = catalog.parent / "cam" / "frames.bin"
+    pixels.write_bytes(b"x" + pixels.read_bytes()[1:])
+    with pytest.raises(ValueError, match="checksum"):
+        coverage.run(options(catalog, "train:pilot"))
+
+
+@pytest.mark.parametrize(
+    "goal", ["train:fine", "train:head:1:2", "test:pilot:0", "train", "train:foo"]
+)
+def test_bad_goal(goal):
+    with pytest.raises(ValueError, match=r"expected|require"):
+        Goal.parse(goal)
+
+
+def test_cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture):
+    catalog = guided(tmp_path, "pilot")
+    output = catalog.parent / "results.json"
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "coverage",
+            str(catalog),
+            "--goal",
+            "train:pilot",
+            "--output",
+            str(output),
+            "--require-complete",
+        ],
+    )
+    with pytest.raises(SystemExit) as exc:
+        coverage.main()
+    assert exc.value.code == 1
+    assert json.loads(capsys.readouterr().out)["next"]["missing_cells"] == 5
+    assert json.loads(output.read_text())["setups"][0]["groups"][0]["covered_cells"] == 4
+    assert output.stat().st_mode & 0o777 == 0o600
+
+
+def test_unguided_angles(tmp_path: Path):
+    args = options(stream(tmp_path / "data", "train", 1), "train:grid")
+    args.geometry_mm = [400, 200, 500, 0, 0, 64]
+    result = coverage.run(args)
+    session = result["sessions"][0]
+    assert session["credited_visits"] == result["covered_cells"] == 0
+    positions = session["fixation_positions"]
+    assert len(positions) == 4
+    angles = positions[-1]["estimated_target_deg"]
+    assert angles["right"][0] == pytest.approx(-angles["left"][0])
+    assert angles["right"][0] != 0
+
+
+def test_collection_and_day_priority(tmp_path: Path):
+    path = guided(tmp_path, "grid")
+    assert check(path, dataset_coverage=True)["dataset_coverage"]["covered_cells"] == 4
+    source = check_session(path)
+    observed = scan(replace(source, stream=replace(source.stream, day=date.today())), Policy())
+    result = plan([observed], [Goal("evaluator", "fine"), Goal("train", "grid")], [], [])
+    assert result["next"]["split"] == "train"
+    assert not result["actions"][1]["can_record_today"]
+
+
+def test_quality_is_independent(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    from test_reliability import example
+
+    source = check_session(guided(tmp_path, "pilot"))
+    _, rows = example()
+
+    def lost(s, host, flag):
+        assert s.stream.split == "train"
+        assert flag == "--check-reliability"
+        for frame in s.read():
+            yield json.dumps(
+                dict(
+                    rows[-1],
+                    session=s.stream.session,
+                    camera=s.stream.camera,
+                    index=frame.index,
+                    pts=frame.time.numerator,
+                    scale=frame.time.denominator,
+                )
+            )
+
+    monkeypatch.setattr("eyelevel_data.coverage_scan.detector_rows", lost)
+    observed = scan(source, Policy(host=tmp_path))
+    assert observed.quality["unreliable"] == observed.frames
+    assert matrix([observed], Goal("train", "pilot"), None)["covered_cells"] == 4
+    final = replace(source, stream=replace(source.stream, split="test"))
+    assert not scan(final, Policy(host=tmp_path)).quality

@@ -8,6 +8,8 @@ Open the [local player](docs/specs/player.md) to step through a movie or a recor
 
 Use [guided recording scenarios](docs/specs/scenarios.md) to preview a plan, rehearse without a camera, record one camera and check each block.
 
+Check [dataset coverage](docs/specs/coverage.md) to find missing conditions and plan the next single-camera session.
+
 Use [independent tracker evaluation](docs/specs/tracker-evaluation.md) to mark eye landmarks without detector overlays, measure track loss and evaluate screen gaze across separate days.
 
 Use the [single-camera gaze check](docs/specs/fixations.md#record-and-measure) to record fixation targets, calibrate each eye and measure screen error on a separate day. Keep the head still. Supply measured geometry for angular estimates.

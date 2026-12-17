@@ -6,6 +6,9 @@ import subprocess
 from collections import Counter
 from pathlib import Path
 
+from .coverage import collection
+from .coverage_plan import Goal, matrix
+from .coverage_scan import Policy, scan
 from .files import Record
 from .gaze_capture import APP, HOST, Plan, check_session, record, scenario_options
 from .scenario import SPLITS, validate
@@ -60,23 +63,28 @@ def report(log: Targets, frames: Counter[int]) -> Record:
     }
 
 
-def check(path: Path) -> Record:
+def check(path: Path, *, dataset_coverage: bool = False) -> Record:
     source = check_session(path)
     log = source.targets
     if not log or "scenario" not in log.display:
         raise ValueError("expected a guided recording")
-    frames: Counter[int] = Counter()
-    for frame in source.read():
-        if frame.index and frame.reset:
-            raise ValueError("capture gap or format change")
-        if step := frame.labels["scenario_step"]:
-            frames[step["target"]["index"]] += 1
-    return report(log, frames)
+    observed = scan(source, Policy())
+    if observed.exclusions:
+        raise ValueError(f"unusable recording: {observed.exclusions}")
+    frames = Counter({i: v.frames for i, v in enumerate(observed.visits)})
+    result = report(log, frames)
+    goal = Goal(source.stream.split, observed.name, log.display["scenario"]["rounds"])
+    result["coverage"] = matrix([observed], goal, None)
+    result["outcomes"] = observed.summary()["outcomes"]
+    result["complete"] = result["complete"] and not result["coverage"]["missing_cells"]
+    if dataset_coverage:
+        result["dataset_coverage"] = collection(path, observed)
+    return result
 
 
 def run(args: argparse.Namespace) -> Record:
     if args.command == "check":
-        return check(args.catalog)
+        return check(args.catalog, dataset_coverage=args.dataset_coverage)
     spec = vars(args)
     if (
         args.split not in SPLITS[args.name]
@@ -110,13 +118,15 @@ def run(args: argparse.Namespace) -> Record:
     )
     path = record(args.split, args.camera, args.format, capture)
     print(f"Catalog: {path}", flush=True)
-    return check(path)
+    return check(path, dataset_coverage=args.dataset_coverage)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_subparsers(dest="command", required=True)
-    modes.add_parser("check").add_argument("catalog", type=Path)
+    verify = modes.add_parser("check")
+    verify.add_argument("catalog", type=Path)
+    verify.add_argument("--dataset-coverage", action="store_true")
     for action in ("plan", "rehearse", "record"):
         sub = modes.add_parser(action)
         sub.add_argument("name", choices=SPLITS)
@@ -126,6 +136,7 @@ def main() -> None:
         if action != "record":
             sub.add_argument("--host", type=Path, default=HOST)
             continue
+        sub.add_argument("--dataset-coverage", action="store_true")
         sub.add_argument("--seconds", type=int, required=True)
         sub.add_argument("--camera")
         sub.add_argument("--format", default="1280x720")

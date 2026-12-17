@@ -77,7 +77,7 @@ def _neutral(name: str):
         yield "free", "natural", 60
 
 
-def _expected(plan: Record) -> Iterator[Record]:
+def expected_steps(plan: Record) -> Iterator[Record]:
     rng = _Shuffle(plan["seed"])
     block = index = 0
     for _ in range(plan["rounds"]):
@@ -105,7 +105,7 @@ def validate(plan: Record) -> None:
         or not isinstance(plan["steps"], list)
     ):
         raise ValueError("invalid scenario")
-    for step, expected in zip(plan["steps"], _expected(plan), strict=True):
+    for step, expected in zip(plan["steps"], expected_steps(plan), strict=True):
         target = step["target"]
         integer(step["block"])
         integer(step["seconds"])

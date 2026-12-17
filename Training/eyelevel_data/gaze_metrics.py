@@ -66,7 +66,7 @@ def calibrate(samples: list[Sample], side: int) -> Array:
     return model
 
 
-def _angles(rays: Array) -> Array:
+def angles(rays: Array) -> Array:
     x, y, z = rays.T
     return np.degrees(np.column_stack((np.arctan2(x, z), np.arctan2(y, np.hypot(x, z)))))
 
@@ -75,7 +75,7 @@ def _errors(expected: Array, actual: Array) -> Array:
     angle = np.arctan2(
         np.linalg.norm(np.cross(expected, actual), axis=1), np.sum(expected * actual, axis=1)
     )
-    return np.column_stack((np.degrees(angle), abs(_angles(actual) - _angles(expected))))
+    return np.column_stack((np.degrees(angle), abs(angles(actual) - angles(expected))))
 
 
 def stats(values: Array) -> Record | None:
@@ -125,7 +125,7 @@ def measure(samples: list[Sample], side: int, model: Array, screen: Screen) -> t
             expected = screen.geometry.rays(target, side)
             actual = screen.geometry.rays(prediction, side)
             errors[valid, 1:] = _errors(expected, actual)
-            report["jitter_deg"] = _jitter(keys, _angles(actual))
+            report["jitter_deg"] = _jitter(keys, angles(actual))
             report["vertical_up_deg"] = stats(errors[valid, 3][expected[:, 1] < 0])
             report["vertical_down_deg"] = stats(errors[valid, 3][expected[:, 1] > 0])
     return report | summarize(errors), errors

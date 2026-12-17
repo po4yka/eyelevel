@@ -2,14 +2,13 @@
 
 import argparse
 import json
-import os
 import subprocess
 from pathlib import Path
 
 from . import direction_eval, gaze
 from .anchor_metrics import compare
 from .anchor_review import label, reviewed
-from .files import Record, child, local
+from .files import Record, save
 from .gaze_capture import HOST
 from .recorder import recordings
 from .tracking import with_tracking
@@ -39,13 +38,6 @@ def dispatch(args: argparse.Namespace) -> Record:
         "dropped": source.dropped,
         **compare(reviewed(args.catalog, frames)),
     }
-
-
-def save(output: Path, result: str) -> None:
-    destination = child(local(output.parent), output.name)
-    with destination.open("x") as file:
-        os.fchmod(file.fileno(), 0o600)
-        file.write(result + "\n")
 
 
 def main() -> None:

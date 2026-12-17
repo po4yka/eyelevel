@@ -91,6 +91,8 @@ The camera does not see targets that are beside or behind the display plane. Thu
 
 Log the distribution of the real gaze and head pose during calls before you fix the mandatory test groups. The range of gaze directions in the fixation recordings sets the largest target envelope that the model can support.
 
+Use [automatic dataset coverage](specs/coverage.md) to check the collection plan. The starter plan in Training/eyelevel_data/coverage_plan.py covers training, validation, the independent evaluator and the final test. It is a planning aid. Set the required lights and cameras for each collection. Keep the final test independent of detector results.
+
 The start values for the recordings come from the project discussion. They are design values:
 
 | Item | Start value |

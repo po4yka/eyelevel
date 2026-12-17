@@ -140,15 +140,23 @@ def capture(folder: Path, camera: str, mode: str, plan: Plan) -> None:
         raise ValueError(f"capture or pixel verification failed, see {log}")
 
 
+def check_day(base: Path, day: date, split: str) -> None:
+    for catalog in base.rglob("catalog.json"):
+        for entry in document(child(base, str(catalog.relative_to(base)))):
+            if date.fromisoformat(entry["day"]) == day and entry["split"] != split:
+                raise ValueError(f"{day} already belongs to {entry['split']}. Use a different day.")
+
+
 def record(split: str, camera: str | None, mode: str, plan: Plan) -> Path:
     data = child(ROOT, "data")
     data.mkdir(mode=0o700, exist_ok=True)
     base = child(local(data), "gaze")
     preflight(base.parent, mode, plan.seconds)
     base.mkdir(mode=0o700, exist_ok=True)
+    day = date.today()
+    check_day(base, day, split)
     if camera is None:
         camera = choose_camera(base)
-    day = date.today()
     folder = child(base, f"{day}-{split}-{uuid4().hex[:8]}")
     folder.mkdir(mode=0o700)
     guide = (

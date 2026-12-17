@@ -47,6 +47,8 @@ for batch in batches(samples, 16, prepare_eyes):
         assert sequence.luma.shape == (8, 2, 64, 96)
 ```
 
+Use [automatic dataset coverage](coverage.md) to check the session and day assignments across multiple catalogs before you count visits. Test: `test_reject_duplicate_and_shared_day`.
+
 ## Requirements
 
 ### Requirement: preserve auxiliary frame identity and uncertainty

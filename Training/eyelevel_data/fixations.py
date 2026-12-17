@@ -86,21 +86,16 @@ def fixations(source: Source, settle: float, margin: float = 0) -> Iterator[Fixa
     if not math.isfinite(margin) or margin < 0:
         raise ValueError("invalid timing margin")
     corners = (source.metadata or {}).get("screenCornersMM")
-    i = 0
     for frame in source.read():
-        t = float(frame.time)
-        while i < len(log.events) and t >= log.events[i + 1]["hostSeconds"] - margin:
-            i += 2
-        if i == len(log.events) or t < log.times[i] + settle + margin:
+        index = log.fixation_index(float(frame.time), settle, margin)
+        if index is None:
             continue
-        event = log.events[i + 1]
-        target = event["target"]
-        if event["kind"] == "answered" and event["answer"] == target["orientation"]:
-            position = None
-            if corners:
-                inset = log.display["topInsetPoints"] / log.display["heightPoints"]
-                position = screen_point(corners, target["x"], inset + (1 - inset) * target["y"])
-            yield Fixation(frame, target["index"], target["x"], target["y"], position)
+        target = log.events[2 * index]["target"]
+        position = None
+        if corners:
+            inset = log.display["topInsetPoints"] / log.display["heightPoints"]
+            position = screen_point(corners, target["x"], inset + (1 - inset) * target["y"])
+        yield Fixation(frame, target["index"], target["x"], target["y"], position)
 
 
 def coverage(group: tuple[Source, ...], settle: float, margin: float = 0) -> dict[str, int]:

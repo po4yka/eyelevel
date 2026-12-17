@@ -50,6 +50,8 @@ A session with fixation targets has one more file in the directory above the str
 
 The event field `hostSeconds` gives the control decision time or the time of the key press. Each event has a `timing` object. Its fields are `requestedSeconds` when the recorder submits the change, `presentedSeconds` from the [Metal drawable](https://developer.apple.com/documentation/metal/mtldrawable/presentedtime) and `confirmedSeconds` when the main thread handles the confirmation. Each value is in seconds on the host clock. A show event confirms the symbol. A removal event confirms the blank background. The index binds the complete log, including these times. Old logs without display confirmations cannot verify.
 
+For the [coverage check](coverage.md), the reader assigns a frame to an active step from the first presentation up to the end event on the host clock. It excludes the end time and breaks. Test: `test_timed_and_lighting`.
+
 ## Requirements
 
 ### Requirement: synchronize target changes with camera frames

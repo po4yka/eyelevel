@@ -33,11 +33,26 @@ class Targets:
             )
         return result
 
-    def step(self, host: float) -> Record | None:
+    def active(self, host: float) -> int | None:
         i = bisect_right(self.times, host)
+        return i // 2 if i % 2 and host < self.events[i]["hostSeconds"] else None
+
+    def step(self, host: float) -> Record | None:
+        index = self.active(host)
         plan = self.display.get("scenario")
-        if plan and i % 2 and host < self.events[i]["hostSeconds"]:
-            return plan["steps"][i // 2]
+        return plan["steps"][index] if plan and index is not None else None
+
+    def fixation_index(self, host: float, settle: float, margin: float) -> int | None:
+        index = self.active(host)
+        if index is None:
+            return None
+        stop = self.events[2 * index + 1]
+        if (
+            stop["kind"] == "answered"
+            and stop["answer"] == stop["target"]["orientation"]
+            and self.times[2 * index] + settle + margin <= host < stop["hostSeconds"] - margin
+        ):
+            return index
         return None
 
     def shown(self, host: float) -> Record | None:

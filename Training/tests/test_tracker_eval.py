@@ -12,7 +12,7 @@ from test_tracking import source
 from eyelevel_data import anchor_review, direction_eval, gaze, tracker_eval
 from eyelevel_data.anchor_metrics import compare
 from eyelevel_data.core import Frame
-from eyelevel_data.files import Record
+from eyelevel_data.files import Record, save
 from eyelevel_data.gaze_capture import check_session
 from eyelevel_data.gaze_metrics import Geometry, Sample, Screen
 from eyelevel_data.irises import Eye, with_irises
@@ -175,12 +175,12 @@ def test_private_result(tmp_path: Path):
     data = tmp_path / "data"
     data.mkdir()
     output = data / "result.json"
-    tracker_eval.save(output, "{}")
+    save(output, "{}")
     assert output.stat().st_mode & 0o777 == 0o600
     with pytest.raises(FileExistsError):
-        tracker_eval.save(output, "{}")
+        save(output, "{}")
     with pytest.raises(ValueError, match="local data"):
-        tracker_eval.save(tmp_path / "result.json", "{}")
+        save(tmp_path / "result.json", "{}")
 
 
 def test_blind_anchor_pipeline(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):

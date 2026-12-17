@@ -11,26 +11,26 @@ from test_gaze_pipeline import lines, stream
 from eyelevel_data.files import Record
 from eyelevel_data.fixations import fixations
 from eyelevel_data.gaze_capture import Plan, check_session
-from eyelevel_data.scenario import SPLITS, _expected, validate
+from eyelevel_data.scenario import SPLITS, expected_steps, validate
 from eyelevel_data.scenarios import check, report
 from eyelevel_data.targets import Targets, targets
 
 
-def make(name: str) -> Record:
+def make(name: str, seed: int = 2**32 - 1) -> Record:
     plan: Record = {
         "version": 1,
         "name": name,
         "split": SPLITS[name][0],
-        "seed": 2**32 - 1,
+        "seed": seed,
         "rounds": 1,
     }
-    plan["steps"] = list(_expected(plan))
+    plan["steps"] = list(expected_steps(plan))
     return plan
 
 
-def guided(root: Path, name: str) -> Path:
-    plan = make(name)
-    path = stream(root / "data", plan["split"], 1)
+def guided(root: Path, name: str, seed: int = 2**32 - 1, day: int = 1) -> Path:
+    plan = make(name, seed)
+    path = stream(root / "data", plan["split"], day)
     log = path.parent / "targets.jsonl"
     rows = [json.loads(line) for line in log.read_text().splitlines()]
     rows[0]["session"]["scenario"] = plan

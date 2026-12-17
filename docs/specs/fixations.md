@@ -42,6 +42,8 @@ uv run --locked python -m eyelevel_data.gaze check "$TRAIN"
 uv run --locked python -m eyelevel_data.gaze score "$TRAIN" "$EVAL" --geometry-mm "$WIDTH" "$HEIGHT" "$DISTANCE" "$X" "$Y" "$IPD"
 ```
 
+The [coverage check](coverage.md) and the gaze check use the same frame interval for a correct answer. Before camera selection, the launcher rejects a day already assigned to another split in data/gaze. Tests: `test_partial_grid_and_seed`, `test_reject_duplicate_and_shared_day`.
+
 ## Requirement: measure held-out screen gaze
 
 ### Scenario: verify capture before calibration

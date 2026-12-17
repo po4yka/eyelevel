@@ -41,6 +41,8 @@ uv run --locked python -m eyelevel_data.tracker_eval gaze "$TRAIN" "$EVAL1" "$EV
 uv run --locked python -m eyelevel_data.tracker_eval gaze "$FINE" "$EVAL1" --instrument --geometry-mm "$WIDTH" "$HEIGHT" "$DISTANCE" "$X" "$Y" "$IPD" --output ../data/instrument.json
 ```
 
+The evaluation and [dataset coverage](coverage.md) commands use the same private file writer. They reject an existing output file. Test: `test_private_result`.
+
 ## Requirement: compare with external landmarks
 
 ### Scenario: check a blind review

@@ -128,3 +128,7 @@ Training/eyelevel_data/anchor_review.py docs/specs/tracker-evaluation.md
 Training/eyelevel_data/direction_eval.py docs/specs/tracker-evaluation.md
 Training/eyelevel_data/tracker_eval.py docs/specs/tracker-evaluation.md
 Training/tests/test_tracker_eval.py docs/specs/tracker-evaluation.md
+Training/eyelevel_data/coverage.py docs/specs/coverage.md
+Training/eyelevel_data/coverage_plan.py docs/specs/coverage.md
+Training/eyelevel_data/coverage_scan.py docs/specs/coverage.md
+Training/tests/test_coverage.py docs/specs/coverage.md

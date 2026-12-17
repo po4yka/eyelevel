@@ -2,6 +2,7 @@
 
 import json
 import math
+import os
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -75,3 +76,10 @@ def detector_row(line: str, kind: str) -> Record:
     if not isinstance(row, dict) or type(row.get("version")) is not int or row["version"] != 2:
         raise ValueError(f"invalid {kind} version")
     return row
+
+
+def save(output: Path, result: str) -> None:
+    destination = child(local(output.parent), output.name)
+    with destination.open("x") as file:
+        os.fchmod(file.fileno(), 0o600)
+        file.write(result + "\n")
