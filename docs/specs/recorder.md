@@ -245,3 +245,7 @@ Use `--measure <seconds> --source replay --stream <stream directory> --output lo
 In `RecordingIntegrityTests.boundCameraMetadata`, check that the camera key is the lowercase SHA-256 of the UTF-8 device selector. Keep the selector out of the metadata. Check the effect state, layout and session. Reject a change or removal of the camera file. In `test_moved_camera_and_catalog_tamper`, move the stream and retain the key.
 
 The host accepts optional `--lighting <description>`, `--distance-mm <positive eye-to-screen distance>` and `--zoom-setting <setting>`. Treat these as user observations. The default zoom is unknown. For a measured lens, follow [camera calibration](camera-calibration.md). The profile text is part of the recording. Check the device and zoom before capture, the active format at startup and the delivered frame layout and effects before completion. With targets, the native host accepts `--screen-corners-mm` as one comma-separated list of nine values in the order in [fixations](fixations.md).
+
+#### Scenario: finish a guided recording
+
+Create the [recording report](recording-report.md) during verification. Keep the catalog gate independent of task completion. A later verification must not replace the report. Test: `WizardTests.sessionHandoff`.

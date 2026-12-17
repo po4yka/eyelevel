@@ -95,17 +95,40 @@ def expected_steps(plan: Record) -> Iterator[Record]:
                 index += 1
 
 
+def selected_steps(plan: Record) -> Iterator[Record]:
+    if plan["version"] == 1:
+        if "sourceSteps" in plan:
+            raise ValueError("unexpected scenario selection")
+        yield from expected_steps(plan)
+        return
+    indices = plan.get("sourceSteps")
+    full = list(expected_steps(plan))
+    if not isinstance(indices, list) or not 0 < len(indices) <= len(full):
+        raise ValueError("invalid scenario selection")
+    block = previous_block = 0
+    previous = -1
+    for local, index in enumerate(indices):
+        if not previous < integer(index) < len(full):
+            raise ValueError("invalid scenario index")
+        step = full[index]
+        block += int(step["block"] != previous_block)
+        previous, previous_block = index, step["block"]
+        step["block"] = block
+        step["target"]["index"] = local
+        yield step
+
+
 def validate(plan: Record) -> None:
     if (
         not isinstance(plan, dict)
-        or integer(plan["version"]) != 1
+        or integer(plan["version"]) not in (1, 2)
         or plan["split"] not in SPLITS.get(plan["name"], ())
         or not 0 <= integer(plan["seed"]) < 2**32
         or not 1 <= integer(plan["rounds"]) <= 10
         or not isinstance(plan["steps"], list)
     ):
         raise ValueError("invalid scenario")
-    for step, expected in zip(plan["steps"], expected_steps(plan), strict=True):
+    for step, expected in zip(plan["steps"], selected_steps(plan), strict=True):
         target = step["target"]
         integer(step["block"])
         integer(step["seconds"])

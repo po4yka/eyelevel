@@ -11,7 +11,7 @@ from test_gaze_pipeline import lines, stream
 from eyelevel_data.files import Record
 from eyelevel_data.fixations import fixations
 from eyelevel_data.gaze_capture import Plan, check_session
-from eyelevel_data.scenario import SPLITS, expected_steps, validate
+from eyelevel_data.scenario import SPLITS, expected_steps, selected_steps, validate
 from eyelevel_data.scenarios import check, report
 from eyelevel_data.targets import Targets, targets
 
@@ -28,8 +28,18 @@ def make(name: str, seed: int = 2**32 - 1) -> Record:
     return plan
 
 
-def guided(root: Path, name: str, seed: int = 2**32 - 1, day: int = 1) -> Path:
+def guided(
+    root: Path,
+    name: str,
+    seed: int = 2**32 - 1,
+    day: int = 1,
+    *,
+    selection: list[int] | None = None,
+) -> Path:
     plan = make(name, seed)
+    if selection is not None:
+        plan.update(version=2, sourceSteps=selection)
+        plan["steps"] = list(selected_steps(plan))
     path = stream(root / "data", plan["split"], day)
     log = path.parent / "targets.jsonl"
     rows = [json.loads(line) for line in log.read_text().splitlines()]
@@ -141,4 +151,31 @@ def test_plan_integrity(name: str):
     validate(plan)
     plan["steps"][0]["pose"] = "invalid"
     with pytest.raises(ValueError, match="scenario"):
+        validate(plan)
+
+
+def test_repeat_coverage(tmp_path: Path):
+    from eyelevel_data.coverage_plan import Goal, matrix
+    from eyelevel_data.coverage_scan import Policy, scan
+    from eyelevel_data.gaze_capture import scenario_options
+
+    path = guided(tmp_path, "grid", selection=[0, 2, 4, 17])
+    result = check(path)
+    assert result["complete"]
+    assert result["source_steps"] == [0, 2, 4, 17]
+    assert result["coverage"]["covered_cells"] == 4
+    session = check_session(path)
+    assert session.targets
+    options = scenario_options(session.targets.display["scenario"], "--scenario")
+    assert options[-2:] == ["--repeat-steps", "0,2,4,17"]
+    full = matrix([scan(session, Policy())], Goal("train", "grid"), None)
+    assert full["covered_cells"] == 4
+    assert full["missing_cells"] > 0
+
+
+@pytest.mark.parametrize("indices", [[], [True], [-1], [1, 1], [2, 1], [999]])
+def test_invalid_repeat(indices: list[int]):
+    plan = make("pilot")
+    plan.update(version=2, sourceSteps=indices)
+    with pytest.raises(ValueError, match=r"invalid scenario|expected integer"):
         validate(plan)

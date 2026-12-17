@@ -106,7 +106,9 @@ def scenario_options(plan: Record, flag: str) -> list[str]:
         str(plan["seed"]),
         "--rounds",
         str(plan["rounds"]),
-    ]
+    ] + (
+        ["--repeat-steps", ",".join(map(str, plan["sourceSteps"]))] if "sourceSteps" in plan else []
+    )
 
 
 def capture(folder: Path, camera: str, mode: str, plan: Plan) -> None:

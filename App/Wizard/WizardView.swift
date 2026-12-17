@@ -21,7 +21,12 @@ struct WizardView: View {
             case .recording:
                 ProgressView("Recording and verifying… Press Esc in the target window to finish.").frame(
                     maxHeight: .infinity)
-            case .finished: result
+            case .finished:
+                if let report = wizard.report, let folder = wizard.folder {
+                    RecordingResultView(report: report, folder: folder, workspace: workspace)
+                } else {
+                    result
+                }
             }
         }.onDisappear { wizard.leave() }
     }
@@ -35,7 +40,10 @@ struct WizardView: View {
             case .recording, .finished: 4
             }
         return HStack {
-            ForEach(Array(["Scenario", "Camera", "Preview", "Record"].enumerated()), id: \.offset) { index, label in
+            ForEach(
+                Array(["Scenario", "Camera", "Preview", wizard.stage == .finished ? "Report" : "Record"].enumerated()),
+                id: \.offset
+            ) { index, label in
                 if index > 0 { Image(systemName: "chevron.right").foregroundStyle(.tertiary) }
                 Label(label, systemImage: index + 1 < step ? "checkmark.circle.fill" : "\(index+1).circle.fill")
                     .foregroundStyle(index + 1 == step ? Color.accentColor : Color.secondary)
@@ -51,7 +59,7 @@ struct WizardView: View {
                 wizard.saved ? "Recording verified" : "Recording failed",
                 systemImage: wizard.saved ? "checkmark.circle" : "exclamationmark.triangle"
             ).font(.title2)
-            if wizard.saved { Text("The catalog is ready. Check coverage separately for missed steps.") }
+
             if let folder = wizard.folder {
                 Text(folder.path).textSelection(.enabled).foregroundStyle(.secondary)
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([folder]) }
@@ -67,6 +75,13 @@ private struct SetupView: View {
 
     var body: some View {
         Form {
+            if let indices = wizard.setup.plan.sourceSteps {
+                Section("Repeat missing steps") {
+                    LabeledContent(
+                        wizard.setup.plan.name.title, value: "\(indices.count) steps · \(wizard.setup.plan.split)")
+                    Text("This creates a new session. Check the camera and conditions again.")
+                }
+            }
             camera
             Section("Local storage") {
                 Button("Choose data folder…") { select(folder: true) }

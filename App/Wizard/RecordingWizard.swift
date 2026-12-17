@@ -9,6 +9,7 @@ final class RecordingWizard {
     private(set) var frame: PreviewFrame?
     private(set) var folder: URL?
     private(set) var saved = false
+    private(set) var report: RecordingReport?
     var problem: String?
     @ObservationIgnored private var task: Task<Void, Never>?
     private var requested = false
@@ -40,6 +41,14 @@ final class RecordingWizard {
         guard !busy else { return }
         problem = nil
         stage = .scenario
+    }
+
+    func repeatMissing() {
+        guard stage == .finished, let report, !report.missing.isEmpty else { return }
+        setup.plan.sourceSteps = report.missing
+        setup.seconds = String(setup.plan.suggestedSeconds)
+        problem = nil
+        stage = .setup
     }
 
     func preview() {
@@ -110,6 +119,7 @@ final class RecordingWizard {
             folder = destination
             stage = .recording
             saved = false
+            report = nil
             try process.run()
             let result = await Task.detached {
                 let data = try? output.fileHandleForReading.readToEnd()
@@ -118,6 +128,7 @@ final class RecordingWizard {
             }.value
             let catalog = destination.appendingPathComponent("catalog.json")
             saved = result.0 == 0 && FileManager.default.fileExists(atPath: catalog.path)
+            await loadReport(destination, configuration: configuration)
             if !saved {
                 problem =
                     result.1.split(separator: "\n").last(where: { $0.hasPrefix("FAIL:") }).map(String.init)
@@ -127,6 +138,18 @@ final class RecordingWizard {
         } catch {
             stage = .setup
             problem = error.localizedDescription
+        }
+    }
+
+    private func loadReport(_ destination: URL, configuration: RecordingSetup) async {
+        if let plan = configuration.plan.scenario {
+            do {
+                report = try await Task.detached {
+                    try RecordingReport.read(destination, plan: plan, cameraID: configuration.cameraID)
+                }.value
+            } catch {
+                problem = "Could not read the recording report. " + error.localizedDescription
+            }
         }
     }
 }

@@ -68,22 +68,47 @@ struct RecordingScenario: Codable, Equatable {
     let split: String
     let rounds: Int
     let steps: [ScenarioStep]
+    var sourceSteps: [Int]?
 
     var minimumSeconds: Double {
         steps.reduce(0) { $0 + Double($1.seconds) + FixationPlan.pause }
     }
 
-    static func make(name: Name, seed: UInt32, split: String, rounds: Int) throws -> Self {
+    static func make(name: Name, seed: UInt32, split: String, rounds: Int, sourceSteps: [Int]? = nil) throws -> Self {
         guard name.splits.contains(split), (1...10).contains(rounds) else {
             throw RecorderError.file("invalid split or rounds for \(name.rawValue)")
         }
         var builder = ScenarioBuilder(state: UInt64(seed))
         for _ in 0..<rounds { builder.add(name) }
-        return Self(version: 1, name: name, seed: seed, split: split, rounds: rounds, steps: builder.steps)
+        let full = Self(version: 1, name: name, seed: seed, split: split, rounds: rounds, steps: builder.steps)
+        guard let sourceSteps else { return full }
+        return try full.subset(sourceSteps)
+    }
+
+    private func subset(_ indices: [Int]) throws -> Self {
+        guard !indices.isEmpty, indices.count <= steps.count else { throw RecorderError.file("invalid repeat size") }
+        var selected = [ScenarioStep]()
+        var block = 0
+        var previous = -1
+        for index in indices {
+            guard index > previous, steps.indices.contains(index) else {
+                throw RecorderError.file("invalid repeat order")
+            }
+            let step = steps[index]
+            if previous < 0 || steps[previous].block != step.block { block += 1 }
+            let target = FixationTarget(
+                index: selected.count, x: step.target.x, y: step.target.y,
+                orientation: step.target.orientation)
+            selected.append(
+                ScenarioStep(block: block, task: step.task, pose: step.pose, seconds: step.seconds, target: target))
+            previous = index
+        }
+        return Self(
+            version: 2, name: name, seed: seed, split: split, rounds: rounds, steps: selected, sourceSteps: indices)
     }
 
     static func parse(_ arguments: [String], flag: String = "--scenario") throws -> Self? {
-        let flags = [flag, "--seed", "--rounds", "--split", "--targets"]
+        let flags = [flag, "--repeat-steps", "--seed", "--rounds", "--split", "--targets"]
         guard !arguments.contains(where: { argument in flags.contains { argument.hasPrefix($0 + "=") } })
         else { throw RecorderError.file("separate each scenario option and its value with a space") }
         func option(_ key: String) throws -> String? {
@@ -94,7 +119,8 @@ struct RecordingScenario: Codable, Equatable {
             return value
         }
         guard let value = try option(flag) else {
-            guard !arguments.contains(where: { ["--seed", "--rounds", "--split"].contains($0) }) else {
+            guard !arguments.contains(where: { ["--seed", "--rounds", "--split", "--repeat-steps"].contains($0) })
+            else {
                 throw RecorderError.file("use --scenario with scenario options")
             }
             return nil
@@ -105,11 +131,20 @@ struct RecordingScenario: Codable, Equatable {
         else {
             throw RecorderError.file("use a scenario with --split, optional --seed and --rounds, without --targets")
         }
-        return try make(name: name, seed: seed, split: split, rounds: rounds)
+        let indices = try option("--repeat-steps").map { raw in
+            try raw.split(separator: ",", omittingEmptySubsequences: false).map { text in
+                guard let index = Int(text), String(index) == text else {
+                    throw RecorderError.file("invalid repeat index")
+                }
+                return index
+            }
+        }
+        return try make(name: name, seed: seed, split: split, rounds: rounds, sourceSteps: indices)
     }
 
     func validate() throws {
-        guard self == (try Self.make(name: name, seed: seed, split: split, rounds: rounds)) else {
+        guard self == (try Self.make(name: name, seed: seed, split: split, rounds: rounds, sourceSteps: sourceSteps))
+        else {
             throw RecorderError.file("scenario does not match its version and seed")
         }
     }

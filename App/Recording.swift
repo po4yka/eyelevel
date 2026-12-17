@@ -117,14 +117,21 @@ enum Recording {
     /// Runs the bit-exact test on a stream and ends the process.
     private static func finish(_ stream: URL, recording: Bool = false) -> Never {
         do {
-            let report = try FrameStreamReader(directory: stream).verify()
+            let scenario = recording ? try RecordingScenario.parse(CommandLine.arguments) : nil
+            let day = CommandLine.arguments.firstIndex(of: "--session-day")
+            let report: FrameStreamReader.Report
+            if let scenario {
+                let session = stream.deletingLastPathComponent()
+                let folder = day == nil ? session : session.deletingLastPathComponent()
+                report = try RecordingReport.verify(stream, plan: scenario, folder: folder)
+            } else {
+                report = try FrameStreamReader(directory: stream).verify()
+            }
             if let events = report.events { reportTargets(events) }
             print("bit-exact test: \(report.frames) frames, \(report.failed) with a difference \(report.examples)")
             print(report.captureReport)
             let passed = report.usable
-            if passed, recording, let index = CommandLine.arguments.firstIndex(of: "--session-day"),
-                let scenario = try RecordingScenario.parse(CommandLine.arguments)
-            {
+            if passed, let index = day, let scenario {
                 try GuidedCatalog.finish(
                     report, stream: stream, scenario: scenario, day: CommandLine.arguments[index + 1])
             }

@@ -1,0 +1,31 @@
+# Automatic recording report
+
+## Intent
+
+Show the result of one [guided recording](scenarios.md) as soon as verification ends. Identify the steps that need another recording.
+
+## Invariants
+
+- Use the verified frame timestamps and the confirmed target log. Count frames during the checksum pass. Keep only the plan, events and counters for each step.
+- Keep the report local. Do not include images. Do not use this snapshot as input to training or as a substitute for stream verification.
+- Keep integrity, continuity, correct answers and usable intervals separate. A capture failure excludes all steps.
+
+## Non-goals
+
+This report cannot confirm gaze, eyelid state or head pose. It does not run a detector, measure tracker accuracy or recalculate collection coverage.
+
+## Requirement: show the result of verification
+
+#### Scenario: finish a guided session
+
+Write recording-report.json once beside the wizard catalog. For a direct recording without a session day, write it in the dated session directory. Include the relative stream path, session ID, camera key, plan, capture statistics and ordered step results. Before display, check the wizard plan, original indices, camera key, stream path and session identity. If verification stops before a result is available, show the error and keep access to the folder. Test: `WizardTests.sessionHandoff`.
+
+#### Scenario: inspect an incomplete session
+
+Show the duration between frame timestamps, frame count, rate, gaps, drops, changes and display delay. Show missing steps first. Include the task, pose, applicable screen position, outcome and frame counts. Use the default [coverage](coverage.md) rules. Count from confirmed onset up to but excluding the stop decision. A correct answer can have no frames after the settling interval. A timed task needs frames near both ends. Tests: `RecordingReportTests.fixationBoundaries`, `RecordingReportTests.timedEdges`.
+
+## Requirement: act on the result
+
+#### Scenario: repeat only the missing steps
+
+Open an intact stream in the player or show the report in Finder. Select Repeat missing to return to camera setup with the same conditions and the original indices of the failed steps. If capture failed, repeat the entire recorded plan. Require a new preview and confirmation. Create a separate session. New session returns to scenario selection. Tests: `RecordingReportTests.repeatSelection`, `RecordingReportTests.repeatAfterDrop`, manual wizard check.

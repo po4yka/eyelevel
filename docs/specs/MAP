@@ -140,3 +140,6 @@ App/Wizard/ docs/specs/recording-wizard.md
 App/Recording.swift docs/specs/recording-wizard.md
 Recorder/GuidedCatalog.swift docs/specs/recording-wizard.md
 Tests/RecorderTests/WizardTests.swift docs/specs/recording-wizard.md
+App/Wizard/RecordingResultView.swift docs/specs/recording-report.md
+Recorder/RecordingReport.swift docs/specs/recording-report.md
+Tests/RecorderTests/RecordingReportTests.swift docs/specs/recording-report.md

@@ -123,7 +123,18 @@ struct WizardTests {
             started: Date().formatted(Date.ISO8601FormatStyle(timeZone: .current)), seconds: 10,
             plannedTargets: plan.steps.count)
         try writer.close(targetsSHA256: log.close(), context: context)
-        let report = try FrameStreamReader(directory: stream).verify()
+        try checkReport(stream, folder: folder, plan: plan, day: day)
+    }
+
+    private func checkReport(_ stream: URL, folder: URL, plan: RecordingScenario, day: String) throws {
+        let report = try RecordingReport.verify(stream, plan: plan, folder: folder)
+        let result = try RecordingReport.read(folder, plan: plan, cameraID: "one camera")
+        #expect(result.usable && result.frames == 3)
+        #expect(result.stream == "time/camera")
+        #expect(result.visits.first?.outcome == .ended)
+        #expect(result.missing == Array(plan.steps.indices))
+        #expect(throws: RecorderError.self) { try RecordingReport.read(folder, plan: plan, cameraID: "other") }
+        #expect(throws: (any Error).self) { try RecordingReport.verify(stream, plan: plan, folder: folder) }
         try GuidedCatalog.finish(report, stream: stream, scenario: plan, day: day)
         let file = folder.appendingPathComponent("catalog.json")
         let data = try Data(contentsOf: file)

@@ -66,3 +66,7 @@ The recorder shows a ring for the eyelid tasks and a neutral surface for the oth
 #### Scenario: inspect a partial recording
 
 The target log header stores the full plan in `scenario`. The camera metadata counts all planned steps. The check reads all frames, verifies the log and reports counts by block. It exits with an error on capture gaps, missing steps, missing frames, incorrect answers, timeouts, interruptions or early stops. A valid partial stream retains its catalog. Repeat with the same options in a new session. A complete report only confirms the recorded intervals and answers. Tests: `test_guided_fixations`, `test_neutral_task`, `test_eyelid_interval`.
+
+#### Scenario: repeat selected steps
+
+Add `--repeat-steps 0,2,4` to a host plan, rehearsal or recording command. Keep the same name, seed, split and rounds. Version 1 specifies the full plan. Version 2 stores a nonempty list of strictly increasing original indices in `sourceSteps`. Both readers reconstruct the plan and reject a mismatch. Number selected targets from zero and retained blocks from one. Keep each original task, pose, duration, position and orientation. A second repeat still uses indices from the full plan. Tests: `RecordingReportTests.repeatSelection`, `test_invalid_repeat`, `test_repeat_coverage`.

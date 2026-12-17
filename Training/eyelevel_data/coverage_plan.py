@@ -77,8 +77,15 @@ class Totals:
         }
 
 
-def matrix(scans: list[Scan], goal: Goal, light: str | None) -> Record:
-    totals = {Cell.from_step(step): Totals() for step in goal.steps()}
+def matrix(
+    scans: list[Scan], goal: Goal, light: str | None, *, selection: list[Record] | None = None
+) -> Record:
+    quotas = (
+        Counter(Cell.from_step(step) for step in selection)
+        if selection
+        else {Cell.from_step(step): goal.visits for step in goal.steps()}
+    )
+    totals = {cell: Totals() for cell in quotas}
     for scan in scans:
         if scan.source.stream.split != goal.split or scan.name != goal.scenario or scan.exclusions:
             continue
@@ -87,10 +94,17 @@ def matrix(scans: list[Scan], goal: Goal, light: str | None) -> Record:
         for visit in scan.visits:
             if visit.outcome in ("correct", "completed"):
                 totals[visit.cell].add(scan, visit)
-    cells = [v.summary(k, goal) for k, v in totals.items()]
+    cells = [
+        {
+            **v.summary(k, Goal(goal.split, goal.scenario, quotas[k], goal.days)),
+            "required_visits": quotas[k],
+        }
+        for k, v in totals.items()
+    ]
     missing = sum(bool(c["missing_days"] or c["missing_visits"]) for c in cells)
     return {
         **asdict(goal),
+        "visits": next(iter(quotas.values())) if len(set(quotas.values())) == 1 else None,
         "lighting": light,
         "cells": cells,
         "missing_cells": missing,

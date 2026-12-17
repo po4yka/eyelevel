@@ -74,7 +74,11 @@ def check(path: Path, *, dataset_coverage: bool = False) -> Record:
     frames = Counter({i: v.frames for i, v in enumerate(observed.visits)})
     result = report(log, frames)
     goal = Goal(source.stream.split, observed.name, log.display["scenario"]["rounds"])
-    result["coverage"] = matrix([observed], goal, None)
+    scenario = log.display["scenario"]
+    selection = scenario["steps"] if scenario["version"] == 2 else None
+    result["coverage"] = matrix([observed], goal, None, selection=selection)
+    if selection:
+        result["source_steps"] = scenario["sourceSteps"]
     result["outcomes"] = observed.summary()["outcomes"]
     result["complete"] = result["complete"] and not result["coverage"]["missing_cells"]
     if dataset_coverage:

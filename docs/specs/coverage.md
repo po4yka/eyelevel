@@ -43,3 +43,7 @@ Use the first available action in goal order for each setup. Check `can_record_t
 #### Scenario: check a collection in a script
 
 The coverage fraction counts cells that meet both quotas divided by all required cells. Use `--summary` for counts and actions. Use `--output` for a new private JSON file under local data. The command returns zero for a valid report, one for missing conditions with `--require-complete`, and two for invalid input. Tests: `test_cli`, `test_private_result`.
+
+#### Scenario: check a repeat
+
+For a [selected plan](scenarios.md), the session check counts each requested visit in its cell. Each cell gives its required visit count. If counts differ, the common count is null. Collection coverage still uses the full collection goals. Test: `test_repeat_coverage`.

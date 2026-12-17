@@ -117,3 +117,7 @@ In `test_screen_target`, account for the top inset before mapping a correct fixa
 In `test_display_delay_and_key_cutoff`, use camera presentation time even when callback delivery is late. A key can precede removal of the symbol. Reject all samples at or after the key press. Set `--timing-margin-ms` before evaluation to exclude an additional interval at each end. The default is zero. The gaze commands and the coverage command use the same rule. A sample is eligible if its timestamp is at least the confirmed onset plus settling time plus margin and strictly less than the key time minus margin. An empty interval supplies no samples.
 
 The gaze report includes the timing source, transition count, settling time, margin and the p95 and maximum delay from request to presentation. This delay is already accounted for in the onset. Do not subtract it from camera timestamps. In `test_invalid_presentation`, reject a missing or false clock declaration, an old log, an unconfirmed or skipped change, a response before onset, overlapping requests and a late confirmation even when the checksum is correct.
+
+#### Scenario: record a selected plan
+
+When a [guided plan](scenarios.md) specifies original step indices, pass them to the host. Check the recorded plan before accepting the session. Test: `test_repeat_coverage`.

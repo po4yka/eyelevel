@@ -40,3 +40,7 @@ Use Open report to select a full [coverage report](coverage.md) from the output 
 #### Scenario: inspect independent accuracy
 
 Open a [tracker gaze report](tracker-evaluation.md). Check eligible frames and the median and p95 errors for both eyes and each eye. A missing angular estimate shows as Not measured. Reports must be local JSON files of at most 32 MiB. Test: `WorkspaceTests.missingAngles`.
+
+#### Scenario: return to camera setup
+
+The [recording report](recording-report.md) can prepare a repeat in Record. Keep the original plan in the scenario selector. Pass the selected indices to the recorder only for the repeat. Test: `RecordingReportTests.repeatSelection`.

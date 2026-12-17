@@ -111,13 +111,16 @@ struct SessionPlan {
     var split = "train"
     var seed: UInt32 = 1
     var rounds = 1
+    var sourceSteps: [Int]?
 
     var scenario: RecordingScenario? {
-        try? RecordingScenario.make(name: name, seed: seed, split: split, rounds: rounds)
+        try? RecordingScenario.make(name: name, seed: seed, split: split, rounds: rounds, sourceSteps: sourceSteps)
     }
 
     var options: [String] {
-        [name.rawValue, "--split", split, "--seed", String(seed), "--rounds", String(rounds)]
+        var args = [name.rawValue, "--split", split, "--seed", String(seed), "--rounds", String(rounds)]
+        if let sourceSteps { args += ["--repeat-steps", sourceSteps.map(String.init).joined(separator: ",")] }
+        return args
     }
 
     var suggestedSeconds: Int {

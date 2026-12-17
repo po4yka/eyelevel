@@ -1,0 +1,139 @@
+import SwiftUI
+
+struct RecordingResultView: View {
+    let report: RecordingReport
+    let folder: URL
+    let workspace: Workspace
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Form {
+            Section {
+                Label(title, systemImage: ready ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                    .font(.title2.bold()).foregroundStyle(ready ? Color.primary : .orange)
+                Text("\(report.scenario.name.title) · \(report.scenario.split) · \(report.started)")
+                ProgressView(
+                    value: Double(report.visits.count - report.missing.count), total: Double(report.visits.count)
+                ) {
+                    Text("\(report.visits.count - report.missing.count) of \(report.visits.count) steps usable")
+                }
+                LabeledContent("Duration · frame timestamps", value: String(format: "%.2f s", report.duration))
+                LabeledContent("Frame integrity", value: report.intact ? "Passed" : "\(report.failed) failed")
+                LabeledContent("Continuous capture", value: report.continuous ? "Passed" : "Failed")
+                if !report.usable { Text("Capture failed verification. Repeat all steps in this session.") }
+            }
+            outcomes
+            capture
+            details
+        }.formStyle(.grouped).monospacedDigit()
+        Divider()
+        actions
+    }
+
+    private var ready: Bool { workspace.wizard.saved && report.missing.isEmpty }
+    private var title: String {
+        if !report.usable { return "Recording failed verification" }
+        if !workspace.wizard.saved { return "Catalog unavailable" }
+        if report.missing.count == 1 { return "1 step to repeat" }
+        return ready ? "Session complete" : "\(report.missing.count) steps to repeat"
+    }
+
+    private var outcomes: some View {
+        let count = report.scenario.steps.count { $0.task == .fixate }
+        return Section("Task coverage") {
+            if count > 0 {
+                LabeledContent("Correct answers", value: "\(report.correct) / \(count)")
+                LabeledContent("Usable fixations", value: "\(report.fixations) / \(count)")
+            }
+            if count < report.visits.count {
+                let timed = report.usable ? report.visits.count { $0.outcome == .completed } : 0
+                LabeledContent("Usable timed steps", value: "\(timed) / \(report.visits.count - count)")
+            }
+            LabeledContent("Eligible frames", value: String(report.eligibleFrames))
+            Text("Coverage describes recorded intervals. It cannot confirm actual gaze or pose.").foregroundStyle(
+                .secondary)
+        }
+    }
+
+    private var capture: some View {
+        DisclosureGroup("Capture and display timing") {
+            LabeledContent("Frames", value: String(report.frames))
+            if report.duration > 0 {
+                LabeledContent(
+                    "Presentation rate", value: String(format: "%.2f fps", Double(report.frames - 1) / report.duration))
+            }
+            LabeledContent("Dropped frames", value: String(report.dropped))
+            LabeledContent("Irregular intervals", value: String(report.gaps))
+            LabeledContent("Longest interval", value: String(format: "%.2f ms", report.longestInterval * 1000))
+            LabeledContent("Format or effect changes", value: String(report.changes))
+            LabeledContent(
+                "Request to display · p95",
+                value: report.presentationP95MS.map { String(format: "%.2f ms", $0) } ?? "Not measured")
+        }
+    }
+
+    private var details: some View {
+        Section("Steps in the original plan") {
+            ForEach(report.visits.indices, id: \.self) { i in
+                let visit = report.visits[i]
+                if !report.usable || !visit.outcome.accepted { row(i) }
+            }
+            if report.usable && report.missing.count < report.visits.count {
+                DisclosureGroup("Accepted steps") {
+                    ForEach(report.visits.indices, id: \.self) { i in
+                        if report.visits[i].outcome.accepted { row(i) }
+                    }
+                }
+            }
+        }
+    }
+
+    private func row(_ i: Int) -> some View {
+        let step = report.scenario.steps[i]
+        let visit = report.visits[i]
+        let position =
+            step.task.showsRing ? String(format: " · x %.1f%%  y %.1f%%", step.target.x * 100, step.target.y * 100) : ""
+        return VStack(alignment: .leading, spacing: 4) {
+            Text("#\(visit.sourceIndex + 1) · \(step.task.rawValue.capitalized) · \(step.pose.rawValue)\(position)")
+                .bold()
+            Text("\(visit.outcome.label) · \(visit.frames) frames · \(report.usable ? visit.eligible : 0) eligible")
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var actions: some View {
+        HStack {
+            Button("Show in Finder", systemImage: "folder") {
+                NSWorkspace.shared.activateFileViewerSelecting([folder.appendingPathComponent(RecordingReport.filename)]
+                )
+            }.labelStyle(.iconOnly).help("Show in Finder")
+            Button("Review recording") {
+                workspace.player.select(.source)
+                workspace.player.open(folder.appendingPathComponent(report.stream))
+                openWindow(id: "player")
+            }.disabled(!report.intact || workspace.player.scanProgress != nil)
+            Spacer()
+            Button("New session", action: workspace.wizard.reset)
+            if !report.missing.isEmpty {
+                Button(report.usable ? "Repeat missing" : "Repeat session", action: workspace.wizard.repeatMissing)
+                    .buttonStyle(.borderedProminent)
+            }
+        }.padding()
+    }
+}
+
+extension RecordingReport.Outcome {
+    var label: String {
+        switch self {
+        case .correct: "Correct"
+        case .completed: "Completed"
+        case .wrong: "Wrong answer"
+        case .timeout: "No answer in time"
+        case .interrupted: "Window lost focus"
+        case .ended: "Stopped early"
+        case .missing: "Not shown"
+        case .tooShort: "No eligible frames"
+        case .truncated: "Incomplete timed interval"
+        }
+    }
+}
