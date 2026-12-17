@@ -2,9 +2,10 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct PlayerApp: App {
+    @State private var model = PlayerModel()
     var body: some Scene {
         Window("Local Player", id: "player") {
-            PlayerView()
+            PlayerView(model: model)
                 .onAppear { NSApp.activate() }
         }
         .defaultSize(width: 1100, height: 700)
@@ -12,7 +13,7 @@ struct PlayerApp: App {
 }
 
 struct PlayerView: View {
-    @State private var model = PlayerModel()
+    @Bindable var model: PlayerModel
     @State private var labels = true
     @State private var position: Double?
     @State private var jump = ""

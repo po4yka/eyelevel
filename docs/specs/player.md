@@ -20,7 +20,7 @@ The player does not play audio, change labels, train a model or measure live cap
 
 ## Operation
 
-Select **Local player** in the host. Select **Open** and choose a movie or one stream directory, for example the directory `a` of a recording group. To start only the player, run the host executable with `--player` and an optional path.
+In the [main window](workspace.md), select **Player** and then **Open Local Player**. Use **Detectors** to change the mode in that same window. Select **Open** and choose a movie or one stream directory, for example the directory `a` of a recording group. To start only the player, run the host executable with `--player` and an optional path.
 
 Press Space to play or pause. Use the arrow keys to step. Drag the slider or enter a zero-based frame number and press Return. Set A and B at the first and last frames of an interval. Select **Loop** to repeat it. The speed control changes the interval between frames. Click an image to set the zoom anchor. The zoom control applies to both panes.
 

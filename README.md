@@ -4,6 +4,8 @@ Eyelevel is a personal macOS application that redirects the gaze of one person i
 
 **Status:** stage 0 prototype. The host sends camera frames through a Metal crop and composite to the Camera Extension. The recorder stores frames and fixation events. The project also includes untrained Core ML proxy graphs, a Metal avatar proxy, and measurement tools. There is no trained model or gaze correction yet. See [ROADMAP.md](docs/ROADMAP.md) for measurements and their test conditions.
 
+Start Eyelevel without arguments to open the [main window](docs/specs/workspace.md). Use the sidebar or the Navigate menu to control the stream, prepare a recording and review local reports.
+
 Open the [local player](docs/specs/player.md) to step through a movie or a recorded stream and compare algorithms without camera access. The [normalization prototype](docs/specs/normalization.md) aligns the face or both eyes and shows the crop on the source. The [blink detector](docs/specs/blinks.md) shows eyelid motion and compares events with local labels. The [iris detector](docs/specs/irises.md) measures the center and radius of each iris from eye pixels. Use [eye tracking](docs/specs/tracking.md) to follow both eyes between frames and inspect prediction error. Select [Frame reliability](docs/specs/reliability.md) to inspect tracking loss, image quality and uncertain eye measurements.
 
 Use [guided recording scenarios](docs/specs/scenarios.md) to preview a plan, rehearse without a camera, record one camera and check each block.

@@ -19,7 +19,7 @@ This prototype does not control a handover or change the video. Relative closure
 
 ## Operation
 
-Select **Blink detector** in the [player](player.md). The player reads stored opening ratios if available. Otherwise it runs Vision during playback. Select **Scan Vision** to process all frames from pixels. A scan stops playback. Cancel keeps the previous complete index. A seek during unindexed playback can require a new baseline.
+Select **Blink detector** in the [player](player.md) or under Detectors in the [main window](workspace.md). The player reads stored opening ratios if available. Otherwise it runs Vision during playback. Select **Scan Vision** to process all frames from pixels. A scan stops playback. Cancel keeps the previous complete index. A seek during unindexed playback can require a new baseline.
 
 The chart covers two seconds on each side of the cursor at any frame rate. See `PlayerTests.causalGapsAndChart`. Orange shows right closure and blue shows left closure. Green intervals show confirmed events. Cyan marks show auxiliary labels. Select **Previous blink** or **Next blink** to visit a detected onset. Select **Peak** to inspect maximum mean closure. The chart shows the result of the complete scan. Frame indices start at zero.
 

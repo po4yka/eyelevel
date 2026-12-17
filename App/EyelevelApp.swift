@@ -76,13 +76,16 @@ enum Main {
 
 struct EyelevelApp: App {
     @State private var model = AppModel()
+    @State private var workspace = Workspace()
 
     var body: some Scene {
         Window("Eyelevel", id: "main") {
-            ContentView(model: model)
+            ContentView(model: model, workspace: workspace)
         }
-        .windowResizability(.contentSize)
-        Window("Local Player", id: "player") { PlayerView() }
+        .defaultSize(width: 1060, height: 720)
+        .windowResizability(.contentMinSize)
+        .commands { WorkspaceCommands(workspace: workspace) }
+        Window("Local Player", id: "player") { PlayerView(model: workspace.player) }
             .defaultLaunchBehavior(.suppressed)
             .defaultSize(width: 1100, height: 700)
     }
@@ -222,77 +225,5 @@ final class AppModel {
 
     func refreshSummary() {
         summary = timings?.summary() ?? summary
-    }
-}
-
-struct ContentView: View {
-    @Environment(\.openWindow) private var openWindow
-    @Bindable var model: AppModel
-
-    private var bypass: some View {
-        Section("Bypass") {
-            Toggle("Publish the source frame", isOn: $model.isBypassed)
-            // The window is not active when the shortcut comes, and macOS draws the switch of such a window without color.
-            LabeledContent("State", value: model.isBypassed ? "On" : "Off")
-            LabeledContent("Shortcut to start the bypass", value: model.shortcutStatus)
-            LabeledContent("Active video effects of macOS", value: CameraCapture.names(of: model.effects))
-            if model.effects["centerStage"] == true {
-                Text(
-                    "No correction: Center Stage is active. It changes the camera geometry. Stop it in the video menu of macOS."
-                )
-            }
-        }
-    }
-
-    var body: some View {
-        Form {
-            Button("Local player…") { openWindow(id: "player") }
-            Section("Camera Extension") {
-                LabeledContent("State", value: model.extensionStatus)
-                HStack {
-                    Button("Activate", action: model.activate)
-                    Button("Deactivate", action: model.deactivate)
-                }
-            }
-            Section("Stream") {
-                Picker("Camera", selection: $model.cameraID) {
-                    ForEach(model.cameras) { Text($0.name).tag($0.id) }
-                }
-                .disabled(model.isRunning || model.isChanging)
-                LabeledContent("State", value: model.streamStatus)
-                Button(model.isRunning ? "Stop" : "Start") {
-                    Task { if model.isRunning { await model.stop() } else { await model.start() } }
-                }
-                .disabled(model.isChanging || (!model.isRunning && model.cameraID.isEmpty))
-            }
-            bypass
-            Section("Frames") {
-                ForEach(FrameOutcome.allCases, id: \.self) { outcome in
-                    LabeledContent(outcome.rawValue, value: "\(model.summary.outcomes[outcome, default: 0])")
-                }
-            }
-            Section("Stage time of the last 900 frames, p50 / p95, ms. Not a measurement") {
-                ForEach(model.summary.stages, id: \.name) { stage in
-                    LabeledContent(stage.name, value: String(format: "%.2f / %.2f", stage.p50, stage.p95))
-                }
-            }
-        }
-        .formStyle(.grouped)
-        .frame(width: 460)
-        .monospacedDigit()
-        .onReceive(NotificationCenter.default.publisher(for: AVCaptureDevice.wasConnectedNotification)) { _ in
-            model.refreshCameras()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: AVCaptureDevice.wasDisconnectedNotification)) { _ in
-            model.refreshCameras()
-        }
-        .task {
-            model.registerShortcut()
-            model.refreshCameras()
-            while !Task.isCancelled {
-                model.refreshSummary()
-                try? await Task.sleep(for: .seconds(1))
-            }
-        }
     }
 }

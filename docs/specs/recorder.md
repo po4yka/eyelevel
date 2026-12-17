@@ -4,6 +4,8 @@ This spec describes the current behavior of the recorder: the storage of camera 
 
 ## Intent
 
+Use Record in the [main window](workspace.md) to prepare a command or rehearse. Only the explicit recording command starts capture.
+
 The recordings for training need the exact pixels of the capture buffer and their metadata. The recorder stores each frame of one camera as it arrives, reports each frame that the capture session dropped, and can prove later that the stored data decodes to the captured data.
 
 The camera selector follows the [capture rules](virtual-camera.md#scenario-use-only-the-built-in-camera). The built-in selector cannot fall back to another camera.
