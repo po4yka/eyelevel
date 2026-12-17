@@ -61,7 +61,7 @@ In `IrisTests.rejectFitBeyondLids`, intersect the vertical line through the cent
 
 Pass all lines from `--check-irises --frames` to `eyelevel_data.irises.with_irises(frames, rows)` before `windows`. Use `prepare_irises(window)` afterwards. In `test_player_iris_rows`, preserve the source center and radius from the player. Reject a different frame or a visible iris during closure.
 
-For the diagnostic comparison only, use `with_patch_irises(frames, host)`. The host reads a little-endian time in seconds (float64), two opening ratios (float32, negative for missing), a reset byte and two row-major uint8 patches through `--check-irises --patches`. It returns one JSON line per request. The loader keeps source labels and adds `iris_detection`. Arrays start with time and eye in right, left order. The arrays xy, uv, raw_uv and motion have a final axis of length two. Missing values are NaN. Use valid for the center and check motion separately.
+For the diagnostic comparison only, use `with_patch_irises(frames, host)`. The host reads a little-endian time in seconds (float64), two opening ratios (float32, negative for missing), a reset byte and two row-major uint8 patches through `--check-irises --patches`. The frame labels must have both opening ratio columns: `test_packet_excludes_labels`. It returns one JSON line per request. The loader keeps source labels and adds `iris_detection`. Arrays start with time and eye in right, left order. The arrays xy, uv, raw_uv and motion have a final axis of length two. Missing values are NaN. Use valid for the center and check motion separately.
 
 `test_packet_excludes_labels`, `test_project_and_mask` and `test_invalid_iris_reply` check the detector inputs, the transform, the mask and invalid results.
 

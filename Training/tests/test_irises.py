@@ -18,6 +18,7 @@ def frame():
         "face": True,
         "left_valid": False,
         "right_opening_ratio": 0.25,
+        "left_opening_ratio": None,
         "blink_candidate": False,
         "right_iris_reliable": True,
         "left_iris_reliable": False,
@@ -40,6 +41,9 @@ def test_packet_excludes_labels():
     assert packet == _packet(replace(item, labels=labels), True)
     with pytest.raises(ValueError, match="layout"):
         _packet(replace(item, planes=(np.zeros((2, 64, 96)),)), False)
+    del labels["left_opening_ratio"]
+    with pytest.raises(ValueError, match="opening ratio"):
+        _packet(replace(item, labels=labels), True)
 
 
 def test_project_and_mask():

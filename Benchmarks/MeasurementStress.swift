@@ -6,6 +6,7 @@ import os
 final class MeasurementStress: FrameSink {
     private struct State {
         var predictions = 0
+        var cycles = 0
         var bypassRemaining = 0
         var rejected = false
     }
@@ -25,11 +26,14 @@ final class MeasurementStress: FrameSink {
         case "generator":
             let count = state.withLock { value in
                 value.predictions += 1
-                if value.predictions == 390 { value.bypassRemaining = 30 }
+                if Self.startsBypass(value.predictions) {
+                    value.cycles += 1
+                    value.bypassRemaining = 30
+                }
                 return value.predictions
             }
             if count == 330 { Thread.sleep(forTimeInterval: 0.11) }
-            if count == 390 { bypass.set(.user, true) }
+            if Self.startsBypass(count) { bypass.set(.user, true) }
         case "sink":
             let resume = state.withLock { value in
                 guard value.bypassRemaining > 0 else { return false }
@@ -40,6 +44,10 @@ final class MeasurementStress: FrameSink {
         default:
             break
         }
+    }
+
+    private static func startsBypass(_ count: Int) -> Bool {
+        count == 390 || count == 410 || count == 430
     }
 
     func enqueue(_ sampleBuffer: CMSampleBuffer) -> Bool {
@@ -54,9 +62,9 @@ final class MeasurementStress: FrameSink {
     func verify(_ outcomes: [FrameOutcome: Int]) throws {
         let snapshot = state.withLock { $0 }
         let allowed: Set<FrameOutcome> = [.published, .bypassed, .replaced, .sinkFull]
-        guard snapshot.rejected, snapshot.predictions >= 420, snapshot.bypassRemaining == 0,
-            outcomes[.bypassed] == 30, outcomes[.sinkFull] == 1, (outcomes[.replaced] ?? 0) > 0,
-            outcomes[.published] == snapshot.predictions - 2, allowed.isSuperset(of: outcomes.keys)
+        guard snapshot.rejected, snapshot.cycles == 3, snapshot.predictions >= 460, snapshot.bypassRemaining == 0,
+            outcomes[.bypassed] == 90, outcomes[.sinkFull] == 1, (outcomes[.replaced] ?? 0) > 0,
+            outcomes[.published] == snapshot.predictions - 4, allowed.isSuperset(of: outcomes.keys)
         else { throw LocalFailure("Stress run failed to replace, reject, bypass or resume. Outcomes: \(outcomes)") }
     }
 }

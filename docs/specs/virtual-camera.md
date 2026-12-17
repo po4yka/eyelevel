@@ -97,10 +97,11 @@ The host sets the active format and both frame durations under the configuration
 
 - For live publication and system measurements, use the Core Media IO input queue when the selected camera is built in and its native pixel format matches the source profile. Match the device by its exact ID. Keep AVFoundation for the format survey, recorders that need drop callbacks, external cameras and format conversion
 - Use AVFoundation if Center Stage, Portrait, Studio Light, background replacement or reaction gestures are enabled. If one becomes enabled during direct capture, stop delivery and tell the user to restart with the effect. Do not change system settings
-- Coalesce queue notifications on the serial capture queue. Transfer each buffer once to the same frame scheduler. On stop, stop the stream, remove the callback and drain the queue before the epoch changes. Treat device suspension as an interruption
+- Coalesce queue notifications on the serial capture queue. Validate every buffer. When another buffer is already in the queue, count the older input as replaced before scheduling. Include it in capture timing. Send the newest buffer to the scheduler. The recorder does not use this path. On stop, stop the stream, remove the callback and drain the queue before the epoch changes. Treat device suspension as an interruption
 - Check each original presentation timestamp against the Core Media IO host time in nanoseconds. Allow one timestamp tick up to 10 microseconds for rounding. Fail on a missing or inconsistent clock. Do not shift the timestamp
 - Report the path and the count of missing input sequence numbers for direct capture. Report the count as unavailable if a sequence number is invalid or does not increase. For AVFoundation report delegate drops instead
-- Tests: `BuiltInStreamTests.selection`, `clock`, `gaps`, `unavailable`, `CaptureMonitorTests.health` and the built-in camera measurements in [ROADMAP.md](../ROADMAP.md) section 2.2
+- Match the input notification to the dequeued buffer by token. Use the host clock at callback entry and immediately after dequeue. Count missing matches and reversed times separately from valid durations. Report peak queue depth before dequeue, reads with more than one buffer and queue capacity. Include startup and drain. The histograms use 0.01 ms bins with a final bin for 200 ms or more. Keep no image in the timing data
+- Tests: `LocalPipelineTests.queuedSuccessor`, `BuiltInStreamTests.notifications`, `queueDelay`, `BuiltInStreamTests.selection`, `clock`, `gaps`, `unavailable`, `CaptureMonitorTests.health` and the built-in camera measurements in [ROADMAP.md](../ROADMAP.md) section 2.2
 
 #### Scenario: select a device with the same name as another device
 
@@ -225,7 +226,13 @@ These scenarios run without a camera. The tests are in `Tests/RuntimeTests/Frame
 
 The launch argument `--measure <seconds>` starts the host without a window. One process is the producer and a client of the virtual camera. The run fails when the capture timestamps are not on the host clock, so all times of a report are on one clock. The presentation timestamp links the times of the host and of the client for each frame. The report states the test conditions at the start and at the end of the window, and the thermal state after each minute and at the end. The arguments `--proxies <directory> <compute units>` put the proxy graphs into the frame path: [proxy-graphs.md](proxy-graphs.md). The argument `--bypass` starts the run in bypass. The measured values are in [ROADMAP.md](../ROADMAP.md) section 2.2.
 
-The measuring client rejects a missing image, an incorrect publication size or a pixel format outside the source profile. The system report gives the first published frame capture delay and the capture delay distribution before the window separately. It counts capture drops from the capture delegate separately from host outcomes. It samples the process footprint once per second and at the end. The process includes both the host and the measuring client. The count and samples include startup and shutdown.
+The measuring client rejects a missing image, an incorrect publication size or a pixel format outside the source profile. The system report gives the first published frame capture delay and the capture delay distribution before the window separately. It counts input sequence gaps or capture delegate drops separately from host outcomes. It reserves timing storage before capture for up to an hour plus startup and drain time. A longer run can grow the storage. It samples the process footprint once per second and at the end. The process includes both the host and the measuring client. The count and samples include startup and shutdown.
+
+#### Scenario: separate the cost of both proxy calls
+
+- On each matched frame with a publication stamp, measure the interval from callback to extension send. Subtract the two call durations from the publication age of that same frame when both calls ran. Compute percentiles after subtraction. This arithmetic does not simulate a different load
+- Time each output pool request separately. A request can reuse an existing buffer
+- Test: `FrameMeasurementTests.pairedBudget` and the direct measurements in [ROADMAP.md](../ROADMAP.md)
 
 #### Scenario: measurement inputs and window boundaries
 
@@ -240,7 +247,17 @@ The measuring client rejects a missing image, an incorrect publication size or a
 - When the measurement runs with the built-in camera
 - Then the report gives p50, p95, p99, and the maximum of each stage, the new client frames in each window of 60 seconds, the longest gap between them or an edge of the window, the count of the records that the measurement holds, and the count of published frames that did not reach the client
 - For a valid report, the times must pass the checks above. The client must receive at least one new frame in the window. Each new client timestamp in the window must match a publication in the run. A valid report shows `PASS` and returns status 0. An invalid report shows `FAIL` and returns status 1. This check does not certify the performance targets
+- The stage lines of the published frames (`stage, ms`) use only the frames of the path that the run measures: the corrected frames, or the source frames when the run starts with `--bypass`. The report gives the count of the other frames in the window and keeps them out of these lines. The frame counts and the losses use all published frames. The table of the last 900 values of each host stage has all frames. Test: `FrameMeasurementTests.sourceFrames`
+- When a frame of the run has the outcome `renderFailed`, `poolFull` or `colorUnsupported`, the report ends with a `FAIL` line with the count and returns status 1, also when the client check shows `PASS`. Test: `MeasurementWindowTests.exitStatus`
 - Test: the run on the machine
+
+#### Scenario: distinguish input delays from client losses
+
+- Measure capture age at entry to the host callback for every input in the window. Include frames that the scheduler replaces. Include both window edges in the longest input gap. Keep the published frame statistics separate
+- For each publication in the window without a receipt, match the first client drop notification by full presentation time. Count late frames, exhausted buffers, discontinuities and other reasons. Count missing publications without a matching notification separately. A discontinuity does not specify the number of frames lost
+- After the run, list the first ten missing receipts in input order. Give the callback offset from the window start, capture age, time to sink acceptance and notification reason. Do not infer that the extension sent an unconfirmed frame
+- A notification does not count as delivery. Ignore duplicate notifications and notifications for received frames. Store only times and reason categories
+- Tests: `FrameMeasurementTests.allCaptures` and `FrameMeasurementTests.clientDrops`
 
 #### Scenario: the statistics
 
@@ -341,7 +358,7 @@ The launch argument `--capture-formats <seconds for each format>` starts the hos
 
 ### Requirement: the host reports the camera functions
 
-The launch argument `--camera-functions` starts the host without a window. The report gives the Center Stage control mode and the system settings of the video effects. For each physical camera it gives the model, the maker, the transport type, the count of formats that support Center Stage with their zoom range for Center Stage, the active state of each video effect, and the display zoom multiplier. It then finds the CoreMediaIO device with the identifier of the camera and gives each stream and each control object of the device: the class, the name, and each control value that the object has, with the access that the system reports for the value. The mode sets no function, so it does not show that a set has an effect. It stores no frame.
+The launch argument `--camera-functions` starts the host without a window. The report gives the Center Stage control mode and the system settings of the video effects. For each physical camera it gives the exposure mode, support for exposure lock and continuous auto exposure, the model, the maker, the transport type, the count of formats that support Center Stage with their zoom range for Center Stage, the active state of each video effect, and the display zoom multiplier. It then finds the CoreMediaIO device with the identifier of the camera and gives each stream and each control object of the device: the class, the name, and each control value that the object has, with the access that the system reports for the value. The mode sets no function, so it does not show that a set has an effect. It stores no frame.
 
 #### Scenario: a run with the cameras
 
@@ -379,6 +396,19 @@ The launch argument `--eye-size <seconds for each format>` starts the host witho
 - Start one read loop when the authorized client appears. Ignore duplicate events. Invalidate the loop on departure. A stop with no streaming producer or a disconnect releases a pending reservation
 - Tests: `SinkLifecycleTests.delayedClientList`, `stopAndDisconnect` and repeated runs of `--pattern` with `--check pattern`
 
+#### Scenario: a producer frame does not match the source profile
+
+- When a sink frame has no image, or a different size or pixel format
+- Then the extension does not send it to clients and counts it in its log. The producer timeout then gives clients the neutral frame. The producer is not verified, so this check limits what an unknown producer can send. It does not replace the identity check of open decision 29
+- Test: `SinkLifecycleTests.sourceProfile` checks the predicate. The path in the installed extension is not run
+
+#### Scenario: the extension stops reading the sink
+
+- Given the stream of the host runs
+- When the sink refuses `SinkStall.limit` consecutive frames, because the extension stopped or the system replaced it
+- Then the host stops the stream and shows the cause. It does not show a stream that runs while clients get no host frame
+- Test: `SinkLifecycleTests.stall` checks the count. A stop of the installed extension during a stream is not run
+
 #### Scenario: a second producer
 
 - When one client is the producer and a different client starts the sink stream
@@ -409,12 +439,22 @@ REQ-12 of [REQUIREMENTS.md](../REQUIREMENTS.md). The host publishes each frame o
 #### Scenario: recover from delayed inference and a sink refusal
 
 - Run `--measure 10 --camera built-in --proxies <directory> all --stress-path`. Start with bypass off. This mode requires the proxy graphs and is separate from performance measurements
-- Delay the return from prediction 330 by 110 ms on the inference queue. Refuse the sink submission for prediction 360. Switch to bypass after prediction 390 before it reaches the sink. End bypass after 30 accepted frames including the frame in work
-- Require pending frame replacement, one refusal, all 30 bypass frames, and at least 30 more predictions. Reject unexpected outcomes. The normal client checks still apply
+- Hold the capture queue for 450 ms after input 120 during warm-up. Report peak depth, input gaps and replacements. Check that publication resumes
+- Delay the return from prediction 330 by 110 ms on the inference queue. Refuse the sink submission for prediction 360. Switch to bypass during predictions 390, 410 and 430 before the sink. End each bypass after 30 accepted frames including the frame in work
+- Require pending frame replacement, one refusal, all 90 bypass frames, and at least 30 more predictions after the last switch. Reject unexpected outcomes. The normal client checks still apply
 - Tests: `LocalPipelineTests.stressSequence`, `switchDuringGPUCompletion`, `slowConsumer` and the hardware run above
+
+Use `build-gate -- Scripts/check-built-in.sh <signed app path> <compiled proxy directory> clients` for the direct client and stress checks. Use `hour` in place of `clients` for a 3600 s measurement. The script requires a direct path and writes text reports only. Success of the hour command confirms the measurement and timestamp checks. Assess losses and the performance limits separately.
+
+#### Scenario: a client stays connected across a producer restart
+
+- Start `--check restart` during a live stream. Stop the producer and start it again within the same check
+- Require 15 consecutive live frames, then 15 consecutive neutral frames and then 15 consecutive live frames in order in 40 s. Reject a format error in any period
+- Tests: `LocalPipelineTests.restart` and the built-in camera restart in [ROADMAP.md](../ROADMAP.md)
 
 #### Scenario: two clients
 
+- Wait for an outcome for each input after capture stops. Include a late result from the old epoch in the stale count. Compare generator calls with published frames over the same complete run when all outcomes are published
 - Given a measurement, which is the producer and one client
 - When a second process reads the camera with client check `live`
 - Then both have the result PASS, each published frame reaches the client of the measurement, and each outcome of the host is `published`

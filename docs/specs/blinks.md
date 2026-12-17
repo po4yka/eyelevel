@@ -37,7 +37,7 @@ Use `--frames` to write one JSON object per frame to standard output. Each row c
 
 ### Scenario: recover after a change in the open reference
 
-In `BlinkTests.recoverOpenReference`, reject a Vision opening above 0.55 eye widths. When a prolonged closure ends with both openings at least 0.18 and a mean of at least 0.21, clear a stale reference and the recent peak history. Keep a true sustained closure until the eyes reopen.
+In `BlinkTests.recoverOpenReference`, reject a Vision opening above 0.55 eye widths. When a prolonged closure ends with both openings at least 0.18 and a mean of at least 0.21, clear a stale reference and the recent peak history. In `BlinkTests.reopenBelowClearThreshold`, also end it when both openings are at least 0.15 with a mean of at least 0.19, and the lowest mean opening of the closure is at most 0.57 of the current mean. Keep a true sustained closure until the eyes reopen.
 
 In `BlinkTests.rejectRelativeDropInOpenEyes`, require a recent opening of at least 0.15 on each side and a mean of at least 0.19. Check the minimum mean opening as well as relative depth. The limit is 0.18 for Vision and 0.11 for stored openings. Require a mean opening of at least 0.15 on confirmation. Retain short bilateral blinks.
 

@@ -4,6 +4,10 @@ struct ClientReceipts<Key: Hashable> {
     private(set) var first: [Key: Double] = [:]
     private(set) var repeated = 0
 
+    init(capacity: Int = 0) {
+        first.reserveCapacity(capacity)
+    }
+
     mutating func record(_ key: Key, at time: Double) {
         if first[key] == nil { first[key] = time } else { repeated += 1 }
     }
@@ -34,6 +38,15 @@ struct MeasurementReport {
     let text: String
     let valid: Bool
     var exitStatus: Int32 { valid ? 0 : 1 }
+
+    /// A frame that the host could not prepare fails the run. A count alone does not show in the exit status.
+    func failing(hostOutcomes outcomes: [FrameOutcome: Int]) -> Self {
+        let failed = [FrameOutcome.renderFailed, .poolFull, .colorUnsupported].reduce(0) { $0 + (outcomes[$1] ?? 0) }
+        guard failed > 0 else { return self }
+        let reason =
+            "FAIL: the host could not prepare \(failed) frames of the complete run (render, output pool or color)"
+        return Self(text: text + "\n" + reason, valid: false)
+    }
 
     static func pattern(accepted: Int, refused: Int) -> Self {
         let valid = accepted > 0

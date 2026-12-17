@@ -35,6 +35,9 @@ enum CameraFunctions {
             "camera: \(name), model \(device.modelID), maker \(device.manufacturer), "
                 + "transport \(CaptureFormatMeasurement.fourCC(UInt32(bitPattern: device.transportType)))")
         print(
+            "  exposure mode \(device.exposureMode.rawValue), lock supported \(device.isExposureModeSupported(.locked)), continuous auto supported \(device.isExposureModeSupported(.continuousAutoExposure))"
+        )
+        print(
             "  Center Stage: \(centerStage.count) of \(device.formats.count) formats support it, "
                 + "active \(device.isCenterStageActive), zoom range for it \(Set(zoom).sorted())")
         print(

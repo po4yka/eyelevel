@@ -113,3 +113,11 @@ With the arguments `--measure <seconds> --proxies <directory> <compute units>` t
 
 - Reject nonfinite elements, incorrect shapes, incorrect types and non-contiguous active axes. A singleton axis can have an aligned stride because its only index is zero
 - Tests: `ProxyContractTests.tensors` and `finiteValues`. Run `Scripts/check-local-video.sh <host executable> <seconds per case> <proxy directory>` to compare all compute settings with synthetic input. The calls use the actual compiled proxy graphs
+
+### Requirement: isolate the proxy process footprint
+
+#### Scenario: measure one compute setting without capture
+
+- Start a fresh process with `--measure-proxy-memory <compiled directory> <compute units>`. Use only a zero crop. Load the two frame-path models and use the same generator warm-up as the frame path
+- Measure the process footprint before loading the models and after each of 300 validated prediction pairs. Report the peak increase over the baseline. Include textures, runtime caches and intermediate data still resident at each sample. Do not interpret this difference as a peak inside a call or an exact allocation count for Core ML
+- Test: the isolated runs for each compute setting in [ROADMAP.md](../ROADMAP.md)

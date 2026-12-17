@@ -17,7 +17,7 @@ This reader does not train a model, calibrate gaze, choose a split, decode a mov
 
 ## Use
 
-Run these commands from `Training/` after `uv sync --locked`. The first command reads the local auxiliary dataset. The second reads a recorder catalog on macOS. Both commands verify the selected input to the end. Use `--day YYYY-MM-DD`, `--session ID` or `--camera NAME` to select a subset.
+Run these commands from `Training/` after `uv sync --locked`. The first command reads the local auxiliary dataset. The second reads a recorder catalog on macOS. Both commands verify the selected input to the end. Use `--day YYYY-MM-DD`, `--session ID` or `--camera NAME` to select a subset. Use `--blinks`, `--irises`, `--tracking` or `--reliability` with a file of the `--frames` output of the same host check to join that output to the selected frames. The reliability output has the tracking rows, so do not use `--tracking` with `--reliability`. A join stops the command when the host and the package disagree. CI runs these joins on a synthetic stream.
 
 ```sh
 uv run python -m eyelevel_data --auxiliary ../data/auxiliary/legacy --split auxiliary_only --length 8 --stride 1
@@ -47,7 +47,7 @@ for batch in batches(samples, 16, prepare_eyes):
 
 ### Requirement: preserve auxiliary frame identity and uncertainty
 
-Use `manifest.json` with a relative movie path, clip ID, group day, intent, split, time base and SHA-256. The clip ID is the movie stem. Read the revised `frames.csv`, `eyes.npy`, `quality.npz` and the timestamps in `mesh.npz` beside each movie. Keep raw labels and the patch transform on each frame. The SHA-256 covers the movie only. Coordinate and shape checks cannot detect all edits to derived data.
+Use `manifest.json` with a relative movie path, clip ID, group day, intent, split, time base, the SHA-256 of the movie, and `files`: the SHA-256 of each of `frames.csv`, `eyes.npy`, `quality.npz` and `mesh.npz`. The clip ID is the movie stem. Read the revised `frames.csv`, `eyes.npy`, `quality.npz` and the timestamps in `mesh.npz` beside each movie. Keep raw labels and the patch transform on each frame. The reader checks all five checksums before it reads a clip. A checksum shows that a file changed after the manifest got its value. It does not show that the derived data agrees with the movie.
 
 #### Scenario: process a clip with missing labels
 
@@ -57,8 +57,9 @@ Use `manifest.json` with a relative movie path, clip ID, group day, intent, spli
 
 #### Scenario: reject inconsistent sources
 
-- Reject a changed movie, mismatched timestamps, missing rows, invalid masks, invalid shapes, path traversal or promotion of an auxiliary clip to training.
-- Test: `test_damage`
+- Reject a changed movie, a changed derived file, a manifest without the four derived checksums, mismatched timestamps, missing rows, invalid masks, invalid shapes, path traversal or promotion of an auxiliary clip to training.
+- Reject two clips in one directory. The arrays and labels beside a movie have no clip name, so the second clip would read the files of the first.
+- Tests: `test_damage`, `test_shared_directory`
 
 ### Requirement: verify recorder input
 
@@ -68,12 +69,12 @@ Use `manifest.json` with a relative movie path, clip ID, group day, intent, spli
 - Expose the target log on the source. The frame carries the target requested at callback time. This does not prove the actual display time or supply an answer.
 - Tests: `test_drop_and_planes`, `test_compressed_plane`, `test_targets`, `test_invalid_stream`
 
-#### Scenario: keep sessions together
 #### Scenario: collect one camera at a time
 
 - Load a training catalog of separate single-camera sessions on the same day. Accept a change of camera and a return to the first camera. Keep each window inside one session.
 - Test: `test_sequential_camera_sessions`
 
+#### Scenario: keep sessions together
 
 - Check all three group ends against the manifest. Reject missing or changed streams, drops in a group, duplicate streams and conflicting session or day assignments. Never join cameras into one sequence.
 - Tests: `test_group`, `test_split_leak`, `test_day_leak`. CI also reads the streams from `--synthetic-rig`.

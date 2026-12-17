@@ -1,3 +1,4 @@
+import CoreMedia
 import Foundation
 import Testing
 
@@ -44,5 +45,28 @@ struct SinkLifecycleTests {
         #expect(restarted)
         sink.disconnect(first)
         #expect(sink.reconcile(streaming: [first]) == nil)
+    }
+
+    @Test func sourceProfile() throws {
+        let sample = { (size: CaptureSize) in
+            try LocalBuffers.sample(
+                try LocalBuffers(size: size).take(), at: .zero, duration: VirtualCamera.frameDuration)
+        }
+        #expect(VirtualCamera.accepts(try sample(.hd)))
+        #expect(!VirtualCamera.accepts(try sample(.fullHD)))
+        let empty = try CMSampleBuffer(
+            dataBuffer: nil, formatDescription: nil, numSamples: 0, sampleTimings: [], sampleSizes: [])
+        #expect(!VirtualCamera.accepts(empty))
+    }
+
+    @Test func stall() {
+        var stall = SinkStall()
+        for _ in 1..<SinkStall.limit { stall.observe(accepted: false) }
+        #expect(!stall.stalled)
+        stall.observe(accepted: true)
+        for _ in 1..<SinkStall.limit { stall.observe(accepted: false) }
+        #expect(!stall.stalled)
+        stall.observe(accepted: false)
+        #expect(stall.stalled)
     }
 }

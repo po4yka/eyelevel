@@ -102,5 +102,10 @@ jobs:
           "$host" --check-reliability "$root/data/session/a"
           printf '%s\n' '[{"path":"session","day":"2000-01-01","split":"auxiliary_only","fps":30}]' > "$root/data/catalog.json"
           (cd Training && uv run --locked python -m eyelevel_data --recordings "$root/data/catalog.json" --split auxiliary_only)
+          # The Python joins repeat rules of the host. Join the host output so that a change on one side fails here.
+          for check in blinks irises tracking reliability; do
+            "$host" "--check-$check" --frames "$root/data/session/a" > "$root/$check.jsonl"
+            (cd Training && uv run --locked python -m eyelevel_data --recordings "$root/data/catalog.json" --split auxiliary_only --camera a "--$check" "$root/$check.jsonl")
+          done
           Scripts/check-local-video.sh "$host" 1
           "$host" --measure 1 --source replay --stream "$root/data/session/a" --output local

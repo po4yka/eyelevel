@@ -10,7 +10,7 @@ struct CameraChoice: Identifiable, Hashable {
 final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
     private let session = AVCaptureSession()
     private let queue = DispatchQueue(label: "eyelevel.capture", qos: .userInteractive)
-    private let onFrame: FrameReceiver
+    private let onFrame: BuiltInStream.Receiver
     private let onDrop: (@Sendable (CMSampleBuffer) -> Void)?
     private var direct: BuiltInStream?
     private var device: AVCaptureDevice?
@@ -27,7 +27,7 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
 
     /// `onDrop` gets each frame that the session did not give to `onFrame`, on the capture queue.
     init(
-        onFrame: @escaping FrameReceiver, onDrop: (@Sendable (CMSampleBuffer) -> Void)? = nil
+        onFrame: @escaping BuiltInStream.Receiver, onDrop: (@Sendable (CMSampleBuffer) -> Void)? = nil
     ) {
         self.onFrame = onFrame
         self.onDrop = onDrop
@@ -107,7 +107,9 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
                 monitor.interrupt(camera.isSuspended)
             })
         try activate(format, on: device) {
-            direct = try BuiltInStream(uid: device.uniqueID, queue: queue) { [weak self] in self?.receiveDirect($0) }
+            direct = try BuiltInStream(uid: device.uniqueID, queue: queue) { [weak self] in
+                self?.receiveDirect($0, newerQueued: $1)
+            }
         }
     }
 
@@ -233,20 +235,21 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         notifications = []
         for observation in observations { observation.invalidate() }
         observations = []
+        let usedSession = direct == nil
         if let direct {
             let result = direct.stop()
             if result != noErr { monitor.fail("Cannot stop camera input (\(result)).") }
             dropReport =
                 "missing input sequence numbers: " + (direct.continuity.missing.map(String.init) ?? "unavailable")
+            dropReport += "\n" + direct.queueReport
             self.direct = nil
-        } else {
-            dropReport = "capture drops of the complete run: \(dropped)"
         }
         session.stopRunning()
         session.inputs.forEach(session.removeInput)
         session.outputs.forEach(session.removeOutput)
-        // No output can add a callback now, so this waits for the last one.
+        // No output can add a callback now, so this waits for the last one. The drop count is complete after it.
         queue.sync {}
+        if usedSession { dropReport = "capture drops of the complete run: \(dropped)" }
         device = nil
     }
 
@@ -254,7 +257,7 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         accept(sampleBuffer)
     }
 
-    private func receiveDirect(_ sample: CMSampleBuffer) {
+    private func receiveDirect(_ sample: CMSampleBuffer, newerQueued: Bool) {
         guard monitor.failureReason == nil else { return }
         guard !BuiltInStream.needsSystemEffects else {
             monitor.fail("A system video effect was enabled. Restart the stream to use it.")
@@ -264,11 +267,11 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
             monitor.fail("The built-in camera timestamp does not match the host clock.")
             return
         }
-        accept(sample)
+        accept(sample, newerQueued: newerQueued)
     }
 
-    private func accept(_ sampleBuffer: CMSampleBuffer) {
-        guard let buffer = sampleBuffer.imageBuffer else { return onFrame(sampleBuffer) }
+    private func accept(_ sampleBuffer: CMSampleBuffer, newerQueued: Bool = false) {
+        guard let buffer = sampleBuffer.imageBuffer else { return onFrame(sampleBuffer, newerQueued) }
         guard size.accepts(buffer) else {
             monitor.fail(
                 "Expected \(size.rawValue), received \(CVPixelBufferGetWidth(buffer))x\(CVPixelBufferGetHeight(buffer)), \(CaptureColor.description(of: buffer))."
@@ -280,7 +283,7 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
                 "delivered \(CVPixelBufferGetWidth(buffer))x\(CVPixelBufferGetHeight(buffer)), \(CaptureColor.description(of: buffer))"
         }
         monitor.frame(at: ProcessInfo.processInfo.systemUptime)
-        onFrame(sampleBuffer)
+        onFrame(sampleBuffer, newerQueued)
     }
 
     func captureOutput(_: AVCaptureOutput, didDrop sampleBuffer: CMSampleBuffer, from _: AVCaptureConnection) {

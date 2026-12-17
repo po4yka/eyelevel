@@ -63,9 +63,16 @@ final class StreamGroup: @unchecked Sendable {
         }
         let ends = try writers.map { try $0.close(targetsSHA256: targetsSHA256) }
         let end = End(sessionID: id, streams: ends)
-        let handle = try createRecordingFile(directory.appendingPathComponent(Self.file))
-        try handle.write(contentsOf: JSONEncoder().encode(end))
-        try handle.close()
+        let file = directory.appendingPathComponent(Self.file)
+        let handle = try createRecordingFile(file)
+        do {
+            try handle.write(contentsOf: JSONEncoder().encode(end))
+            try closeRecordingFile(handle)
+        } catch {
+            // A group whose end is not stored must not verify as complete.
+            try? FileManager.default.removeItem(at: file)
+            throw error
+        }
     }
 
     @discardableResult

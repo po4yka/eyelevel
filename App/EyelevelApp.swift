@@ -22,6 +22,9 @@ enum Main {
         if let flag = CommandLine.arguments.firstIndex(of: "--measure") {
             SystemPathMeasurement.run(seconds: CommandLine.arguments.dropFirst(flag + 1).first ?? "")
         }
+        if let flag = CommandLine.arguments.firstIndex(of: "--measure-proxy-memory") {
+            ProxyMemory.run(Array(CommandLine.arguments.dropFirst(flag + 1)))
+        }
         if let flag = CommandLine.arguments.firstIndex(of: "--measure-inference") {
             InferenceMeasurement.run(arguments: Array(CommandLine.arguments.dropFirst(flag + 1)))
         }
@@ -92,7 +95,7 @@ private actor CameraStream {
     func start(cameraID: String, bypass: BypassSwitch) throws -> Timings {
         let passthrough = try passthrough ?? Passthrough(sink: sink, bypass: bypass)
         self.passthrough = passthrough
-        let capture = CameraCapture { passthrough.process($0) }
+        let capture = CameraCapture { passthrough.processCapture($0, newerQueued: $1) }
         capture.onEffects = { effects in
             bypass.set(.centerStage, effects["centerStage"] == true)
         }
@@ -111,6 +114,10 @@ private actor CameraStream {
 
     func snapshot() -> (CaptureMonitor.Status, [String: Bool])? {
         guard let capture else { return nil }
+        guard !sink.stalled else {
+            let cause = "The camera extension stopped reading frames. Start the stream again, or open Eyelevel again."
+            return (.failed(cause), capture.observedEffects)
+        }
         return (capture.status, capture.observedEffects)
     }
 

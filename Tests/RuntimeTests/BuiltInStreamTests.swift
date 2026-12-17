@@ -49,3 +49,32 @@ struct BuiltInStreamTests {
         }
     }
 }
+
+extension BuiltInStreamTests {
+    @Test func notifications() {
+        var pending = QueueTiming.Pending()
+        pending.insert(11, at: 1)
+        pending.insert(12, at: 2)
+        #expect(pending.take(12) == 2)
+        #expect(pending.take(12) == nil)
+        #expect(pending.take(11) == 1)
+        for i in 0...128 { pending.insert(UInt(i), at: Double(i)) }
+        #expect(pending.take(0) == nil)
+        #expect(pending.take(128) == 128)
+        #expect(pending.unused == 128)
+    }
+
+    @Test func queueDelay() {
+        var readings = QueueReadings()
+        readings.observe(depth: 3, pts: 1, notified: 1.0625, removed: 1.078125)
+        readings.observe(depth: 2, pts: 1, notified: nil, removed: 2)
+        readings.observe(depth: 1, pts: 1, notified: 3, removed: 2)
+        #expect(readings.depth == 3)
+        #expect(readings.backlog == 2)
+        #expect(readings.unmatched == 2)
+        #expect(readings.before.maximum == 0.0625)
+        #expect(readings.wait.maximum == 0.015625)
+        #expect(readings.wait.count == 1)
+        #expect(readings.wait.report.hasPrefix("15.62 /"))
+    }
+}

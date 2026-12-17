@@ -15,6 +15,26 @@ models/
 *.safetensors
 *.mov
 *.mp4
+*.m4v
+*.mkv
+*.avi
+*.webm
+*.yuv
+*.y4m
+*.mlmodel
+# A frame dump or a screenshot can hold a face. The repository has no image files.
+*.png
+*.jpg
+*.jpeg
+*.heic
+*.heif
+*.tif
+*.tiff
+*.bmp
+*.gif
+*.webp
+*.exr
+*.dng
 
 # Tools
 .plans/
@@ -45,7 +65,11 @@ xcuserdata/
 *.cer
 *.mobileprovision
 *.provisionprofile
+*.pem
+*.key
+*.p8
 .env
+.env.*
 
 # Python
 *.py[cod]

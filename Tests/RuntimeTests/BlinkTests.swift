@@ -139,6 +139,17 @@ struct BlinkTests {
         #expect(invalid.map(\.phase) == [.acquiring, .unavailable, .acquiring])
     }
 
+    @Test func reopenBelowClearThreshold() {
+        let narrow = trace(
+            [0.3, 0.3] + Array(repeating: 0.04, count: 20) + Array(repeating: 0.2, count: 4), input: .vision)
+        #expect(narrow[20].phase == .prolonged)
+        #expect(narrow[22].phase == .open)
+        // A gap that Vision leaves between closed lids is not a reopening.
+        let closed = trace(
+            [0.3, 0.3] + Array(repeating: 0.14, count: 20) + Array(repeating: 0.2, count: 4), input: .vision)
+        #expect(closed.last?.phase == .prolonged)
+    }
+
     @Test func rejectRelativeDropInOpenEyes() {
         let high = trace([0.5, 0.5, 0.23, 0.21, 0.49], input: .vision)
         #expect(high.compactMap(\.event).isEmpty)

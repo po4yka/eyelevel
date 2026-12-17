@@ -14,6 +14,8 @@ final class RecordingSink: @unchecked Sendable {
     let writer: FrameStreamWriter
     private weak var capture: CameraCapture?
     private(set) var appendSeconds: [Double] = []
+    /// The arrival of the first and the last stored frame. The rates of the report use this span, not the time to start and stop the camera.
+    private(set) var arrivals: (first: Double, last: Double)?
     /// The first error. The recording does not continue after it.
     private let lock = NSLock()
     private var storageError: Error?
@@ -49,7 +51,7 @@ final class RecordingSink: @unchecked Sendable {
     }
 
     func makeCapture() -> CameraCapture {
-        let camera = CameraCapture(onFrame: { self.frame($0) }, onDrop: { self.drop($0) })
+        let camera = CameraCapture(onFrame: { sample, _ in self.frame(sample) }, onDrop: { self.drop($0) })
         capture = camera
         return camera
     }
@@ -113,6 +115,7 @@ final class RecordingSink: @unchecked Sendable {
                 if writer.frames == 30 || writer.frames.isMultiple(of: 1800) {
                     try writer.checkpoint(in: directory)
                 }
+                arrivals = (arrivals?.first ?? arrival, arrival)
                 let duration = hostSeconds() - arrival
                 if appendSeconds.count < 3600 {
                     appendSeconds.append(duration)

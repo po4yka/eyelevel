@@ -96,6 +96,8 @@ struct BlinkDetector {
     private var candidate: Candidate?
     private var previous: Sample?
     private var prolonged = false
+    /// The lowest mean opening of the sustained closure.
+    private var closedMinimum = 0.0
     private var reference: LidPair?
     private var refractoryUntil = -Double.infinity
 
@@ -124,7 +126,7 @@ struct BlinkDetector {
         let drop = opening.closure(relativeTo: recent.combined(LidPair(0.1, 0.1), max))
         if prolonged {
             if closure.mean > 0.32 {
-                guard clearlyOpen(opening) else { return BlinkReading(.prolonged, closure) }
+                guard reopened(opening) else { return BlinkReading(.prolonged, closure) }
                 return rebase(sample)
             }
             prolonged = false
@@ -152,6 +154,13 @@ struct BlinkDetector {
         opening.lower >= 0.18 && opening.mean >= 0.21
     }
 
+    /// The frozen reference can be wider than the eyes are now. Then the eyes are open again when they pass the limits that start a blink and the closure was that much lower.
+    private mutating func reopened(_ opening: LidPair) -> Bool {
+        closedMinimum = min(closedMinimum, opening.mean)
+        return clearlyOpen(opening)
+            || opening.lower >= 0.15 && opening.mean >= 0.19 && closedMinimum <= (1 - 0.43) * opening.mean
+    }
+
     private mutating func rebase(_ sample: Sample) -> BlinkReading {
         prolonged = false
         history.removeAll(keepingCapacity: true)
@@ -177,6 +186,7 @@ struct BlinkDetector {
             candidate = nil
             if clearlyOpen(sample.opening) { return rebase(sample) }
             prolonged = closure.mean >= 0.38 || closure.upper >= 0.54
+            closedMinimum = min(state.minimum, sample.opening.mean)
             return BlinkReading(prolonged ? .prolonged : .open, closure)
         }
         if closure.mean < 0.38 && closure.upper < 0.54 {

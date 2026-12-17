@@ -182,15 +182,57 @@ extension LocalPipelineTests {
             if prediction == 360 { #expect(!stress.enqueue(sample)) }
         }
         #expect(stress.enqueue(sample))
-        for _ in 1...30 {
-            #expect(bypass.cause == .user)
-            stress.observe("sink")
+        for cycle in 1...3 {
+            if cycle > 1 {
+                for _ in 1...19 {
+                    stress.observe("generator")
+                    #expect(bypass.cause == nil)
+                }
+                stress.observe("generator")
+            }
+            for _ in 1...30 {
+                #expect(bypass.cause == .user)
+                stress.observe("sink")
+            }
+            #expect(bypass.cause == nil)
         }
-        #expect(bypass.cause == nil)
         for _ in 1...30 { stress.observe("generator") }
-        var results: [FrameOutcome: Int] = [.bypassed: 30, .published: 418, .sinkFull: 1, .replaced: 2]
+        var results: [FrameOutcome: Int] = [.bypassed: 90, .published: 456, .sinkFull: 1, .replaced: 2]
         try stress.verify(results)
         results[.renderFailed] = 1
         #expect(throws: LocalFailure.self) { try stress.verify(results) }
+    }
+}
+
+extension LocalPipelineTests {
+    @Test func restart() {
+        var check = ProducerRecovery()
+        for _ in 0..<20 { check.observe(neutral: true) }
+        for _ in 0..<20 { check.observe(neutral: false) }
+        for _ in 0..<14 { check.observe(neutral: true) }
+        check.observe(neutral: false)
+        #expect(check.periods == 1)
+        for _ in 0..<15 { check.observe(neutral: true) }
+        for _ in 0..<14 { check.observe(neutral: false) }
+        #expect(!check.recovered)
+        check.observe(neutral: false)
+        #expect(check.recovered)
+    }
+}
+
+extension LocalPipelineTests {
+    @Test func queuedSuccessor() throws {
+        let pool = try LocalBuffers(size: .hd)
+        let sink = LocalSink()
+        let path = try Passthrough(sink: sink)
+        for id in 1...10 {
+            path.processCapture(try sample(pool, UInt32(id)), newerQueued: id < 10)
+        }
+        let result = try path.drain(10)
+        #expect(result.outcomes[.replaced] == 9)
+        #expect(result.outcomes[.published] == 1)
+        #expect(sink.snapshot.accepted == 1)
+        #expect(sink.snapshot.last == CMTime(value: 10, timescale: 60000))
+        #expect(sink.snapshot.invalid == 0)
     }
 }

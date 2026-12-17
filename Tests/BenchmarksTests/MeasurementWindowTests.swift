@@ -38,6 +38,12 @@ struct MeasurementWindowTests {
         }
         #expect(MeasurementReport.pattern(accepted: 0, refused: 3).exitStatus == 1)
         #expect(MeasurementReport.pattern(accepted: 1, refused: 0).exitStatus == 0)
+        let valid = MeasurementReport(text: "PASS", valid: true)
+        #expect(valid.failing(hostOutcomes: [.published: 9, .bypassed: 2, .stale: 1, .sinkFull: 1]).exitStatus == 0)
+        for outcome in [FrameOutcome.renderFailed, .poolFull, .colorUnsupported] {
+            let failed = valid.failing(hostOutcomes: [.published: 9, outcome: 2])
+            #expect(failed.exitStatus == 1 && failed.text.hasSuffix("(render, output pool or color)"))
+        }
     }
 
     @Test("The first frame starts the capture window. The last gap ends at its deadline")

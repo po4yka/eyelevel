@@ -52,7 +52,10 @@ def _packet(frame: Frame, reset: bool) -> bytes:
     row = frame.labels
     openings = []
     for side in _SIDES:
-        opening = row.get(side + "_opening_ratio")
+        # Without the column each eye is "missing" for the host, and the comparison has no pair.
+        if side + "_opening_ratio" not in row:
+            raise ValueError("missing opening ratio column")
+        opening = row[side + "_opening_ratio"]
         valid = row["face"] and row[side + "_valid"]
         openings.append(float(opening) if valid and opening is not None else -1.0)
     return struct.pack("<dff?", float(frame.time), *openings, reset) + pixels.tobytes()

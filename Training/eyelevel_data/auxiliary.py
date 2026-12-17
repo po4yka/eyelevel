@@ -13,6 +13,9 @@ import numpy as np
 from .core import Array, Cadence, Dataset, Frame, Source, Stream
 from .files import Record, child, document, local, number
 
+# The manifest has one SHA-256 for the movie and one for each file that the reader loads beside it.
+_DERIVED = {"frames.csv", "eyes.npy", "quality.npz", "mesh.npz"}
+
 _FLAGS = {
     "face",
     "gap_before",
@@ -135,10 +138,11 @@ def _arrays(directory: Path) -> tuple[Array, Array, Array, Array]:
     return eyes, pts, valid, matrices
 
 
-def _read(stream: Stream, movie: Path, scale: Fraction, digest: str) -> Iterator[Frame]:
-    with movie.open("rb") as src:
-        if hashlib.file_digest(src, "sha256").hexdigest() != digest:
-            raise ValueError("source movie checksum mismatch")
+def _read(stream: Stream, movie: Path, scale: Fraction, digests: Record) -> Iterator[Frame]:
+    for name, digest in digests.items():
+        with child(movie.parent, name).open("rb") as src:
+            if hashlib.file_digest(src, "sha256").hexdigest() != digest:
+                raise ValueError(f"{name} checksum mismatch")
     eyes, pts, valid, matrices = _arrays(movie.parent)
     previous = None
     cadence = Cadence()
@@ -166,15 +170,21 @@ def auxiliary(root: Path) -> Dataset:
     root = local(root)
     sources = []
     hashes = set()
+    folders = set()
     for entry in document(child(root, "manifest.json")):
         if entry["split"] != "auxiliary_only" or entry["intent"] not in {"camera", "free"}:
             raise ValueError("invalid auxiliary assignment")
         movie = child(root, entry["path"])
         scale = Fraction(entry["time_base"])
         digest = entry["sha256"]
-        if scale <= 0 or digest in hashes or movie.stem != entry["id"]:
+        files = entry["files"]
+        if not isinstance(files, dict) or set(files) != _DERIVED:
+            raise ValueError("invalid clip files")
+        # The arrays beside a movie have no clip name: a second clip would read the same files.
+        if scale <= 0 or digest in hashes or movie.parent in folders or movie.stem != entry["id"]:
             raise ValueError("invalid or duplicate clip")
         hashes.add(digest)
+        folders.add(movie.parent)
         stream = Stream(
             entry["id"],
             "video",
@@ -182,5 +192,6 @@ def auxiliary(root: Path) -> Dataset:
             entry["split"],
             entry["intent"],
         )
-        sources.append(Source(stream, partial(_read, stream, movie, scale, digest)))
+        digests = {movie.name: digest} | files
+        sources.append(Source(stream, partial(_read, stream, movie, scale, digests)))
     return Dataset(sources)

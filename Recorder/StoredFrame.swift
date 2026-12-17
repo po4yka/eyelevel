@@ -84,3 +84,12 @@ func createRecordingFile(_ url: URL) throws -> FileHandle {
     }
     return FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
 }
+
+/// An end record must not reach the storage device before the content that it describes: flush, then close.
+func closeRecordingFile(_ handle: FileHandle) throws {
+    // F_FULLFSYNC also empties the cache of the drive. Not each file system has it.
+    guard fcntl(handle.fileDescriptor, F_FULLFSYNC) == 0 || fsync(handle.fileDescriptor) == 0 else {
+        throw RecorderError.file("cannot flush: \(String(cString: strerror(errno)))")
+    }
+    try handle.close()
+}

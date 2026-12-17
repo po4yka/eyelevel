@@ -6,13 +6,19 @@ import os
 
 /// The system owns the callback. Look up its signal by stream ID so a late callback cannot access a released object.
 final class BuiltInStream: @unchecked Sendable {
-    private static let signals = OSAllocatedUnfairLock(uncheckedState: [CMIOStreamID: DispatchSourceUserDataAdd]())
+    private static let signals = OSAllocatedUnfairLock(uncheckedState: [CMIOStreamID: QueueTiming]())
+    private let timing: QueueTiming
+    private var readings = QueueReadings()
+    var queueReport: String {
+        readings.report + "\nCMIO capacity \(CMSimpleQueueGetCapacity(buffers)), unused notifications \(timing.unused)"
+    }
     private let device: CMIODeviceID
     private let stream: CMIOStreamID
     private let buffers: CMSimpleQueue
     private(set) var continuity = InputContinuity()
     private let queue: DispatchQueue
-    private let receive: FrameReceiver
+    typealias Receiver = @Sendable (CMSampleBuffer, Bool) -> Void
+    private let receive: Receiver
 
     static func supports(builtIn: Bool, pixelFormat: OSType, needsDropCallbacks: Bool, effects: Bool) -> Bool {
         builtIn && pixelFormat == VirtualCamera.pixelFormat && !needsDropCallbacks && !effects
@@ -24,7 +30,7 @@ final class BuiltInStream: @unchecked Sendable {
             || AVCaptureDevice.reactionEffectGesturesEnabled
     }
 
-    init(uid: String, queue: DispatchQueue, receive: @escaping FrameReceiver) throws {
+    init(uid: String, queue: DispatchQueue, receive: @escaping Receiver) throws {
         guard let device = CameraHardware.device(uid: uid),
             let stream = CameraHardware.stream(of: device, input: true)
         else { throw CaptureError.cameraNotFound }
@@ -32,8 +38,8 @@ final class BuiltInStream: @unchecked Sendable {
         self.stream = stream
         self.queue = queue
         self.receive = receive
-        let signal = DispatchSource.makeUserDataAddSource(queue: queue)
-        signal.activate()
+        let signal = QueueTiming(queue: queue)
+        timing = signal
         guard
             Self.signals.withLockUnchecked({ signals in
                 guard signals[stream] == nil else { return false }
@@ -44,15 +50,16 @@ final class BuiltInStream: @unchecked Sendable {
         var copied: Unmanaged<CMSimpleQueue>?
         let status = CMIOStreamCopyBufferQueue(
             stream,
-            { id, _, _ in
-                BuiltInStream.signals.withLockUnchecked { $0[id] }?.add(data: 1)
+            { id, token, _ in
+                let now = hostSeconds()
+                BuiltInStream.signals.withLockUnchecked { $0[id] }?.notify(token, at: now)
             }, nil, &copied)
         guard status == noErr, let copied else {
             Self.remove(stream)
             throw CaptureError.session("Cannot get the camera queue (\(status)).")
         }
         buffers = copied.takeRetainedValue()
-        signal.setEventHandler { [weak self] in self?.drain() }
+        signal.signal.setEventHandler { [weak self] in self?.drain() }
         let result = CMIODeviceStartStream(device, stream)
         guard result == noErr else {
             Self.remove(stream)
@@ -62,7 +69,7 @@ final class BuiltInStream: @unchecked Sendable {
 
     private static func remove(_ stream: CMIOStreamID) {
         CMIOStreamCopyBufferQueue(stream, nil, nil, nil)
-        signals.withLockUnchecked { $0.removeValue(forKey: stream) }?.cancel()
+        signals.withLockUnchecked { $0.removeValue(forKey: stream) }?.signal.cancel()
     }
 
     func stop() -> OSStatus {
@@ -73,10 +80,16 @@ final class BuiltInStream: @unchecked Sendable {
     }
 
     private func drain() {
-        while let item = CMSimpleQueueDequeue(buffers) {
+        while true {
+            let depth = CMSimpleQueueGetCount(buffers)
+            guard let item = CMSimpleQueueDequeue(buffers) else { return }
+            let removed = hostSeconds()
+            let notified = timing.take(item)
             let sample = Unmanaged<CMSampleBuffer>.fromOpaque(item).takeRetainedValue()
+            readings.observe(
+                depth: Int(depth), pts: sample.presentationTimeStamp.seconds, notified: notified, removed: removed)
             continuity.observe(CMIOSampleBufferGetSequenceNumber(sample))
-            autoreleasepool { receive(sample) }
+            autoreleasepool { receive(sample, depth > 1) }
         }
     }
 

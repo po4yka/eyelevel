@@ -47,6 +47,15 @@ def label(i: int, tick: int) -> dict[str, object]:
     return row
 
 
+def seal(root: Path) -> None:
+    """Store the checksums of the current derived files, as a valid new export does."""
+    path = root / "manifest.json"
+    entry = json.loads(path.read_text())[0]
+    names = ("frames.csv", "eyes.npy", "quality.npz", "mesh.npz")
+    entry["files"] = {n: hashlib.sha256((root / n).read_bytes()).hexdigest() for n in names}
+    path.write_text(json.dumps([entry]))
+
+
 @pytest.fixture
 def clips(tmp_path: Path) -> Path:
     root = tmp_path / "data"
@@ -63,7 +72,6 @@ def clips(tmp_path: Path) -> Path:
         "group_day": "20260101",
         "time_base": "1/100",
     }
-    (root / "manifest.json").write_text(json.dumps([entry]))
     ticks = [4, 7, 11, 14, 17, 20, 50, 53, 56]
     eyes = np.full((len(ticks), 2, 64, 96), 255, dtype=np.uint8)
     eyes[1] = 0
@@ -79,6 +87,8 @@ def clips(tmp_path: Path) -> Path:
         writer = csv.DictWriter(f, fieldnames=list(label(0, 0)))
         writer.writeheader()
         writer.writerows(label(i, v) for i, v in enumerate(ticks))
+    (root / "manifest.json").write_text(json.dumps([entry]))
+    seal(root)
     return root
 
 
@@ -116,29 +126,44 @@ def test_invalid_window(length: int, stride: int):
 
 
 @pytest.mark.parametrize(
-    "damage", ["digest", "mask", "ticks", "shape", "truncated", "promotion", "path"]
+    "damage",
+    ["digest", "derived", "files", "mask", "ticks", "shape", "truncated", "promotion", "path"],
 )
 def test_damage(clips: Path, damage: str):
     if damage == "digest":
         (clips / "clip.mov").write_bytes(b"changed")
-    elif damage == "mask":
+    elif damage == "derived":
+        # Valid content with other pixels: only the checksum can detect it.
         a = np.load(clips / "eyes.npy", mmap_mode="r+")
-        a[1] = 42
+        a[0] = 7
         a.flush()
-    elif damage == "ticks":
-        np.savez(clips / "mesh.npz", pts=[1, 2])
-    elif damage == "shape":
-        np.save(clips / "eyes.npy", np.zeros(1))
-    elif damage == "truncated":
-        path = clips / "frames.csv"
-        path.write_text("\n".join(path.read_text().splitlines()[:-1]))
+    elif damage in ("mask", "ticks", "shape", "truncated"):
+        if damage == "mask":
+            a = np.load(clips / "eyes.npy", mmap_mode="r+")
+            a[1] = 42
+            a.flush()
+        elif damage == "ticks":
+            np.savez(clips / "mesh.npz", pts=[1, 2])
+        elif damage == "shape":
+            np.save(clips / "eyes.npy", np.zeros(1))
+        else:
+            path = clips / "frames.csv"
+            path.write_text("\n".join(path.read_text().splitlines()[:-1]))
+        seal(clips)
     else:
         path = clips / "manifest.json"
         entry = json.loads(path.read_text())[0]
-        entry.update({"split": "train"} if damage == "promotion" else {"path": "../clip.mov"})
+        changes = {
+            "files": {"files": {"eyes.npy": entry["files"]["eyes.npy"]}},
+            "promotion": {"split": "train"},
+            "path": {"path": "../clip.mov"},
+        }
+        entry.update(changes[damage])
         path.write_text(json.dumps([entry]))
     errors = {
-        "digest": "checksum",
+        "digest": "clip.mov checksum",
+        "derived": "eyes.npy checksum",
+        "files": "clip files",
         "mask": "pixels",
         "ticks": "timestamps",
         "shape": "eye array",
@@ -148,6 +173,17 @@ def test_damage(clips: Path, damage: str):
     }
     with pytest.raises(ValueError, match=errors[damage]):
         list(auxiliary(clips).frames(SPLIT))
+
+
+def test_shared_directory(clips: Path):
+    (clips / "other.mov").write_bytes(b"second")
+    path = clips / "manifest.json"
+    first = json.loads(path.read_text())[0]
+    digest = hashlib.sha256(b"second").hexdigest()
+    second = first | {"path": "other.mov", "id": "other", "sha256": digest}
+    path.write_text(json.dumps([first, second]))
+    with pytest.raises(ValueError, match="duplicate clip"):
+        auxiliary(clips)
 
 
 def test_iris_and_blink_masks(clips: Path):
@@ -167,6 +203,7 @@ def test_iris_and_blink_masks(clips: Path):
         writer = csv.DictWriter(f, fieldnames=list(rows[0]))
         writer.writeheader()
         writer.writerows(rows)
+    seal(clips)
     item = prepare_eyes(next(windows(auxiliary(clips).frames(SPLIT), 3)))
     np.testing.assert_array_equal(item.direction_known, [True, False, True])
     np.testing.assert_allclose(item.iris_uv[0], [[0.125, 0.125], [0.25, 0.25]])
@@ -177,5 +214,6 @@ def test_iris_and_blink_masks(clips: Path):
         writer = csv.DictWriter(f, fieldnames=list(rows[0]))
         writer.writeheader()
         writer.writerows(rows)
+    seal(clips)
     with pytest.raises(ValueError, match="iris during closure"):
         list(auxiliary(clips).frames(SPLIT))

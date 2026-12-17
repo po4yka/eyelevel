@@ -20,6 +20,13 @@ enum VirtualCamera {
     // First candidate only: the output pixel format is open decision 3 (ROADMAP work 0.6).
     static let pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
 
+    /// The producer of the sink is not verified, so the extension forwards only a frame of the source profile.
+    static func accepts(_ sample: CMSampleBuffer) -> Bool {
+        guard let buffer = sample.imageBuffer else { return false }
+        return CVPixelBufferGetWidth(buffer) == width && CVPixelBufferGetHeight(buffer) == height
+            && CVPixelBufferGetPixelFormatType(buffer) == pixelFormat
+    }
+
     static var pixelBufferAttributes: [CFString: Any] {
         [
             kCVPixelBufferPixelFormatTypeKey: pixelFormat,

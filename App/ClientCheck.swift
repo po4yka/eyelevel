@@ -4,8 +4,8 @@
 /// Run: see AGENTS.md. It runs in a second process of the host, because that process has the camera permission of the host.
 enum ClientCheck {
     static func run(expectation: String) -> Never {
-        guard ["neutral", "live", "slow", "pattern"].contains(expectation) else {
-            print("usage: --check neutral|live|slow|pattern")
+        guard ["neutral", "live", "slow", "pattern", "restart"].contains(expectation) else {
+            print("usage: --check neutral|live|slow|pattern|restart")
             exit(2)
         }
         guard CameraCapture.waitForAccess() else { fail("no camera permission") }
@@ -14,7 +14,7 @@ enum ClientCheck {
         // A slow consumer: each callback holds the delivery queue for 6 frame periods, for a longer run.
         let isSlow = expectation == "slow"
         let reader = Reader(delay: isSlow ? 0.2 : 0, checkPattern: expectation == "pattern")
-        let seconds = isSlow ? 10.0 : 3.0
+        let seconds = expectation == "restart" ? 40.0 : (isSlow ? 10.0 : 3.0)
         read(device, with: reader, seconds: seconds)
 
         let (frames, wrongFormat, neutral, notPattern) = reader.lock.withLock {
@@ -28,6 +28,7 @@ enum ClientCheck {
         guard wrongFormat == 0 else { fail("frames with an invalid format or neutral color") }
         let isExpected =
             switch expectation {
+            case "restart": reader.lock.withLock { reader.recovery.recovered }
             case "slow": neutral == 0 && frames <= 55
             case "neutral": neutral == frames
             // Each frame has the exact values of the test pattern in the pixel format of the device.
@@ -85,6 +86,7 @@ private final class Reader: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
     var frames = 0
     var wrongFormat = 0
     var neutral = 0
+    var recovery = ProducerRecovery()
     /// Frames that do not have the test pattern.
     var notPattern = 0
     /// Frames that reach the client with the Rec. 709 matrix attachment. The check prints the count and does not use it.
@@ -118,6 +120,7 @@ private final class Reader: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
             {
                 rec709 += 1
             }
+            recovery.observe(neutral: state == .neutral)
             if state == .neutral { neutral += 1 }
             if !isPattern { notPattern += 1 }
         }

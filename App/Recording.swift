@@ -135,25 +135,29 @@ final class RecordingRun: @unchecked Sendable {
         guard let status = capture.finalStatus else { throw RecorderError.incomplete("No final camera status.") }
         try sink.finish(status: status, failure: failure, targetsSHA256: targetsSHA256)
         let megabyte = 1_048_576.0
-        func percentile(_ value: Double) -> Double {
-            (FrameStatistics.percentile(sink.appendSeconds, value) ?? 0) * 1000
+        // A rate needs two frames. Do not print a value that the run did not measure.
+        let span = sink.arrivals.map { $0.last - $0.first }.flatMap { $0 > 0 ? $0 : nil }
+        func rate(_ count: Double) -> String { span.map { String(format: "%.2f", count / $0) } ?? "not measured" }
+        func milliseconds(_ seconds: Double?) -> String {
+            seconds.map { String(format: "%.2f", $0 * 1000) } ?? "not measured"
+        }
+        func percentile(_ value: Double) -> String {
+            milliseconds(FrameStatistics.percentile(sink.appendSeconds, value))
         }
         return [
             capture.configuration, capture.firstFrame,
             "peak reserved recording bytes \(sink.peakReservation)",
             "RECORDED \(camera.name) to \(stream.path)",
             String(
-                format: "frames %d in %.1f s, %.2f frames per second, dropped frames %d", writer.frames, elapsed,
-                Double(writer.frames) / elapsed, writer.dropped),
+                format: "frames %d in %.1f s with camera start and stop, dropped frames %d", writer.frames, elapsed,
+                writer.dropped),
+            "frames per second from the first to the last stored frame: \(rate(Double(writer.frames - 1)))",
             String(
-                format: "raw %.1f MiB, stored %.1f MiB, ratio %.2f, %.1f MiB per second",
+                format: "raw %.1f MiB, stored %.1f MiB, ratio %.2f, MiB per second: %@",
                 Double(writer.rawBytes) / megabyte, Double(writer.storedBytes) / megabyte,
                 Double(writer.rawBytes) / Double(max(writer.storedBytes, 1)),
-                Double(writer.storedBytes) / megabyte / elapsed),
-            String(
-                format: "arrival to storage, last up to 3600 frames, ms: p50 / p95 / max %.2f / %.2f / %.2f",
-                percentile(0.5), percentile(0.95),
-                (sink.appendSeconds.max() ?? 0) * 1000),
+                rate(Double(writer.storedBytes) / megabyte * Double(writer.frames - 1) / Double(max(writer.frames, 1)))),
+            "arrival to storage, last up to 3600 frames, ms: p50 / p95 / max \(percentile(0.5)) / \(percentile(0.95)) / \(milliseconds(sink.appendSeconds.max()))",
         ].joined(separator: "\n")
     }
 }

@@ -82,6 +82,15 @@ final class Passthrough: @unchecked Sendable {
         if scheduler.advanceEpoch() { timings.count(.stale) }
     }
 
+    /// A queued successor already supersedes this input. Count it even when the scheduler is idle.
+    func processCapture(_ sample: CMSampleBuffer, newerQueued: Bool) {
+        if newerQueued {
+            timings.count(.replaced)
+        } else {
+            process(sample)
+        }
+    }
+
     /// Runs on the capture queue. It gives the frame to the scheduler and returns. When no frame is active, it also encodes the GPU work.
     func process(_ sampleBuffer: CMSampleBuffer) {
         let arrival = ContinuousClock.now
@@ -167,6 +176,8 @@ final class Passthrough: @unchecked Sendable {
     }
 
     private func makeOutput() -> CVPixelBuffer? {
+        let start = hostSeconds()
+        defer { profile?.record([("output pool request", hostSeconds() - start)]) }
         var created: CVPixelBuffer?
         guard
             CVPixelBufferPoolCreatePixelBufferWithAuxAttributes(kCFAllocatorDefault, pool, poolLimit, &created)
@@ -254,7 +265,7 @@ final class Passthrough: @unchecked Sendable {
         onPublished?(
             PublishedFrame(
                 timestamp: timestamp, arrival: timestamp.seconds + frame.captureToHost, prepared: times.prepared,
-                enqueued: enqueued, gpuSeconds: gpuSeconds, proxy: times.proxy))
+                enqueued: enqueued, gpuSeconds: gpuSeconds, proxy: times.proxy, source: outcome != .published))
         return outcome
     }
 

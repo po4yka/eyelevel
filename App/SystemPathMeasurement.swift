@@ -100,9 +100,17 @@ enum SystemPathMeasurement {
 
     private static func stream(
         _ seconds: Double, input: (id: String, mode: CaptureMode), sink: SinkProducer,
-        pipeline passthrough: Passthrough, makeClient: () throws -> CameraClient
+        pipeline passthrough: Passthrough, recorder: Recorder
     ) throws -> (CameraCapture, Readings) {
-        let capture = CameraCapture { passthrough.process($0) }
+        guard let virtual = AVCaptureDevice(uniqueID: VirtualCamera.deviceID.uuidString)
+        else { throw CaptureError.cameraNotFound }
+        let stressInput = CommandLine.arguments.contains("--stress-path")
+        let capture = CameraCapture { sample, newerQueued in
+            let arrival = hostSeconds()
+            passthrough.processCapture(sample, newerQueued: newerQueued)
+            let count = recorder.captured(sample.presentationTimeStamp, at: arrival)
+            if stressInput && count == 120 { Thread.sleep(forTimeInterval: 0.45) }
+        }
         capture.onEffects = { bypass.set(.centerStage, $0["centerStage"] == true) }
         capture.onDrain = { passthrough.advanceEpoch() }
         passthrough.advanceEpoch()
@@ -115,7 +123,7 @@ enum SystemPathMeasurement {
             }
             try capture.start(cameraID: input.id, mode: input.mode)
             guard capture.usesHostClock else { throw CaptureError.session("Capture does not use the host clock.") }
-            let client = try makeClient()
+            let client = try CameraClient(device: virtual, delegate: recorder, label: "measure.client")
             readings = Readings(seconds: seconds, capture: capture, client: client)
         }
 
@@ -125,9 +133,9 @@ enum SystemPathMeasurement {
 
     private static func measure(seconds: Double, request: CaptureRequest) throws -> MeasurementReport {
         let camera = try request.camera(in: request.devices())
-        guard let virtual = AVCaptureDevice(uniqueID: VirtualCamera.deviceID.uuidString)
-        else { throw CaptureError.cameraNotFound }
-        let recorder = Recorder()
+        // Allow for warm-up, client startup and drain. Bound the initial reservation for day-long runs.
+        let duration = min(seconds, 3600) + warmUp + throughputWindow
+        let recorder = Recorder(capacity: Int((duration / VirtualCamera.frameDuration.seconds).rounded(.up)))
         let sink = SinkProducer()
         let stress =
             CommandLine.arguments.contains("--stress-path") ? MeasurementStress(sink: sink, bypass: bypass) : nil
@@ -137,11 +145,13 @@ enum SystemPathMeasurement {
             sink: output, bypass: bypass, size: request.mode.size, proxies: proxies?.models,
             profile: profile, onPublished: recorder.published)
         let (capture, readings) = try stream(
-            seconds, input: (camera.id, request.mode), sink: sink, pipeline: passthrough,
-            makeClient: { try CameraClient(device: virtual, delegate: recorder, label: "measure.client") })
+            seconds, input: (camera.id, request.mode), sink: sink, pipeline: passthrough, recorder: recorder)
+        _ = try passthrough.drain(recorder.inputCount)
         if let error = profile.error { throw CaptureError.session(error) }
         try stress?.verify(passthrough.timings.summary().outcomes)
-        let report = recorder.report(start: readings.start, end: readings.start + seconds, window: throughputWindow)
+        let report = recorder.report(
+            start: readings.start, end: readings.start + seconds, window: throughputWindow,
+            bypass: CommandLine.arguments.contains("--bypass"))
         let text = [
             "MEASURED \(Date().formatted(.iso8601)), window \(seconds) s after \(warmUp) s of warm-up",
             "camera: \(camera.name), publication \(VirtualCamera.width) x \(VirtualCamera.height), capture timestamps on the host clock",
@@ -151,18 +161,33 @@ enum SystemPathMeasurement {
             Conditions.fixed, "start: \(readings.before.text)", "end: \(readings.snapshot.conditions.text)",
             "thermal state at the start, after each minute, and at the end: \(FrameStatistics.runs(readings.thermal))",
             TimingSummary.report(profile.summary().stages), report.text,
-            stress == nil ? "normal run" : "stress verified: delayed inference, sink rejection, bypass and recovery",
+            stress == nil
+                ? "normal run" : "stress verified: delayed inference, sink rejection, three bypass cycles and recovery",
             "host outcomes of the complete run: " + outcomes(passthrough.timings),
         ].joined(separator: "\n")
         return MeasurementReport(text: text, valid: report.valid)
+            .failing(hostOutcomes: passthrough.timings.summary().outcomes)
     }
 }
 
 /// Collects the host times and the client times of each frame. The presentation timestamp links the two.
 private final class Recorder: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
     private let lock = NSLock()
-    private var measurement = FrameMeasurement()
+    private var measurement: FrameMeasurement
     private var wrongProfile = 0
+
+    init(capacity: Int) {
+        measurement = FrameMeasurement(capacity: capacity)
+    }
+
+    var inputCount: Int { lock.withLock { measurement.inputCount } }
+
+    func captured(_ timestamp: CMTime, at time: Double) -> Int {
+        lock.withLock {
+            measurement.capture(timestamp, at: time)
+            return measurement.inputCount
+        }
+    }
 
     func published(_ frame: PublishedFrame) {
         lock.withLock { measurement.publish(frame) }
@@ -180,13 +205,30 @@ private final class Recorder: NSObject, AVCaptureVideoDataOutputSampleBufferDele
         }
     }
 
-    func report(start: Double, end: Double, window: Double) -> MeasurementReport {
+    func captureOutput(_: AVCaptureOutput, didDrop sample: CMSampleBuffer, from _: AVCaptureConnection) {
+        let value =
+            CMGetAttachment(sample, key: kCMSampleBufferAttachmentKey_DroppedFrameReason, attachmentModeOut: nil)
+            as? String
+        let reason: FrameMeasurement.ClientDrop
+        if value == kCMSampleBufferDroppedFrameReason_FrameWasLate as String {
+            reason = .late
+        } else if value == kCMSampleBufferDroppedFrameReason_OutOfBuffers as String {
+            reason = .buffers
+        } else if value == kCMSampleBufferDroppedFrameReason_Discontinuity as String {
+            reason = .discontinuity
+        } else {
+            reason = .other
+        }
+        lock.withLock { measurement.drop(sample.presentationTimeStamp, reason: reason) }
+    }
+
+    func report(start: Double, end: Double, window: Double, bypass: Bool) -> MeasurementReport {
         let (frames, errors) = lock.withLock { (measurement, wrongProfile) }
         guard errors == 0 else {
             return MeasurementReport(
                 text: "FAIL: \(errors) client frames outside the publication profile", valid: false)
         }
-        return frames.report(start: start, end: end, window: window)
+        return frames.report(start: start, end: end, window: window, bypass: bypass)
     }
 }
 

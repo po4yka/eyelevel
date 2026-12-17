@@ -1,6 +1,3 @@
-# docs/reference/ is frozen: hooks must not change it.
-exclude: ^docs/reference/
-
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
@@ -13,10 +10,16 @@ repos:
       - id: check-json
       - id: detect-private-key
       - id: end-of-file-fixer
+        # docs/reference/ is frozen: a hook must not change it.
+        exclude: ^docs/reference/
       - id: mixed-line-ending
         args: ["--fix=lf"]
+        # docs/reference/ is frozen: a hook must not change it.
+        exclude: ^docs/reference/
       - id: trailing-whitespace
         args: ["--markdown-linebreak-ext=md"]
+        # docs/reference/ is frozen: a hook must not change it.
+        exclude: ^docs/reference/
 
   # Notebook outputs can hold face images: strip them, and the Colab metadata, before each commit.
   - repo: https://github.com/kynan/nbstripout
@@ -52,6 +55,12 @@ repos:
 
   - repo: local
     hooks:
+      # Invariant 9. .gitignore covers these paths, but `git add --force` goes past it.
+      - id: no-media
+        name: no recording, image, video, array, model or trace file
+        entry: Recordings, images, videos, arrays, models and traces can hold face data and stay out of Git.
+        language: fail
+        files: (?i)(\.(png|jpe?g|heic|heif|tiff?|bmp|gif|webp|exr|dng|mov|mp4|m4v|mkv|avi|webm|yuv|y4m|npy|npz|h5|pkl|pt|pth|ckpt|safetensors|onnx|mlmodel|aimodel|memgraph)$|\.(mlpackage|mlmodelc|aimodelc|trace|gputrace)/|(^|/)(data|runs|models)/|(^|/)(frames\.bin|index\.jsonl|targets\.jsonl|session\.json)$)
       # A warning only: it never stops the commit.
       - id: spec-map
         name: code and spec change together

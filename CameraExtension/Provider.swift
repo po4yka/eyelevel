@@ -75,6 +75,7 @@ final class DeviceSource: NSObject, CMIOExtensionDeviceSource, @unchecked Sendab
     private var clientObservation: NSKeyValueObservation?
     private var viewers = 0
     private var lastProducerFrame: UInt64 = 0
+    private var rejected = 0
     /// The kind of the last frame that the source stream sent. A neutral frame has the time of its send, and a producer frame has the time of its capture, which is earlier. Thus a change of the kind is a discontinuity of time.
     private var lastSent = Sent.nothing
     private var publication = PublicationWindow()
@@ -199,6 +200,7 @@ final class DeviceSource: NSObject, CMIOExtensionDeviceSource, @unchecked Sendab
         else { return }
         log.info("Sink: read from pid \(client.pid)")
         publication = PublicationWindow()
+        rejected = 0
         consume(from: client, generation: sink.generation)
     }
 
@@ -223,8 +225,16 @@ final class DeviceSource: NSObject, CMIOExtensionDeviceSource, @unchecked Sendab
                     return
                 }
                 let now = hostTimeNanoseconds()
-                lastProducerFrame = now
-                if viewers > 0 { send(buffer, neutral: false, at: now) }
+                if VirtualCamera.accepts(buffer) {
+                    lastProducerFrame = now
+                    if viewers > 0 { send(buffer, neutral: false, at: now) }
+                } else {
+                    // The producer timeout then gives clients the neutral frame.
+                    rejected += 1
+                    if rejected == 1 || rejected % 900 == 0 {
+                        log.error("Rejected producer frames that do not match the source profile: \(self.rejected)")
+                    }
+                }
                 sinkStream.notifyScheduledOutputChanged(
                     CMIOExtensionScheduledOutput(sequenceNumber: sequenceNumber, hostTimeInNanoseconds: now))
                 consume(from: client, generation: generation)

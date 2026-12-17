@@ -13,13 +13,42 @@ struct PublishedFrame {
     let gpuSeconds: Double
     /// The proxy calls of the frame, when the proxies are in the frame path.
     let proxy: ProxyTimes?
+    /// The host published the source without correction: bypass or Center Stage.
+    var source = false
 }
 
 struct FrameMeasurement {
     private var published: [CMTime: PublishedFrame] = [:]
-    private var receipts = ClientReceipts<CMTime>()
+    private var receipts: ClientReceipts<CMTime>
     private var publications: [CMTime: Double] = [:]
     private var invalid = false
+    private var captures: [(arrival: Double, delay: Double)] = []
+    private var clientDrops: [CMTime: ClientDrop] = [:]
+
+    var inputCount: Int { captures.count }
+
+    enum ClientDrop { case late, buffers, discontinuity, other }
+
+    /// Allocate timing records before the callbacks share the recorder lock.
+    init(capacity: Int = 0) {
+        receipts = ClientReceipts(capacity: capacity)
+        published.reserveCapacity(capacity)
+        publications.reserveCapacity(capacity)
+        captures.reserveCapacity(capacity)
+    }
+
+    mutating func capture(_ timestamp: CMTime, at time: Double) {
+        guard timestamp.isNumeric, time.isFinite, timestamp.seconds <= time else {
+            invalid = true
+            return
+        }
+        captures.append((time, time - timestamp.seconds))
+    }
+
+    mutating func drop(_ timestamp: CMTime, reason: ClientDrop) {
+        guard timestamp.isNumeric, clientDrops[timestamp] == nil else { return }
+        clientDrops[timestamp] = reason
+    }
 
     mutating func publish(_ frame: PublishedFrame) {
         guard frame.timestamp.isNumeric, published[frame.timestamp] == nil,
@@ -47,7 +76,8 @@ struct FrameMeasurement {
         receipts.record(timestamp, at: time)
     }
 
-    func report(start: Double, end: Double, window: Double) -> MeasurementReport {
+    /// `bypass`: the run started in bypass, so its stage times are those of source frames.
+    func report(start: Double, end: Double, window: Double, bypass: Bool = false) -> MeasurementReport {
         let received = receipts.first
         guard !invalid, publications.allSatisfy({ (published[$0.key]?.prepared ?? 0) <= $0.value }),
             published.allSatisfy({ $0.value.enqueued <= (received[$0.key] ?? .infinity) })
@@ -55,22 +85,29 @@ struct FrameMeasurement {
             return MeasurementReport(
                 text: "FAIL: invalid or duplicate publication timestamp or inconsistent stage order", valid: false)
         }
-        return summarize(received: received, start: start, end: end, window: window)
+        return summarize(received: received, interval: start..<end, window: window, bypass: bypass)
     }
 
-    private func summarize(received: [CMTime: Double], start: Double, end: Double, window: Double) -> MeasurementReport
-    {
-        let frames = published.filter { $0.value.arrival >= start && $0.value.arrival < end }
+    private func summarize(
+        received: [CMTime: Double], interval: Range<Double>, window: Double, bypass: Bool
+    ) -> MeasurementReport {
+        let (start, end) = (interval.lowerBound, interval.upperBound)
+        let all = published.filter { interval.contains($0.value.arrival) }
+        // A source frame costs less than a corrected frame. Keep the other kind out of the stage times of the run.
+        let frames = all.filter { $0.value.source == bypass }
         let matched = frames.compactMap { key, frame in received[key].map { (frame, $0) } }
+        let kinds = bypass ? ("published as the source", "corrected") : ("corrected", "published as the source")
         let client = ClientWindow(published: published, received: received, interval: start..<end, window: window)
         let gap = String(format: "%.1f ms", client.gap * 1000)
         let text = [
-            "frames: published by the host \(frames.count), received by the client with the same timestamp \(matched.count), client frames with an unknown timestamp \(client.unknown), repeated client frames in the complete run \(receipts.repeated)",
+            "frames: published by the host \(all.count), received by the client with the same timestamp \(all.keys.count { received[$0] != nil }), client frames with an unknown timestamp \(client.unknown), repeated client frames in the complete run \(receipts.repeated)",
             "new client frames in each \(Int(window)) s window: \(client.counts), longest gap between new client frames or an edge of the window: \(gap)",
             // The footprint of the process includes these records.
             "records of the measurement in the complete run: \(published.count) published frames, \(received.count) client frames",
             captureStart(start),
+            "stage times use the \(frames.count) \(kinds.0) frames of the window; left out: \(all.count - frames.count) \(kinds.1) frames",
             "stage, ms: p50 / p95 / p99 / max",
+            captureReport(start..<end),
             line("capture timestamp to capture callback", frames.values.map { $0.arrival - $0.timestamp.seconds }),
             line(
                 "frame preparation: capture callback to finished output buffer",
@@ -89,13 +126,37 @@ struct FrameMeasurement {
             line(
                 "frame age at the client: capture timestamp to client callback",
                 matched.map { $1 - $0.timestamp.seconds }),
-            "published frames that did not reach the client: \(frames.count - matched.count)",
+            "published frames that did not reach the client: \(all.keys.count { received[$0] == nil })",
+            lossReport(all, start: start),
             // The join by timestamp is valid only when the client shows no frame that the host did not publish.
             client.valid
                 ? "PASS: each client frame has the timestamp of a published frame"
                 : "FAIL: the client frames do not agree with the published frames",
         ].joined(separator: "\n")
         return MeasurementReport(text: text, valid: client.valid)
+    }
+
+    private func captureReport(_ interval: Range<Double>) -> String {
+        let input = captures.filter { interval.contains($0.arrival) }
+        let gap = FrameStatistics.longestGap([interval.lowerBound] + input.map(\.arrival) + [interval.upperBound]) ?? 0
+        return line("capture before scheduling (all \(input.count) callbacks)", input.map(\.delay))
+            + String(format: "\nlongest gap between capture callbacks or a window edge: %.2f ms", gap * 1000)
+    }
+
+    private func lossReport(_ frames: [CMTime: PublishedFrame], start: Double) -> String {
+        let missing = frames.keys.filter { receipts.first[$0] == nil }
+        let drops = missing.compactMap { clientDrops[$0] }
+        let detail = missing.compactMap { frames[$0] }.sorted { $0.arrival < $1.arrival }.prefix(10).map { frame in
+            let reason = clientDrops[frame.timestamp].map { String(describing: $0) } ?? "no notification"
+            return String(
+                format: "\nmissing receipt at +%.3f s, capture age %.2f ms, callback to sink %.2f ms, %@",
+                frame.arrival - start, (frame.arrival - frame.timestamp.seconds) * 1000,
+                (frame.enqueued - frame.arrival) * 1000, reason)
+        }.joined()
+        return "missing publications with client drop notifications: \(drops.count) "
+            + "(late \(drops.count { $0 == .late }), buffers \(drops.count { $0 == .buffers }), "
+            + "discontinuity \(drops.count { $0 == .discontinuity }), other \(drops.count { $0 == .other })), "
+            + "without a matching notification: \(missing.count - drops.count)" + detail
     }
 
     private func captureStart(_ start: Double) -> String {
@@ -119,6 +180,12 @@ struct FrameMeasurement {
         }
         return [
             line("capture to extension publication (matched frames)", samples.map { $0.1 - $0.0.timestamp.seconds }),
+            line("callback to extension publication", samples.map { $0.1 - $0.0.arrival }),
+            line(
+                "publication age less both proxy calls",
+                samples.compactMap { frame, sent, _ in
+                    frame.proxy.map { sent - frame.timestamp.seconds - $0.estimator - $0.generator }
+                }),
             line("prepared to extension publication", samples.map { $0.1 - $0.0.prepared }),
             line("extension publication to client", samples.map { $0.2 - $0.1 }),
         ].joined(separator: "\n")

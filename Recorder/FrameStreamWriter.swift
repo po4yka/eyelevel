@@ -106,19 +106,18 @@ final class FrameStreamWriter {
     /// Writes the end record. Call it only after a recording without an error.
     @discardableResult
     func close(targetsSHA256: String = StreamEnd.noTargets) throws -> StreamEnd {
-        try data.synchronize()
-        try data.close()
+        try closeRecordingFile(data)
         let digest = StreamEnd.checksum(indexHash, sessionID: sessionID, targetsSHA256: targetsSHA256)
         let end = StreamEnd(
             frames: frames, dropped: dropped, bytes: offset, sessionID: sessionID,
             targetsSHA256: targetsSHA256, indexSHA256: digest)
-        let boundary = try index.offset()
+        let complete = try index.offset()
         do {
             try write(StreamEntry(end: end))
-            try index.synchronize()
-            try index.close()
+            try closeRecordingFile(index)
         } catch {
-            try? index.truncate(atOffset: boundary)
+            // A stream whose flush failed must not verify as complete.
+            try? index.truncate(atOffset: complete)
             throw error
         }
         return end

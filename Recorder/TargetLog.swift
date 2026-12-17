@@ -53,8 +53,7 @@ final class TargetLog {
     @discardableResult
     func close() throws -> String {
         try write(TargetLine(end: events))
-        try handle.synchronize()
-        try handle.close()
+        try closeRecordingFile(handle)
         return hash.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
