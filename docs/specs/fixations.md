@@ -14,7 +14,7 @@ A correct answer does not prove fixation. The baseline assumes a fixed head and 
 
 ## Record and measure
 
-Run from the repository root on macOS. Use the installed Eyelevel app for camera access. Use a local Debug build for offline analysis. The build needs no system extension activation. If necessary, run `xcodegen generate` and `build-gate -- xcodebuild -project Eyelevel.xcodeproj -scheme Eyelevel -derivedDataPath .build/DerivedData -configuration Debug -jobs 4 CODE_SIGNING_ALLOWED=NO build`. To use another trusted build, pass `--host` with the path to its Eyelevel executable. The executable must support `--check-irises --frames`.
+Run from the repository root on macOS. Install the current Eyelevel app for camera access. Older recordings without confirmed display times require a new session. Run the [display check](recorder.md#scenario-check-the-display-without-a-camera) before capture. Use a local Debug build for offline analysis. The build needs no system extension activation. If necessary, run `xcodegen generate` and `build-gate -- xcodebuild -project Eyelevel.xcodeproj -scheme Eyelevel -derivedDataPath .build/DerivedData -configuration Debug -jobs 4 CODE_SIGNING_ALLOWED=NO build`. To use another trusted build, pass `--host` with the path to its Eyelevel executable. The executable must support `--check-irises --frames`.
 
 Stop other camera clients. Disable automatic framing and effects. Keep the display angle, seat, camera and head still. Use the same setup on both days. Run the first command and choose the physical camera by number. To skip the menu, supply `--camera` with its exact device ID. Each recording uses a new private directory in `data/gaze/`. The default plan has 50 targets, a time limit of 180 seconds and a capture size of 1280 × 720. Change these with `--targets`, `--seconds` and `--format`. The recording stops when the plan ends or time runs out.
 
@@ -94,7 +94,7 @@ In `test_independent_sessions`, select only train and evaluator streams with ver
 
 ### Scenario: count eligible observations
 
-In `test_target_intervals`, use the presentation time from the [recorder](recorder.md). Include frames from the end of the settling interval up to but excluding the answer. Exclude wrong answers, timeouts and interrupted targets. Report session, frame and distinct position counts for each group. Fail if a group has no eligible frames.
+In `test_target_intervals`, use the presentation time from the [recorder](recorder.md). Start the settling interval at the confirmed display time. Include frames from the end of that interval up to but excluding the key press. Exclude wrong answers, timeouts and interrupted targets. Report session, frame and distinct position counts for each group. Fail if a group has no eligible frames.
 
 ## Requirement: reproduce a measured arrangement
 
@@ -103,3 +103,9 @@ In `test_target_intervals`, use the presentation time from the [recorder](record
 Use the current installed recorder. Add `--camera-profile "$PROFILE" --zoom-setting "$ZOOM"` to both record commands for a [calibrated lens](camera-calibration.md). Use the same profile file. Optional `--lighting` and `--distance-mm` store observations. For an arrangement measured in camera coordinates, give `--screen-corners-mm` nine space-separated numbers on each run. Use XYZ in millimeters for the top left, top right and bottom left of the active display as the viewer sees it. Camera X points to image right, Y down and Z into the scene. Confirm these measurements again after movement. Omit them if unknown.
 
 In `test_screen_target`, account for the top inset before mapping a correct fixation to `camera_mm`. In `test_catalog_to_score`, use a consistent camera mode, lens and arrangement for both days. The report identifies the lens source. The fixed-head angle calculation still needs the separate measured eye geometry.
+
+### Scenario: separate display time from response time
+
+In `test_display_delay_and_key_cutoff`, use camera presentation time even when callback delivery is late. A key can precede removal of the symbol. Reject all samples at or after the key press. Set `--timing-margin-ms` before evaluation to exclude an additional interval at each end. The default is zero. The gaze commands and the coverage command use the same rule. A sample is eligible if its timestamp is at least the confirmed onset plus settling time plus margin and strictly less than the key time minus margin. An empty interval supplies no samples.
+
+The gaze report includes the timing source, transition count, settling time, margin and the p95 and maximum delay from request to presentation. This delay is already accounted for in the onset. Do not subtract it from camera timestamps. In `test_invalid_presentation`, reject a missing or false clock declaration, an old log, an unconfirmed or skipped change, a response before onset, overlapping requests and a late confirmation even when the checksum is correct.

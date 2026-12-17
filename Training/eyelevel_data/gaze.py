@@ -44,13 +44,13 @@ def checked(frames: Iterable[Frame], layout: list[tuple]) -> Iterator[Frame]:
         yield frame
 
 
-def collect(source: Source, settle: float) -> tuple[list[Sample], Record]:
+def collect(source: Source, settle: float, margin: float = 0) -> tuple[list[Sample], Record]:
     log = source.targets
     if log is None:
         raise ValueError("missing target log")
     inset = log.display["topInsetPoints"] / log.display["heightPoints"]
     samples = []
-    for item in fixations(source, settle):
+    for item in fixations(source, settle, margin):
         right, left = item.frame.labels["iris_detection"]
         target = (item.x, inset + (1 - inset) * item.y)
         samples.append(
@@ -59,6 +59,7 @@ def collect(source: Source, settle: float) -> tuple[list[Sample], Record]:
     ends = log.events[1::2]
     result = {
         "shown": len(ends),
+        "timing": {**log.timing_report(), "margin_ms": margin * 1000, "settle_seconds": settle},
         "correct": sum(
             e.get("answer") == e["target"]["orientation"] and e["kind"] == "answered" for e in ends
         ),
@@ -70,9 +71,9 @@ def collect(source: Source, settle: float) -> tuple[list[Sample], Record]:
     return samples, result
 
 
-def analyze(source: Source, host: Path, settle: float, layout: list[tuple]):
-    enriched = replace(source, read=lambda: checked(player(source, host), layout))
-    return collect(enriched, settle)
+def analyze(source: Source, args: argparse.Namespace, layout: list[tuple]):
+    enriched = replace(source, read=lambda: checked(player(source, args.host), layout))
+    return collect(enriched, args.settle, args.timing_margin_ms / 1000)
 
 
 def score(train: Path, evaluation: Path, args: argparse.Namespace) -> Record:
@@ -84,8 +85,8 @@ def score(train: Path, evaluation: Path, args: argparse.Namespace) -> Record:
     geometry = Geometry(*args.geometry_mm) if args.geometry_mm else None
     screen = Screen((display["widthPixels"], display["heightPixels"]), geometry)
     layout = []
-    calibration, a = analyze(first, args.host, args.settle, layout)
-    observations, b = analyze(second, args.host, args.settle, layout)
+    calibration, a = analyze(first, args, layout)
+    observations, b = analyze(second, args, layout)
     return {
         "method": "fixed_head_affine_iris_uv",
         "camera_calibration": "checkerboard"
@@ -130,6 +131,7 @@ def main() -> None:
         )
     for command in (capture, check, run):
         command.add_argument("--host", type=Path, default=HOST)
+        command.add_argument("--timing-margin-ms", type=float, default=0)
         command.add_argument("--settle", type=float, default=0.3)
     args = parser.parse_args()
     try:
@@ -166,6 +168,8 @@ def dispatch(args: argparse.Namespace) -> Record:
         raise ValueError(f"build the analysis host first: {args.host}")
     if not 0 <= args.settle < 5:
         raise ValueError("settling time must be in [0, 5) seconds")
+    if not 0 <= args.timing_margin_ms < (5 - args.settle) * 500:
+        raise ValueError("timing margin must leave a nonempty answer window")
     if args.command == "score":
         return score(args.train, args.evaluation, args)
     if args.command == "record":
@@ -186,7 +190,7 @@ def dispatch(args: argparse.Namespace) -> Record:
     else:
         path = args.catalog
     source = check_session(path)
-    samples, report = analyze(source, args.host, args.settle, [])
+    samples, report = analyze(source, args, [])
     if source.stream.split == "train":
         for side in range(2):
             calibrate(samples, side)

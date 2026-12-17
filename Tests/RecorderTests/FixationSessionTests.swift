@@ -76,10 +76,10 @@ struct FixationSessionTests {
             heightPixels: 2234,
             widthMillimeters: 345, heightMillimeters: 223, symbolPoints: 28, captureTimestampsOnHostClock: true)
         let target = FixationTarget(index: 0, x: 0.05, y: 0.95, orientation: .left)
-        let events = [
+        let events = try [
             TargetEvent(kind: .shown, hostSeconds: 1, target: target),
             TargetEvent(kind: .answered, hostSeconds: 2, target: target, answer: .left),
-        ]
+        ].map { try $0.testPresentation() }
         let log = try TargetLog(directory: directory, session: session)
         for event in events { try log.append(event) }
         try log.close()
@@ -125,7 +125,7 @@ struct FixationSessionTests {
         ] {
             let path = directory.appendingPathComponent(UUID().uuidString)
             let log = try TargetLog(directory: path, session: session)
-            for event in events { try log.append(event) }
+            for event in events { try log.append(event.testPresentation()) }
             try log.close()
             #expect(throws: RecorderError.self) { _ = try TargetLog.read(directory: path) }
         }
@@ -170,5 +170,12 @@ struct FixationSessionTests {
         #expect(window.action(at: 70, isKeyWindow: false) == .end)
         #expect(window.action(at: 71, isKeyWindow: true) == .end)
         #expect(!window.contains(70))
+    }
+}
+
+extension TargetEvent {
+    func testPresentation() throws -> TargetEvent {
+        try TargetSubmission(event: self, requested: hostSeconds).confirmed(
+            at: max(hostSeconds, 0.001), received: max(hostSeconds, 0.001))
     }
 }

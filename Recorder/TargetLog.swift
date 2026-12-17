@@ -4,6 +4,7 @@ import Foundation
 /// The display that showed the targets, and the clock of the frames. A later step needs them to make a gaze label from a screen position.
 struct TargetSession: Codable, Equatable {
     let sessionID: UUID
+    var timingSource = TargetTiming.source
     let displayName: String
     let widthPoints: Double
     let heightPoints: Double
@@ -84,7 +85,8 @@ final class TargetLog {
             let line = try decoder.decode(TargetLine.self, from: bytes)
             switch (line.session, line.event, line.end) {
             case (let header?, nil, nil) where session == nil:
-                guard header.widthPoints > 0, header.heightPoints > header.topInsetPoints, header.topInsetPoints >= 0,
+                guard header.timingSource == TargetTiming.source, header.captureTimestampsOnHostClock,
+                    header.widthPoints > 0, header.heightPoints > header.topInsetPoints, header.topInsetPoints >= 0,
                     header.widthPixels > 0, header.heightPixels > 0, header.symbolPoints > 0
                 else { throw RecorderError.file("invalid display geometry") }
                 session = header
@@ -111,17 +113,23 @@ final class TargetLog {
     }
 
     private static func valid(_ event: TargetEvent, after previous: TargetEvent?, index: Int) -> Bool {
-        guard event.hostSeconds >= (previous?.hostSeconds ?? 0), event.target.index == index,
+        guard let timing = event.timing, timing.valid(after: event.hostSeconds),
+            event.hostSeconds >= (previous?.timing?.presentedSeconds ?? 0), event.target.index == index,
+            timing.presentedSeconds > (previous?.timing?.presentedSeconds ?? 0),
+            timing.requestedSeconds >= (previous?.timing?.confirmedSeconds ?? 0),
             onGrid(event.target.x), onGrid(event.target.y),
             (event.kind == .answered) == (event.answer != nil)
         else { return false }
         if event.kind == .shown {
             guard let previous else { return true }
+            guard let removed = previous.timing else { return false }
             return previous.kind != .shown && previous.kind != .ended
-                && event.hostSeconds >= previous.hostSeconds + FixationPlan.pause
+                && event.hostSeconds >= removed.presentedSeconds + FixationPlan.pause
         }
-        guard let previous, previous.kind == .shown, previous.target == event.target else { return false }
-        let expired = event.hostSeconds >= previous.hostSeconds + FixationPlan.timeout
+        guard let previous, previous.kind == .shown, previous.target == event.target, let shown = previous.timing else {
+            return false
+        }
+        let expired = event.hostSeconds >= shown.presentedSeconds + FixationPlan.timeout
         switch event.kind {
         case .answered: return !expired
         case .timeout: return expired

@@ -24,6 +24,7 @@ def lines(items: list[Record]) -> bytes:
 def target_log(session: str) -> bytes:
     header = {
         "sessionID": session,
+        "timingSource": "metal-presented-time-v1",
         "captureTimestampsOnHostClock": True,
         "displayName": "Test",
         "widthMillimeters": 400,
@@ -51,6 +52,14 @@ def target_log(session: str) -> bytes:
                 },
             ]
         )
+    for row in events:
+        event = row["event"]
+        t = event["hostSeconds"]
+        event["timing"] = {
+            "requestedSeconds": t,
+            "presentedSeconds": t + 0.01,
+            "confirmedSeconds": t + 0.02,
+        }
     return lines([{"session": header}, *events, {"end": len(events)}])
 
 
@@ -174,7 +183,9 @@ def test_catalog_to_score(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     first = stream(root, "train", 1)
     second = stream(root, "evaluator", 2)
     monkeypatch.setattr(gaze, "player", lambda s, host: with_irises(s.read(), rows(s)))
-    args = argparse.Namespace(host=None, settle=0.3, geometry_mm=[400, 200, 500, 0, 0, 64])
+    args = argparse.Namespace(
+        host=None, settle=0.3, timing_margin_ms=0, geometry_mm=[400, 200, 500, 0, 0, 64]
+    )
     result = gaze.score(first, second, args)
     assert result["evaluation"]["eligible"] == 4
     assert result["errors"]["binocular"]["screen_px"]["median"] == pytest.approx(100)
@@ -249,3 +260,55 @@ def test_screen_target(tmp_path: Path):
     assert first.camera_mm == pytest.approx((180, 34, 0))
     with pytest.raises(ValueError, match="perpendicular"):
         screen_point([0] * 9, 0.5, 0.5)
+
+
+@pytest.mark.parametrize(
+    "fault", ["legacy", "clock", "missing", "zero", "overlap", "early", "late"]
+)
+def test_invalid_presentation(tmp_path: Path, fault: str):
+    from eyelevel_data.targets import targets
+
+    folder = tmp_path / "data"
+    folder.mkdir()
+    session = str(uuid4()).upper()
+    rows = [json.loads(line) for line in target_log(session).splitlines()]
+    start, stop = rows[1]["event"], rows[2]["event"]
+    match fault:
+        case "legacy":
+            del rows[0]["session"]["timingSource"]
+        case "clock":
+            rows[0]["session"]["captureTimestampsOnHostClock"] = False
+        case "missing":
+            del start["timing"]
+        case "zero":
+            start["timing"]["presentedSeconds"] = 0
+        case "overlap":
+            start["timing"]["confirmedSeconds"] = 1.01
+        case "early":
+            stop["hostSeconds"] = 0.005
+        case "late":
+            start["timing"]["confirmedSeconds"] = 2.001
+    raw = lines(rows)
+    (folder / "targets.jsonl").write_bytes(raw)
+    end = {"sessionID": session, "targetsSHA256": hashlib.sha256(raw).hexdigest()}
+    with pytest.raises(ValueError, match=r"clock|timestamp|presentation|overlapping|interval"):
+        targets(folder, end, 0, 7)
+
+
+def test_display_delay_and_key_cutoff(tmp_path: Path):
+    from eyelevel_data.gaze_capture import check_session
+
+    path = stream(tmp_path / "data", "train", 1)
+    source = check_session(path)
+    log = source.targets
+    assert log
+    assert log.shown(0.005) is None
+    assert log.shown(0.01) == log.shown(1.005) == log.events[0]["target"]
+    assert log.shown(1.01) is None
+    assert log.timing_report()["request_max_ms"] == pytest.approx(10)
+    frames = [f.frame.index for f in gaze.fixations(source, 0.3) if f.target_index == 0]
+    assert frames == list(range(10, 30))
+    guarded = [f.frame.index for f in gaze.fixations(source, 0.3, 0.05) if f.target_index == 0]
+    assert guarded == list(range(11, 29))
+    with pytest.raises(ValueError, match="margin"):
+        list(gaze.fixations(source, 0.3, -0.1))

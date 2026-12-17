@@ -68,10 +68,19 @@ def test_samples_use_presentation_time_and_display_inset():
         {"kind": "shown", "target": target},
         {"kind": "answered", "answer": "up", "target": target},
     ]
+    for i, event in enumerate(events, 1):
+        event.update(
+            hostSeconds=i,
+            timing={"presentedSeconds": i, "requestedSeconds": i, "confirmedSeconds": i},
+        )
     log = Targets(
-        {"captureTimestampsOnHostClock": True, "topInsetPoints": 10, "heightPoints": 100},
+        {
+            "timingSource": "metal-presented-time-v1",
+            "captureTimestampsOnHostClock": True,
+            "topInsetPoints": 10,
+            "heightPoints": 100,
+        },
         events,
-        [1.0, 2.0],
     )
     eye = Eye("visible", uv=(0.1, 0.2))
 

@@ -30,7 +30,8 @@ class _Index:
     offset: int = 0
     count: int = 0
     dropped: int = 0
-    first: float = 0
+    first_pts: float = 0
+    last_pts: float = 0
     last: float = 0
     time: Fraction | None = None
     initial: Record | None = None
@@ -49,8 +50,9 @@ class _Index:
         if host < self.last:
             raise ValueError("invalid host time")
         self.last = host
+        self.last_pts = float(t)
         if not self.count:
-            self.first = host
+            self.first_pts = float(t)
             self.initial = entry
         self.offset = planes.validate(entry, self.offset, self.size)
         for name, kind in (("effects", bool), ("attachments", str)):
@@ -93,7 +95,7 @@ def _scan(directory: Path) -> tuple[Record, Targets | None]:
     if digest.hexdigest() != end["indexSHA256"]:
         raise ValueError("invalid index checksum")
     end["sessionID"] = session
-    log = targets(directory.parent, end, state.first, state.last)
+    log = targets(directory.parent, end, state.first_pts, state.last_pts)
     if raw_camera and state.initial:
         metadata = validate_metadata(raw_camera, end, state.initial)
         if log and (
@@ -111,12 +113,12 @@ class _Recording:
     end: Record
     log: Targets | None
 
-    def _metadata(self, entry: Record) -> Record:
+    def _metadata(self, entry: Record, pts: Fraction) -> Record:
         if "camera" in self.end:
             entry["camera"] = self.end["camera"]
         if self.log:
             entry["display"] = self.log.display
-            entry["shown_at_callback"] = self.log.shown(entry["hostSeconds"])
+            entry["shown_at_pts"] = self.log.shown(float(pts))
         return entry
 
     def read(self, stream: Stream) -> Iterator[Frame]:
@@ -140,7 +142,14 @@ class _Recording:
                 dt = None if previous is None else t - previous
                 reset = cadence.gap(dt, bool(drops) or current != layout)
                 yield Frame(
-                    stream, entry["index"], t, dt, reset, data, self._metadata(entry), tuple(drops)
+                    stream,
+                    entry["index"],
+                    t,
+                    dt,
+                    reset,
+                    data,
+                    self._metadata(entry, t),
+                    tuple(drops),
                 )
                 previous, layout = t, current
                 drops.clear()

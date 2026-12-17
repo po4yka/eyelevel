@@ -22,8 +22,9 @@ struct RecordingIntegrityTests {
             symbolPoints: 28, captureTimestampsOnHostClock: true)
         let log = try TargetLog(directory: session, session: header)
         let target = FixationTarget(index: 0, x: 0.5, y: 0.5, orientation: .up)
-        try log.append(TargetEvent(kind: .shown, hostSeconds: start, target: target))
-        try log.append(TargetEvent(kind: .answered, hostSeconds: start + 1, target: target, answer: .up))
+        try log.append(TargetEvent(kind: .shown, hostSeconds: start, target: target).testPresentation())
+        try log.append(
+            TargetEvent(kind: .answered, hostSeconds: start + 1, target: target, answer: .up).testPresentation())
         return try log.close()
     }
 
@@ -50,6 +51,17 @@ struct RecordingIntegrityTests {
         try FileManager.default.removeItem(at: file)
         #expect(throws: RecorderError.self) { _ = try reader.verify() }
         #expect(throws: RecorderError.self) { try context.configure(["--distance-mm", "nan"]) }
+    }
+
+    @Test func targetOverlapUsesPTS() throws {
+        defer { try? FileManager.default.removeItem(at: session) }
+        let writer = try FrameStreamWriter(directory: stream)
+        var buffer: CVPixelBuffer?
+        let status = CVPixelBufferCreate(nil, 8, 8, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange, nil, &buffer)
+        try #require(status == kCVReturnSuccess)
+        try writer.append(try #require(buffer), time: CMTime(value: 1, timescale: 2), hostSeconds: 1.1, effects: [:])
+        try writer.close(targetsSHA256: log(writer.sessionID))
+        #expect(throws: RecorderError.self) { _ = try FrameStreamReader(directory: stream).verify() }
     }
 
     @Test func targetBinding() throws {

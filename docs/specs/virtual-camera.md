@@ -8,6 +8,8 @@ A call client selects the camera "Eyelevel" and receives the video that the host
 
 ## Invariants
 
+- The [target timing check](recorder.md#scenario-check-the-display-without-a-camera) opens only a display window. It does not start the virtual camera.
+
 - After camera startup, expose the active format index, subtype, frame durations and backend to the [recorder](recorder.md#format).
 
 - The extension contains no ML, no physical camera access, and no profile.

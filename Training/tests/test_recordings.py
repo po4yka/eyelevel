@@ -169,6 +169,7 @@ def test_targets(tmp_path: Path):
     root = tmp_path / "data"
     header = {
         "sessionID": SESSION,
+        "timingSource": "metal-presented-time-v1",
         "captureTimestampsOnHostClock": True,
         "displayName": "Display",
         "widthMillimeters": 100,
@@ -181,8 +182,16 @@ def test_targets(tmp_path: Path):
         "topInsetPoints": 0,
     }
     target = {"index": 0, "x": 0.5, "y": 0.5, "orientation": "left"}
-    start = {"kind": "shown", "target": target, "hostSeconds": 10.01}
-    stop = {"kind": "answered", "target": target, "answer": "right", "hostSeconds": 10.06}
+    start: Record = {"kind": "shown", "target": target}
+    stop: Record = {"kind": "answered", "target": target, "answer": "right"}
+    start.update(
+        hostSeconds=0,
+        timing={"requestedSeconds": 0.001, "presentedSeconds": 0.01, "confirmedSeconds": 0.025},
+    )
+    stop.update(
+        hostSeconds=0.055,
+        timing={"requestedSeconds": 0.056, "presentedSeconds": 0.06, "confirmedSeconds": 0.07},
+    )
     raw = (
         line({"session": header})
         + line({"event": start})
@@ -194,8 +203,8 @@ def test_targets(tmp_path: Path):
     path.write_bytes(raw)
     data = recordings(catalog(root))
     frames = list(data.frames("train"))
-    assert [f.labels["shown_at_callback"] for f in frames] == [None, target, None, None]
-    assert "answer" not in frames[1].labels["shown_at_callback"]
+    assert [f.labels["shown_at_pts"] for f in frames] == [None, target, None, None]
+    assert "answer" not in frames[1].labels["shown_at_pts"]
     log = data.sources[0].targets
     assert log
     assert log.events[1]["answer"] == "right"

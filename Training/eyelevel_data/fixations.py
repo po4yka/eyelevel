@@ -72,20 +72,22 @@ def partition(data: Dataset) -> tuple[tuple[Source, ...], tuple[Source, ...]]:
     return calibration, evaluation
 
 
-def fixations(source: Source, settle: float) -> Iterator[Fixation]:
-    """Use exposure time, only correct answers, and the requested settling interval."""
+def fixations(source: Source, settle: float, margin: float = 0) -> Iterator[Fixation]:
+    """Use camera PTS, only correct answers, and the requested settling interval."""
     log = source.targets
     if not log or not log.display["captureTimestampsOnHostClock"]:
         raise ValueError("expected synchronized targets")
     if not math.isfinite(settle) or settle < 0:
         raise ValueError("invalid settling time")
+    if not math.isfinite(margin) or margin < 0:
+        raise ValueError("invalid timing margin")
     corners = (source.metadata or {}).get("screenCornersMM")
     i = 0
     for frame in source.read():
         t = float(frame.time)
-        while i < len(log.events) and t >= log.times[i + 1]:
+        while i < len(log.events) and t >= log.events[i + 1]["hostSeconds"] - margin:
             i += 2
-        if i == len(log.events) or t < log.times[i] + settle:
+        if i == len(log.events) or t < log.times[i] + settle + margin:
             continue
         event = log.events[i + 1]
         target = event["target"]
@@ -97,8 +99,8 @@ def fixations(source: Source, settle: float) -> Iterator[Fixation]:
             yield Fixation(frame, target["index"], target["x"], target["y"], position)
 
 
-def coverage(group: tuple[Source, ...], settle: float) -> dict[str, int]:
-    positions = Counter((f.x, f.y) for source in group for f in fixations(source, settle))
+def coverage(group: tuple[Source, ...], settle: float, margin: float = 0) -> dict[str, int]:
+    positions = Counter((f.x, f.y) for source in group for f in fixations(source, settle, margin))
     if not positions:
         raise ValueError("no eligible fixation frames")
     return {"sessions": len(group), "frames": positions.total(), "positions": len(positions)}
@@ -108,13 +110,14 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("catalog", type=Path)
     parser.add_argument("--settle", type=float, required=True)
+    parser.add_argument("--timing-margin-ms", type=float, default=0)
     args = parser.parse_args()
     calibration, evaluation = partition(recordings(args.catalog))
     print(
         json.dumps(
             {
-                "calibration": coverage(calibration, args.settle),
-                "evaluation": coverage(evaluation, args.settle),
+                "calibration": coverage(calibration, args.settle, args.timing_margin_ms / 1000),
+                "evaluation": coverage(evaluation, args.settle, args.timing_margin_ms / 1000),
             }
         )
     )

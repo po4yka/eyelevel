@@ -18,6 +18,7 @@ def source(day=1, split="train", camera="camera", clock=True, width=1920):
         "widthPoints": 960,
         "heightPoints": 540,
         "topInsetPoints": 0,
+        "timingSource": "metal-presented-time-v1",
         "captureTimestampsOnHostClock": clock,
     }
     target = {"index": 0, "x": 0.5, "y": 0.5, "orientation": "up"}
@@ -27,7 +28,12 @@ def source(day=1, split="train", camera="camera", clock=True, width=1920):
         {"kind": "shown", "target": target},
         {"kind": "answered", "target": target, "answer": "left"},
     ]
-    log = Targets(display, events, [10, 11, 12, 13])
+    for t, event in enumerate(events, 10):
+        event.update(
+            hostSeconds=t,
+            timing={"presentedSeconds": t, "requestedSeconds": t, "confirmedSeconds": t},
+        )
+    log = Targets(display, events)
 
     def read():
         for i, t in enumerate([100, 102, 103, 109, 110, 124, 130]):

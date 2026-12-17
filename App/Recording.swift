@@ -77,6 +77,10 @@ enum Recording {
     }
 
     private static func reportTargets(_ events: [TargetEvent]) {
+        let delays = events.compactMap { $0.timing }.map { ($0.presentedSeconds - $0.requestedSeconds) * 1000 }
+        if let p95 = FrameStatistics.percentile(delays, 0.95), let maximum = delays.max() {
+            print(String(format: "request to display, ms: p95 %.3f, max %.3f", p95, maximum))
+        }
         func count(_ test: (TargetEvent) -> Bool) -> Int { events.filter(test).count }
         print(
             "targets: shown \(count { $0.kind == .shown }), correct answers \(count { $0.kind == .answered && $0.isCorrect }), "

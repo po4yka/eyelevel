@@ -24,7 +24,7 @@ The camera selector follows the [capture rules](virtual-camera.md#scenario-use-o
 - The selection of the frames that have a gaze label. The recorder stores the events. A later step applies the rules of [DATA_AND_TRAINING.md](../DATA_AND_TRAINING.md) section 3.1: the answer, the time window after the symbol appears, and the iris position.
 - The other recordings of [DATA_AND_TRAINING.md](../DATA_AND_TRAINING.md) section 3: fine targets, eyelid calibration, smooth pursuit, targets off the screen, and the change of the screen brightness.
 - The calibration of the display geometry. The target log has the size that the display reports, which is not a calibration.
-- The time when the display shows a change. A `shown`, `timeout`, `interrupted`, or `ended` event has the time when the recorder asked for the change, and that delay is not measured. An `answered` event has the time of the key press that the system gives.
+- Optical measurement of pixel response, scanout at a particular row or camera exposure. Metal gives a display presentation timestamp. The camera supplies a frame presentation timestamp.
 - Simultaneous physical capture and synchronization between cameras. The generated stream group below tests the file format only.
 - The selection of the storage format. LZFSE on each plane is the first candidate of open decision 5 of the roadmap. Its compression ratio and write speed are not measured.
 - A hybrid format, a video codec, and packed pixel formats.
@@ -44,9 +44,23 @@ A `frame` has `index`, the presentation timestamp as `presentationValue` and `pr
 
 A `dropped` has the presentation timestamp and the `reason` that the capture session gives.
 
-A session with fixation targets has one more file in the directory above the streams, `targets.jsonl`. Its first line has `session`: the same `sessionID` as the stream, the name of the display, its size in points, in pixels of the display mode, and in millimeters as the display reports it, the height in points of the camera housing at the top of the screen (`topInsetPoints`), the diameter of the symbol in points, and `captureTimestampsOnHostClock`. Each next line has `event`: `kind` (`shown`, `answered`, `timeout`, `interrupted`, or `ended`), `hostSeconds`, the `target` with its `index`, its center `x` as a fraction of the screen width from the left, its center `y` as a fraction of the screen height below the camera housing, from the top, and its `orientation`, and for an answer the `answer`. An answer is correct when it is equal to the orientation. An `answered`, a `timeout`, an `interrupted`, and an `ended` event remove the symbol. `interrupted` is the loss of the keyboard by the window with a symbol on the screen. `ended` is the end of the recording with a symbol on the screen. The last line of a complete log has `end` with the count of events.
+A session with fixation targets has one more file in the directory above the streams, `targets.jsonl`. Its first line has `session`: the same `sessionID` as the stream, the name of the display, its size in points, in pixels of the display mode, and in millimeters as the display reports it, the height in points of the camera housing at the top of the screen (`topInsetPoints`), the diameter of the symbol in points, the flag `captureTimestampsOnHostClock` set to true and `timingSource` set to `metal-presented-time-v1`. Each next line has `event`: `kind` (`shown`, `answered`, `timeout`, `interrupted`, or `ended`), `hostSeconds`, the `target` with its `index`, its center `x` as a fraction of the screen width from the left, its center `y` as a fraction of the screen height below the camera housing, from the top, and its `orientation`, and for an answer the `answer`. An answer is correct when it is equal to the orientation. An `answered`, a `timeout`, an `interrupted`, and an `ended` event remove the symbol. `interrupted` is the loss of the keyboard by the window with a symbol on the screen. `ended` is the end of the recording with a symbol on the screen. The last line of a complete log has `end` with the count of events.
+
+The event field `hostSeconds` gives the control decision time or the time of the key press. Each event has a `timing` object. Its fields are `requestedSeconds` when the recorder submits the change, `presentedSeconds` from the [Metal drawable](https://developer.apple.com/documentation/metal/mtldrawable/presentedtime) and `confirmedSeconds` when the main thread handles the confirmation. Each value is in seconds on the host clock. A show event confirms the symbol. A removal event confirms the blank background. The index binds the complete log, including these times. Old logs without display confirmations cannot verify.
 
 ## Requirements
+
+### Requirement: synchronize target changes with camera frames
+
+Keep one display change in flight. Submit an initial neutral surface to attach the new layer. Allow the display link to advance before the first measured background. Start the pause at the presentation of that background. Each confirmed symbol starts the response timer. Each confirmed removal starts the next pause. Wait for the last removal before closing the log. Stop on a lost, out-of-order or invalid confirmation. The watchdog limit is two seconds. A skipped initial surface has no label. Never substitute a timer, command completion or callback time for a presentation.
+
+#### Scenario: check the display without a camera
+
+Run the host executable with `--check-target-timing` on an active display. The check draws a neutral background and all four ring orientations in a small window. Each symbol has a blank frame after it. Require nine positive and increasing presentation times between request and confirmation. Print the delay in milliseconds for each transition. Do not start capture or publish video. `TargetRendererTests.ringAtDisplayScale` checks gap direction, background, display scale and top inset on a rendered texture.
+
+#### Scenario: receive input during a display change
+
+Keep at most one arrow press while a symbol is pending. Compare the press time with the confirmed onset. Ignore an earlier key. A loss of focus invalidates the pending answer. Reject an overlapping submission, a stale callback and a zero presentation time. Check `TargetTimingTests.confirmedBoundaries`, `focusDuringPresentation` and `invalidPresentation`. Verify target overlap with frame presentation times in `RecordingIntegrityTests.targetOverlapUsesPTS`. Print p95 and maximum request-to-presentation delay with the target counts.
 
 ### Requirement: a stream stores frames without loss
 
@@ -163,7 +177,7 @@ The launch argument `--record <directory> <seconds>` starts the host without a w
 #### Scenario: the target file belongs to this recording
 
 - When a target file is missing, unexpected, from a different session, or has a changed answer, verification fails
-- When a target interval does not overlap the interval from the first frame callback to the last, verification fails. The reader also rejects a position outside the grid, a second symbol before the pause ends, and a presentation time that goes backwards across frames or drops
+- When a target interval does not overlap the interval from the first frame presentation timestamp to the last, verification fails. The reader also rejects a position outside the grid, a second symbol before the pause ends, and a presentation time that goes backwards across frames or drops
 - Test: `RecordingIntegrityTests.targetBinding`, `RecordingIntegrityTests.invalidSession`, `FixationSessionTests.malformedEvents`
 
 #### Scenario: the recording fails after a frame

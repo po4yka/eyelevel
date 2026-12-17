@@ -10,6 +10,7 @@ Inspect the same frame with different algorithms. Use recorded video without a l
 
 - Read local files only. Keep images in memory. Do not write images to logs or publish frames to the virtual camera.
 - Keep one active request and the last pending request. Discard a result after cancellation. Wait for the pipeline to finish before the next submission.
+- Verify the [display times](recorder.md#format) before playback of a stream with targets. Reject a target log without confirmations or a shared clock.
 - Use presentation time for playback and frame index for steps. Keep gaps. Slow playback when processing takes too long. Do not skip frames to catch up.
 - Treat auxiliary labels as estimates. See the [dataset contract](dataset.md).
 

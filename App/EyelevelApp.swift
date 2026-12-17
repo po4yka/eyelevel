@@ -5,6 +5,7 @@ import SwiftUI
 @main
 enum Main {
     static func main() {
+        if CommandLine.arguments.contains("--check-target-timing") { TargetTimingCheck.run() }
         playerCommands()
         if LocalRun.requested(CommandLine.arguments) {
             LocalRun.run(Array(CommandLine.arguments.dropFirst()))

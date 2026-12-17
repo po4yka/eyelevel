@@ -24,7 +24,7 @@ The recorder stores for each frame:
 - the state of the macOS video effects;
 - the fixation target that the screen shows, with a timestamp from the same clock.
 
-The recorder shows the fixation targets on the screen. Thus the target events and the frames have one time base. Each complete stream identifies its session and records whether it has a target log. The stream checksum covers that identity and the target log checksum. See the [recorder format](specs/recorder.md#format).
+Require a common host clock for camera presentation timestamps and confirmed target changes. Use the Metal presentation time for the start of a fixation. Use the key press as the exclusive end for a correct response. Do not infer an optical exposure time from a frame callback. Each complete stream identifies its session and records whether it has a target log. The stream checksum covers that identity and the target log checksum. See the [recorder format](specs/recorder.md#format).
 
 Use [camera calibration](specs/camera-calibration.md) to measure a lens for each camera and mode before a calibrated session. Keep the source pattern session separate from the model splits. Record one camera per session. Each session has its own stream, session ID and, when applicable, fixation log. Verify each stream separately.
 

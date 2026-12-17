@@ -21,10 +21,11 @@ struct TargetEvent: Codable, Equatable {
     }
 
     let kind: Kind
-    /// The host clock when the recorder asked for the change, or when the user pressed the key. The display shows a change later, and that delay is not measured.
+    /// The time of the control decision or key press. The drawable confirms the transition separately.
     let hostSeconds: Double
     let target: FixationTarget
     var answer: Orientation?
+    var timing: TargetTiming?
 
     /// The answer is the orientation of the target. A wrong answer rejects the fixation.
     var isCorrect: Bool { answer == target.orientation }
@@ -67,6 +68,18 @@ struct FixationSession {
     init(targets: [FixationTarget], start: Double) {
         remaining = targets[...]
         changeAt = start + FixationPlan.pause
+    }
+
+    mutating func startPause(at time: Double) { changeAt = time + FixationPlan.pause }
+
+    /// Rebase the next deadline only after the display reports the change.
+    mutating func presented(_ event: TargetEvent, at time: Double) {
+        if event.kind == .shown {
+            shownAt = time
+            changeAt = time + FixationPlan.timeout
+        } else {
+            changeAt = time + FixationPlan.pause
+        }
     }
 
     mutating func tick(at now: Double) -> TargetEvent? {

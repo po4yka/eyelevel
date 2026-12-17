@@ -88,7 +88,7 @@ struct FrameStreamReader {
             case (nil, nil, let end?):
                 report.metadata = try metadata(end, first: first, hash: &indexHash)
                 try report.validate(end, size: size, offset: offset, indexHash: indexHash)
-                report.events = try timeline.verifyTargets(in: directory.deletingLastPathComponent(), end: end)
+                report.events = try timeline.verifyTargets(in: directory, end: end, metadata: report.metadata)
                 ended = true
                 try visit(entry, [])
                 return

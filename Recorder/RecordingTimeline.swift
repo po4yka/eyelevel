@@ -4,6 +4,7 @@ import Foundation
 /// Check presentation order across frames and drops. Only frames have a callback time.
 struct RecordingTimeline {
     private var presentation: CMTime?
+    private var lastArrival: Double?
     private var firstFrame: Double?
     private var lastFrame: Double?
 
@@ -13,12 +14,14 @@ struct RecordingTimeline {
         if let presentation, time < presentation { throw RecorderError.file("presentation time went backwards") }
         presentation = time
         guard let arrival else { return }
-        guard arrival >= (lastFrame ?? 0) else { throw RecorderError.file("invalid callback time") }
-        if firstFrame == nil { firstFrame = arrival }
-        lastFrame = arrival
+        guard arrival >= (lastArrival ?? 0) else { throw RecorderError.file("invalid callback time") }
+        lastArrival = arrival
+        if firstFrame == nil { firstFrame = time.seconds }
+        lastFrame = time.seconds
     }
 
-    func verifyTargets(in directory: URL, end: StreamEnd) throws -> [TargetEvent]? {
+    func verifyTargets(in stream: URL, end: StreamEnd, metadata: CameraMetadata?) throws -> [TargetEvent]? {
+        let directory = stream.deletingLastPathComponent()
         if end.targetsSHA256 == StreamEnd.noTargets {
             guard !FileManager.default.fileExists(atPath: directory.appendingPathComponent(TargetLog.file).path)
             else { throw RecorderError.file("unexpected target log") }
@@ -28,9 +31,15 @@ struct RecordingTimeline {
         guard contents.session.sessionID == end.sessionID, contents.digest == end.targetsSHA256 else {
             throw RecorderError.file("target log does not match the stream")
         }
-        // A callback need not coincide with a key press. Each target interval must overlap the frame interval.
+        if let metadata {
+            guard metadata.hostClock, let count = metadata.plannedTargets, contents.events.count / 2 <= count else {
+                throw RecorderError.file("capture clock or plan mismatch")
+            }
+        }
+        // Compare the confirmed onset with frame PTS, never with callback arrival.
         for index in stride(from: 0, to: contents.events.count, by: 2) {
-            guard let firstFrame, let lastFrame, contents.events[index].hostSeconds <= lastFrame,
+            guard let firstFrame, let lastFrame, let onset = contents.events[index].timing?.presentedSeconds,
+                onset <= lastFrame,
                 contents.events[index + 1].hostSeconds >= firstFrame
             else { throw RecorderError.file("target outside capture") }
         }

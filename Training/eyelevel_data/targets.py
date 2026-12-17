@@ -2,7 +2,7 @@
 
 import hashlib
 from bisect import bisect_right
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from uuid import UUID
 
@@ -19,7 +19,22 @@ _DIRECTIONS = {"up", "down", "left", "right"}
 class Targets:
     display: Record
     events: list[Record]
-    times: list[float]
+    times: list[float] = field(init=False)
+
+    def __post_init__(self) -> None:
+        self.times = [e["timing"]["presentedSeconds"] for e in self.events]
+
+    def timing_report(self) -> Record:
+        result = {"source": self.display["timingSource"], "transitions": len(self.events)}
+        if self.events:
+            delays = sorted(
+                1000 * (t - e["timing"]["requestedSeconds"])
+                for t, e in zip(self.times, self.events, strict=True)
+            )
+            result.update(
+                request_p95_ms=delays[(95 * len(delays) - 1) // 100], request_max_ms=delays[-1]
+            )
+        return result
 
     def shown(self, host: float) -> Record | None:
         i = bisect_right(self.times, host)
@@ -35,8 +50,10 @@ def _display(header: Record, session: str) -> None:
         number(header[key])
     for key in ("widthPixels", "heightPixels"):
         integer(header[key])
-    if type(header["captureTimestampsOnHostClock"]) is not bool:
-        raise ValueError("missing clock")
+    if header.get("timingSource") != "metal-presented-time-v1":
+        raise ValueError("expected confirmed display timestamps, record this session again")
+    if header["captureTimestampsOnHostClock"] is not True:
+        raise ValueError("camera and targets need a shared clock")
     for key in ("widthPoints", "widthPixels", "heightPixels", "symbolPoints"):
         if number(header[key]) <= 0:
             raise ValueError("invalid display size")
@@ -44,8 +61,25 @@ def _display(header: Record, session: str) -> None:
         raise ValueError("invalid display inset")
 
 
-def _event(event: Record, previous: list[Record]) -> None:
+def _timing(event: Record, previous: list[Record]) -> float:
     t = number(event["hostSeconds"])
+    timing = event.get("timing")
+    if not isinstance(timing, dict):
+        raise ValueError("missing target presentation")
+    request = number(timing["requestedSeconds"])
+    shown = number(timing["presentedSeconds"])
+    received = number(timing["confirmedSeconds"])
+    if not 0 <= t <= request <= shown <= received or shown <= 0 or received - request > 2:
+        raise ValueError("invalid target presentation")
+    if previous:
+        last = previous[-1]["timing"]
+        if request < last["confirmedSeconds"] or shown <= last["presentedSeconds"]:
+            raise ValueError("overlapping display requests")
+    return t
+
+
+def _event(event: Record, previous: list[Record]) -> None:
+    t = _timing(event, previous)
     target = event["target"]
     if integer(target["index"]) != len(previous) // 2 or target["orientation"] not in _DIRECTIONS:
         raise ValueError("invalid target")
@@ -59,7 +93,11 @@ def _event(event: Record, previous: list[Record]) -> None:
         raise ValueError("invalid target time or count")
     if len(previous) % 2 == 0:
         if kind != "shown" or (
-            previous and (previous[-1]["kind"] == "ended" or t < previous[-1]["hostSeconds"] + 0.7)
+            previous
+            and (
+                previous[-1]["kind"] == "ended"
+                or t < previous[-1]["timing"]["presentedSeconds"] + 0.7
+            )
         ):
             raise ValueError("invalid target start")
     else:
@@ -68,9 +106,12 @@ def _event(event: Record, previous: list[Record]) -> None:
 
 def _finish(event: Record, start: Record) -> None:
     kind = event["kind"]
-    if event["target"] != start["target"] or event["hostSeconds"] < start["hostSeconds"]:
+    if (
+        event["target"] != start["target"]
+        or event["hostSeconds"] < start["timing"]["presentedSeconds"]
+    ):
         raise ValueError("invalid target interval")
-    expired = event["hostSeconds"] >= start["hostSeconds"] + 5
+    expired = event["hostSeconds"] >= start["timing"]["presentedSeconds"] + 5
     if kind not in ("interrupted", "ended", "timeout" if expired else "answered"):
         raise ValueError("invalid target finish")
 
@@ -101,6 +142,8 @@ def targets(folder: Path, end: Record, first: float, last: float) -> Targets | N
             raise ValueError("invalid target log")
     if not ended or header is None or digest.hexdigest() != end["targetsSHA256"]:
         raise ValueError("invalid target checksum or missing end")
-    if events and (events[1]["hostSeconds"] < first or events[-2]["hostSeconds"] > last):
+    if events and (
+        events[1]["hostSeconds"] < first or events[-2]["timing"]["presentedSeconds"] > last
+    ):
         raise ValueError("target outside capture")
-    return Targets(header, events, [v["hostSeconds"] for v in events])
+    return Targets(header, events)

@@ -34,6 +34,10 @@ private final class FixationController: NSObject, NSApplicationDelegate {
     private var session: FixationSession
     private var lastKeyWindow: Double
     private let view = FixationView()
+    private let renderer: TargetRenderer
+    private var gate = PresentationGate()
+    private var closing = false
+    private var warming: Double?
     private let window: NSWindow
     private var activity: NSObjectProtocol?
 
@@ -43,20 +47,25 @@ private final class FixationController: NSObject, NSApplicationDelegate {
             let display = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID,
             let mode = CGDisplayCopyDisplayMode(display)
         else { throw RecorderError.file("no screen for the targets") }
+        guard run.usesHostClock else {
+            throw RecorderError.file("target recording requires host-clock camera timestamps")
+        }
+        renderer = try TargetRenderer()
         let millimeters = CGDisplayScreenSize(display)
         initialDisplay = FixationDisplay(
             id: display, frame: screen.frame, topInset: screen.safeAreaInsets.top,
             pixels: CGSize(width: mode.pixelWidth, height: mode.pixelHeight), modeID: mode.ioDisplayModeID)
         self.run = run
-        view.topInset = screen.safeAreaInsets.top
+        view.layer = renderer.layer
+        view.wantsLayer = true
         log = try TargetLog(
             directory: directory,
             session: TargetSession(
                 sessionID: run.sessionID, displayName: screen.localizedName, widthPoints: screen.frame.width,
                 heightPoints: screen.frame.height,
-                topInsetPoints: view.topInset, widthPixels: mode.pixelWidth, heightPixels: mode.pixelHeight,
+                topInsetPoints: initialDisplay.topInset, widthPixels: mode.pixelWidth, heightPixels: mode.pixelHeight,
                 widthMillimeters: millimeters.width, heightMillimeters: millimeters.height,
-                symbolPoints: FixationView.symbolPoints, captureTimestampsOnHostClock: run.usesHostClock))
+                symbolPoints: TargetRenderer.symbolPoints, captureTimestampsOnHostClock: run.usesHostClock))
         var generator = SystemRandomNumberGenerator()
         let now = hostSeconds()
         session = FixationSession(targets: FixationPlan.targets(count: targets, using: &generator), start: now)
@@ -75,6 +84,11 @@ private final class FixationController: NSObject, NSApplicationDelegate {
         window.makeFirstResponder(view)
         NSApp.activate()
         NSCursor.hide()
+        renderer.layer.drawableSize = initialDisplay.pixels
+        warming = hostSeconds()
+        do { try renderer.prepare(view: view) { [weak self] in self?.initialBackground() } } catch {
+            end(failure: error.localizedDescription)
+        }
         activity = ProcessInfo.processInfo.beginActivity(
             options: [.idleDisplaySleepDisabled, .userInitiated], reason: "A recording with fixation targets")
         let timer = Timer(
@@ -83,9 +97,23 @@ private final class FixationController: NSObject, NSApplicationDelegate {
         RunLoop.main.add(timer, forMode: .common)
     }
 
+    private func initialBackground() {
+        do {
+            try renderer.present(nil, size: view.bounds.size, inset: 0) { [weak self] time in
+                guard let self, let start = self.warming else { return }
+                let timing = TargetTiming(
+                    requestedSeconds: start, presentedSeconds: time, confirmedSeconds: hostSeconds())
+                guard timing.valid(after: start) else { self.end(failure: "The initial display failed.") }
+                self.warming = nil
+                self.session.startPause(at: time)
+            }
+        } catch { end(failure: error.localizedDescription) }
+    }
+
     /// A quit from the Dock ends the recording as the Escape key does.
     func applicationShouldTerminate(_: NSApplication) -> NSApplication.TerminateReply {
-        end()
+        requestEnd()
+        return .terminateLater
     }
 
     func applicationDidChangeScreenParameters(_: Notification) {
@@ -111,42 +139,85 @@ private final class FixationController: NSObject, NSApplicationDelegate {
             end(failure: "The fixation window changed.")
         }
         let now = hostSeconds()
+        if let started = warming ?? gate.pending?.requested {
+            if now - started > TargetTiming.limit { end(failure: "No display confirmation.") }
+            if !window.isKeyWindow { gate.interrupt() }
+            if !run.window.contains(now) { closing = true }
+            return
+        }
+        if closing || session.isFinished {
+            requestEnd()
+            return
+        }
+        advance(now)
+    }
+
+    private func advance(_ now: Double) {
         switch run.window.action(at: now, isKeyWindow: window.isKeyWindow) {
-        case .end: end()
+        case .end: requestEnd()
         case .interrupt:
-            record(session.interrupt(at: now))
-            if session.isFinished { end() }
+            submit(session.interrupt(at: now))
             if now - lastKeyWindow >= Self.keyWindowSeconds {
-                end(failure: "the target window was not the key window for \(Self.keyWindowSeconds) s")
+                end(failure: "the target window lost the keyboard")
             }
         case .advance:
             lastKeyWindow = now
-            record(session.tick(at: now))
+            submit(session.tick(at: now))
         }
-        if session.isFinished { end() }
     }
 
-    /// No orientation is the Escape key, which ends the recording.
     private func key(_ orientation: Orientation?, at time: Double) {
-        guard let orientation, run.window.contains(hostSeconds()) else { end() }
-        record(session.answer(orientation, at: time))
-        if session.isFinished { end() }
+        guard let orientation, run.window.contains(hostSeconds()) else {
+            requestEnd()
+            return
+        }
+        guard !closing, warming == nil, window.isKeyWindow else { return }
+        if gate.pending != nil {
+            gate.key(orientation, at: time)
+            return
+        }
+        submit(session.answer(orientation, at: time))
     }
 
-    private func record(_ event: TargetEvent?) {
+    private func submit(_ event: TargetEvent?) {
         guard let event else { return }
         do {
+            let submission = try gate.submit(event, at: hostSeconds())
+            let inset = initialDisplay.topInset
+            try renderer.present(session.visible, size: view.bounds.size, inset: inset) { [weak self] time in
+                self?.presented(submission, at: time)
+            }
+        } catch { end(failure: error.localizedDescription) }
+    }
+
+    private func presented(_ submission: TargetSubmission, at time: Double) {
+        let key = gate.queuedKey
+        let interrupted = gate.lostFocus || !window.isKeyWindow
+        let now = hostSeconds()
+        do {
+            let event = try gate.confirm(submission, at: time, received: now)
+            session.presented(event, at: time)
             try log.append(event)
-        } catch {
-            print("FAIL: \(error.localizedDescription)")
-            exit(1)
+        } catch { end(failure: error.localizedDescription) }
+        if closing || session.isFinished || !run.window.contains(now) {
+            requestEnd()
+            return
         }
-        view.target = session.visible
+        if interrupted {
+            submit(session.interrupt(at: now))
+        } else if let key {
+            submit(session.answer(key.0, at: key.1))
+        }
+    }
+
+    private func requestEnd() {
+        closing = true
+        guard gate.pending == nil, warming == nil else { return }
+        if let event = session.finish(at: hostSeconds()) { submit(event) } else { end() }
     }
 
     private func end(failure: String? = nil) -> Never {
         let reason = failure ?? (displayMatches ? nil : "The fixation display changed.")
-        record(session.finish(at: hostSeconds()))
         window.orderOut(nil)
         do {
             let digest = try log.close()
@@ -163,43 +234,9 @@ private final class KeyWindow: NSWindow {
     override var canBecomeKey: Bool { true }
 }
 
-/// Draws a Landolt ring: a ring with a gap on one side. The gap is readable only when the user fixates the symbol.
 private final class FixationView: NSView {
-    /// Design value: the outer diameter. The line and the gap are one fifth of it.
-    static let symbolPoints = 28.0
-
-    var target: FixationTarget? { didSet { needsDisplay = true } }
-    /// The height of the camera housing at the top of the screen. No target is behind it.
-    var topInset = 0.0
-    /// An arrow key or Escape, with the time of the key press on the host clock.
     var onKey: ((Orientation?, Double) -> Void)?
-
     override var acceptsFirstResponder: Bool { true }
-    override var isFlipped: Bool { true }
-
-    override func draw(_: NSRect) {
-        let background = NSColor(white: 0.5, alpha: 1)
-        background.setFill()
-        bounds.fill()
-        guard let target else { return }
-        let center = CGPoint(x: target.x * bounds.width, y: topInset + target.y * (bounds.height - topInset))
-        let unit = Self.symbolPoints / 5
-        let ring = NSBezierPath(
-            ovalIn: CGRect(x: center.x - 2 * unit, y: center.y - 2 * unit, width: 4 * unit, height: 4 * unit))
-        ring.lineWidth = unit
-        NSColor.black.setStroke()
-        ring.stroke()
-        // The gap goes from the center through the line. The view is flipped, so up is a smaller y.
-        let gap: CGRect =
-            switch target.orientation {
-            case .up: CGRect(x: center.x - unit / 2, y: center.y - 3 * unit, width: unit, height: 3 * unit)
-            case .down: CGRect(x: center.x - unit / 2, y: center.y, width: unit, height: 3 * unit)
-            case .left: CGRect(x: center.x - 3 * unit, y: center.y - unit / 2, width: 3 * unit, height: unit)
-            case .right: CGRect(x: center.x, y: center.y - unit / 2, width: 3 * unit, height: unit)
-            }
-        background.setFill()
-        gap.fill()
-    }
 
     override func keyDown(with event: NSEvent) {
         // The key codes of the arrow keys and of Escape. Each other key has no effect.
