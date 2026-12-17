@@ -46,18 +46,19 @@ extension SyntheticRig {
         let window = RecordingWindow(start: hostSeconds(), seconds: Double(seconds))
         let sink = try RecordingSink(directory: directory, window: window)
         let start = hostSeconds()
-        var earliest = start
+        var deadline = start
+        let period = VirtualCamera.frameDuration.seconds
         for index in 0..<(seconds * 30) {
             try autoreleasepool {
                 let time = CMTime(value: Int64(index), timescale: 30)
                 let buffer = try pool.take()
                 try SyntheticSource.paint(buffer, token: UInt32(index))
                 // Never deliver a burst to compensate for a late wake-up or buffer allocation.
-                let delay = earliest - hostSeconds()
+                let delay = deadline - hostSeconds()
                 if delay > 0 { Thread.sleep(forTimeInterval: delay) }
                 if let error = sink.error { throw error }
                 let arrival = hostSeconds()
-                earliest = arrival + VirtualCamera.frameDuration.seconds
+                deadline = max(deadline + period, arrival + period / 2)
                 sink.enqueue(buffer, time: time, arrival: arrival, effects: [:])
             }
         }
@@ -65,6 +66,7 @@ extension SyntheticRig {
         let elapsed = hostSeconds() - start
         let report = try FrameStreamReader(directory: directory).verify()
         print("Generated frames \(report.frames), storage seconds \(elapsed), stored bytes \(sink.writer.storedBytes)")
+        print(String(format: "Actual submission rate %.3f FPS", Double(report.frames) / elapsed))
         print(report.captureReport)
         guard report.usable, report.frames == seconds * 30 else { throw LocalFailure("Synthetic capture failed.") }
         print("PASS")

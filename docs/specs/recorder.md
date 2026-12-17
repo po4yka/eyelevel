@@ -149,7 +149,7 @@ The launch argument `--record <directory> <seconds>` starts the host without a w
 
 #### Scenario: exercise the writer without a camera
 
-- Run the host with `--synthetic-record <new local directory under data/> <whole seconds>`. A paced 720p pattern enters the recording sink. Compare the frame count, timestamps and decoded bytes after the last write. Prepare each buffer before the delivery deadline. Space the submissions by at least one frame period even after a delayed wake-up. Presentation timestamps are simulated. Storage duration is measured. The patterns do not establish the compression ratio of a face recording.
+- Run the host with `--synthetic-record <new local directory under data/> <whole seconds>`. A paced 720p pattern enters the recording sink. Compare the frame count, timestamps and decoded bytes after the last write. Prepare each buffer before the delivery deadline. Use a fixed clock for the deadlines. After a late wake-up, allow at most half a frame period of correction on the next interval. Report the wall-clock rate separately. Presentation timestamps are simulated. Storage duration is measured. The patterns do not establish the compression ratio of a face recording.
 - Test: the camera-free recording check in CI.
 
 #### Scenario: record at capture resolution
