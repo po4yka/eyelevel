@@ -47,13 +47,22 @@ for batch in batches(samples, 16, prepare_eyes):
 
 ### Requirement: preserve auxiliary frame identity and uncertainty
 
-Use `manifest.json` with a relative movie path, clip ID, group day, intent, split, time base, the SHA-256 of the movie, and `files`: the SHA-256 of each of `frames.csv`, `eyes.npy`, `quality.npz` and `mesh.npz`. The clip ID is the movie stem. Read the revised `frames.csv`, `eyes.npy`, `quality.npz` and the timestamps in `mesh.npz` beside each movie. Keep raw labels and the patch transform on each frame. The reader checks all five checksums before it reads a clip. A checksum shows that a file changed after the manifest got its value. It does not show that the derived data agrees with the movie.
+Use `manifest.json` with a relative movie path, clip ID, group day, intent, split, time base, the SHA-256 of the movie, and `files`: the SHA-256 of each of `frames.csv`, `eyes.npy`, `quality.npz` and `mesh.npz`. The clip ID is the movie stem. Read the revised `frames.csv`, `eyes.npy`, `quality.npz` and the timestamps in `mesh.npz` beside each movie. Keep raw labels and the patch transform on each frame. The reader checks all listed checksums before it reads a clip. A checksum shows that a file changed after the manifest got its value. It does not show that the derived data agrees with the movie.
 
 #### Scenario: process a clip with missing labels
 
 - Given an unknown eye state and a missing patch, keep the sample in the sequence. Return the patch mask and NaN for missing iris coordinates. Keep `direction_known` separate from the blink flag.
 - Return float32 luma codes divided by 255 in time, right and left eye, row and column order. Keep the original transfer function. Times are relative to the anchor in seconds. The first frame of a stream has no previous interval.
 - Test: `test_sequences`
+
+#### Scenario: use reviewed iris centers as auxiliary targets
+
+- To apply a review, put the rows for one clip in `centers.csv` beside its movie. Add the SHA-256 of this file to the `files` object for that clip. The reader uses only files in the manifest. Keep the header in this order: `session,frame,seconds,right_action,right_iris_x,right_iris_y,left_action,left_iris_x,left_iris_y`.
+- Use the clip ID, the zero-based frame index and the presentation time in seconds. Reject duplicate frames, incorrect identity, time errors above one microsecond, invalid actions and invalid coordinates.
+- Both `keep` (confirmed detector center) and `replace` (manual center) supply source pixel coordinates. Invert the patch transform for each eye. Subtract (47.5, 31.5) from the patch coordinates and divide by 64. Reject a missing patch, a singular transform or a center outside the patch. For `exclude`, leave both fields empty.
+- Keep raw labels in the frame and the review row in `labels["iris_review"]`. Use `prepare_eyes` to get the effective `iris_uv` targets. Use `iris_valid` for the iris loss and `valid` for the pixels. An excluded eye has a false iris mask and NaN coordinates. A blink, blink transition or sustained narrowing blocks both centers. Keep the frames in the window.
+- Set `direction_known` to false for reviewed frames. The review does not verify the original direction. Other frames retain the original targets. The split remains `auxiliary_only`.
+- Tests: `test_review_targets`, `test_review_damage`, `test_review_integrity`
 
 #### Scenario: reject inconsistent sources
 

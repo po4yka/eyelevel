@@ -12,6 +12,7 @@ import numpy as np
 
 from .core import Array, Cadence, Dataset, Frame, Source, Stream
 from .files import Record, child, document, local, number
+from .iris_review import apply_review, read_review
 
 # The manifest has one SHA-256 for the movie and one for each file that the reader loads beside it.
 _DERIVED = {"frames.csv", "eyes.npy", "quality.npz", "mesh.npz"}
@@ -60,6 +61,8 @@ def _labels(directory: Path) -> Iterator[Record]:
             for side in ("left", "right")
             for field in ("x", "y", "u", "v", "diameter_px")
         )
+        if {"iris_review", "left_review_uv", "right_review_uv"}.intersection(keys):
+            raise ValueError("reserved iris review field")
         if not required.issubset(keys) or len(set(keys)) != len(keys):
             raise ValueError("invalid frame header")
         for row in reader:
@@ -144,6 +147,11 @@ def _read(stream: Stream, movie: Path, scale: Fraction, digests: Record) -> Iter
             if hashlib.file_digest(src, "sha256").hexdigest() != digest:
                 raise ValueError(f"{name} checksum mismatch")
     eyes, pts, valid, matrices = _arrays(movie.parent)
+    reviews = (
+        read_review(child(movie.parent, "centers.csv"), stream.session, pts, scale)
+        if "centers.csv" in digests
+        else {}
+    )
     previous = None
     cadence = Cadence()
     for i, (tick, row) in enumerate(zip(pts, _labels(movie.parent), strict=True)):
@@ -159,6 +167,8 @@ def _read(stream: Stream, movie: Path, scale: Fraction, digests: Record) -> Iter
             raise ValueError("invalid eye pixels")
         _validate(row, stream.intent, valid[i])
         row["patch_to_frame"] = matrices[i]
+        if i in reviews:
+            apply_review(row, reviews[i])
         delta = None if previous is None else time - previous
         reset = cadence.gap(delta, row["gap_before"])
         yield Frame(stream, i, time, delta, reset, (eyes[i],), row)
@@ -178,7 +188,7 @@ def auxiliary(root: Path) -> Dataset:
         scale = Fraction(entry["time_base"])
         digest = entry["sha256"]
         files = entry["files"]
-        if not isinstance(files, dict) or set(files) != _DERIVED:
+        if not isinstance(files, dict) or set(files) not in (_DERIVED, _DERIVED | {"centers.csv"}):
             raise ValueError("invalid clip files")
         # The arrays beside a movie have no clip name: a second clip would read the same files.
         if scale <= 0 or digest in hashes or movie.parent in folders or movie.stem != entry["id"]:
