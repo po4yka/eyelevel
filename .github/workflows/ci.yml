@@ -91,6 +91,7 @@ jobs:
           host=.build/TestData/Build/Products/Debug/Eyelevel.app/Contents/MacOS/Eyelevel
           root=$(mktemp -d)
           mkdir "$root/data"
+          (cd Training && uv run --locked python -m eyelevel_data.scenarios plan head --split train --rounds 10 --seed 4294967295 --host "../$host" > "$root/head.json")
           "$host" --synthetic-record "$root/data/recording" 2
           "$host" --verify "$root/data/recording"
           (cd Training && uv run --locked python -m eyelevel_data.recovery "$root/data/recording/prefix-30.json")

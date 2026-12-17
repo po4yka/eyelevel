@@ -1,0 +1,64 @@
+# Guided recording scenarios
+
+## Intent
+
+Repeat a task with one camera at a time. Review the steps before capture. Keep the instructions with the frames so that an operator can check coverage and repeat a session.
+
+## Invariants
+
+- One session has one camera, one plan and one split. Start a new session to change any of them.
+- The recorder never shows the camera image. Plan and rehearsal modes never request camera access or write a recording.
+- An instruction gives no evidence of gaze direction, head angle, speech, eyelid state or occlusion. Only a correct fixation answer can supply a candidate [fixation](fixations.md).
+- Use the [recorder](recorder.md) clock, display checks, storage limits and checksums for all steps. Do not label frames during a break.
+
+## Non-goals
+
+The scenarios do not verify compliance, record sound, measure lens position or replace real call recordings. They do not implement off-screen targets, smooth pursuit or changes of screen brightness.
+
+## Run a session
+
+Build the host as in [the recorder guide](recorder.md). Run these commands from Training. The first two commands use the local Debug build. Use `--host` to select another executable. Only the third command starts capture. It requires the current build in /Applications/Eyelevel.app. The launcher checks the plan with that build before camera selection.
+
+```sh
+uv run --locked python -m eyelevel_data.scenarios plan pilot --split train --seed 42
+uv run --locked python -m eyelevel_data.scenarios rehearse pilot --split train --seed 42
+uv run --locked python -m eyelevel_data.scenarios record pilot --split train --seed 42 --seconds 90
+uv run --locked python -m eyelevel_data.scenarios check "$CATALOG"
+```
+
+Use the catalog path that the recorder prints for CATALOG. Select a camera at the prompt or supply its exact ID with `--camera`. The format, profile, lighting, zoom, distance and display corner options are the same as for [gaze capture](fixations.md#record-and-measure). Allow time for instructions, answers and rest. The recorder rejects a limit that cannot fit even the timed steps and minimum pauses. A longer limit does not guarantee completion.
+
+The native commands are `--plan-scenario NAME`, `--rehearse-scenario NAME` and `--record DIRECTORY SECONDS --scenario NAME`. Supply `--split` in all three modes. Do not combine a scenario with `--targets`. Use a 32-bit unsigned seed and 1 to 10 rounds. Both default to 1.
+
+## Requirement: repeat the same instructions
+
+| Name | One round | Allowed split |
+|---|---|---|
+| pilot | Nine positions with a level head | train, validation, test, evaluator |
+| grid | The complete recorder grid with a level head | train, validation, test, evaluator |
+| fine | Two groups of nine small offsets near the top center and the center of the display | evaluator |
+| head | Repeat the pilot positions with the head level, left, right, down and up | train, validation, test, evaluator |
+| eyelids | At each vertical grid position, hold the eyes open, blink, then squint. Repeat with the head level, down and up | train |
+| camera | Look at the lens, then speak while looking at the lens. Repeat with five head poses and natural motion | train |
+| occlusions | Move a hand, cup, microphone and hair across the eye area in separate steps | train, validation, test |
+| free | Look around without a target | test |
+
+#### Scenario: inspect and repeat a plan
+
+The host returns version 1, name, split, seed, rounds and all steps in order. Each step gives a block, task, head pose, duration in seconds and a target with a zero-based index. Zero seconds selects an arrow answer with the recorder timeout. The host uses SplitMix64 to shuffle each grid and select the gaps. The two readers regenerate the plan and reject a different order, position, pose or task. The catalog split must match the plan. Tests: `reproduciblePlans`, `test_plan_integrity`, `test_guided_fixations` and the CI host plan check.
+
+## Requirement: control the session
+
+#### Scenario: rest or stop
+
+The full-screen window shows the block number, instruction, pose and input method. Press Space to start a block. Press Space during a step to pause after that step. Press Space to resume. The prompt disappears before the usual pause. A loss of focus interrupts the current step. Resume from the next prompt when focus returns. The camera and deadline continue through the prompts. Escape stops the session. Tests: `blockPause`, `guideLayout` and the manual rehearsal command above.
+
+#### Scenario: separate timed tasks from answers
+
+The recorder shows a ring for the eyelid tasks and a neutral surface for the other timed tasks. For a neutral surface the target only identifies the step. The interval starts at the confirmed Metal presentation. Arrow keys have no effect. A completed interval ends with `completed`. Reject an early completion or an answer during a timed step. Tests: `timedInstructions`, `scenarioLog`, `test_eyelid_interval`, `test_neutral_task`.
+
+## Requirement: check coverage independently of file integrity
+
+#### Scenario: inspect a partial recording
+
+The target log header stores the full plan in `scenario`. The camera metadata counts all planned steps. The check reads all frames, verifies the log and reports counts by block. It exits with an error on capture gaps, missing steps, missing frames, incorrect answers, timeouts, interruptions or early stops. A valid partial stream retains its catalog. Repeat with the same options in a new session. A complete report only confirms the recorded intervals and answers. Tests: `test_guided_fixations`, `test_neutral_task`, `test_eyelid_interval`.

@@ -23,9 +23,8 @@ final class TargetTimingCheck: NSObject, NSApplicationDelegate {
         self.renderer = renderer
         let frame = NSRect(x: 0, y: 0, width: 320, height: 200)
         window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
-        let view = NSView(frame: frame)
-        view.layer = renderer.layer
-        view.wantsLayer = true
+        let view = FixationView(frame: frame)
+        view.install(renderer.layer)
         window.contentView = view
         window.center()
     }
@@ -36,8 +35,10 @@ final class TargetTimingCheck: NSObject, NSApplicationDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + TargetTiming.limit) { [self] in
             if transitions == 0 { Self.fail("No initial display confirmation.") }
         }
-        guard let view = window.contentView else { Self.fail("No target view.") }
-        do { try renderer.prepare(view: view) { [self] in advance() } } catch { Self.fail(error.localizedDescription) }
+        guard let view = window.contentView as? FixationView else { Self.fail("No target view.") }
+        do { try renderer.prepare(view: view.surface) { [self] in advance() } } catch {
+            Self.fail(error.localizedDescription)
+        }
     }
 
     private func advance() {

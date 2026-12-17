@@ -13,7 +13,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from .core import Source
-from .files import child, document, local
+from .files import Record, child, document, local
 from .recorder import _scan, recordings
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -71,6 +71,12 @@ class Plan:
     lighting: str | None = None
     distance: float | None = None
     corners: list[float] | None = None
+    scenario: Record | None = None
+
+    def task(self) -> list[str]:
+        if not self.scenario:
+            return ["--targets", str(self.count)]
+        return scenario_options(self.scenario, "--scenario")
 
     def options(self) -> list[str]:
         values = []
@@ -88,6 +94,19 @@ class Plan:
             if value is not None:
                 values.extend([name, str(value)])
         return values
+
+
+def scenario_options(plan: Record, flag: str) -> list[str]:
+    return [
+        flag,
+        plan["name"],
+        "--split",
+        plan["split"],
+        "--seed",
+        str(plan["seed"]),
+        "--rounds",
+        str(plan["rounds"]),
+    ]
 
 
 def capture(folder: Path, camera: str, mode: str, plan: Plan) -> None:
@@ -108,8 +127,7 @@ def capture(folder: Path, camera: str, mode: str, plan: Plan) -> None:
         "--record",
         str(folder),
         str(seconds),
-        "--targets",
-        str(count),
+        *plan.task(),
         "--camera",
         camera,
         "--format",
@@ -133,14 +151,19 @@ def record(split: str, camera: str | None, mode: str, plan: Plan) -> Path:
     day = date.today()
     folder = child(base, f"{day}-{split}-{uuid4().hex[:8]}")
     folder.mkdir(mode=0o700)
-    print(f"Recording in {folder}. Look at the ring, hold, then press the gap arrow.", flush=True)
+    guide = (
+        "Follow the instructions on screen." if plan.scenario else "Hold, then press the gap arrow."
+    )
+    print(f"Recording in {folder}. {guide}", flush=True)
     capture(folder, camera, mode, plan)
     if day != date.today():
         raise ValueError("session crossed midnight, repeat on one local day")
     paths = list(folder.glob("*/*/index.jsonl"))
     if len(paths) != 1:
         raise ValueError("expected one camera stream")
-    end, _ = _scan(paths[0].parent)
+    end, log = _scan(paths[0].parent)
+    if not log or log.display.get("scenario") != plan.scenario:
+        raise ValueError("wrong recording scenario")
     metadata = end.get("camera")
     if not metadata or metadata["synthetic"]:
         raise ValueError("expected physical camera metadata from the current recorder")
@@ -158,6 +181,8 @@ def record(split: str, camera: str | None, mode: str, plan: Plan) -> Path:
         "mode": metadata["mode"]["configuration"],
         "planned_targets": plan.count,
     }
+    if plan.scenario:
+        entry["intent"] = plan.scenario["name"]
     catalog = child(folder, "catalog.json")
     with catalog.open("x") as output:
         os.fchmod(output.fileno(), 0o600)

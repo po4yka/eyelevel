@@ -3,15 +3,15 @@ import AppKit
 /// The recording with fixation targets: a window on the complete screen with the menu bar shows one symbol at a time, and the arrow keys give the answers (DATA_AND_TRAINING.md section 3.1).
 /// The window shows no camera image.
 enum FixationRecording {
-    static func run(_ run: RecordingRun, session: URL, targets: Int) -> Never {
+    static func run(_ run: RecordingRun?, session: URL?, targets: Int, scenario: RecordingScenario?) -> Never {
         MainActor.assumeIsolated {
             let application = NSApplication.shared
             application.setActivationPolicy(.regular)
             do {
                 let controller = try FixationController(
-                    run: run, directory: session, targets: targets)
+                    run: run, directory: session, targets: targets, scenario: scenario)
                 application.delegate = controller
-                application.run()
+                withExtendedLifetime(controller) { application.run() }
             } catch {
                 print("FAIL: \(error.localizedDescription)")
                 exit(1)
@@ -29,25 +29,27 @@ private final class FixationController: NSObject, NSApplicationDelegate {
     private static let keyWindowSeconds = 10.0
 
     private let initialDisplay: FixationDisplay
-    private let run: RecordingRun
-    private let log: TargetLog
+    private let run: RecordingRun?
+    private let interval: RecordingWindow
+    private let log: TargetLog?
     private var session: FixationSession
     private var lastKeyWindow: Double
     private let view = FixationView()
     private let renderer: TargetRenderer
     private var gate = PresentationGate()
     private var closing = false
+    private var stoppedEarly = false
     private var warming: Double?
     private let window: NSWindow
     private var activity: NSObjectProtocol?
 
-    init(run: RecordingRun, directory: URL, targets: Int) throws {
+    init(run: RecordingRun?, directory: URL?, targets: Int, scenario: RecordingScenario?) throws {
         // The first screen has the menu bar. `NSScreen.main` is the screen of the key window, which can be a different application.
         guard let screen = NSScreen.screens.first,
             let display = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID,
             let mode = CGDisplayCopyDisplayMode(display)
         else { throw RecorderError.file("no screen for the targets") }
-        guard run.usesHostClock else {
+        guard run?.usesHostClock != false else {
             throw RecorderError.file("target recording requires host-clock camera timestamps")
         }
         renderer = try TargetRenderer()
@@ -56,26 +58,39 @@ private final class FixationController: NSObject, NSApplicationDelegate {
             id: display, frame: screen.frame, topInset: screen.safeAreaInsets.top,
             pixels: CGSize(width: mode.pixelWidth, height: mode.pixelHeight), modeID: mode.ioDisplayModeID)
         self.run = run
-        view.layer = renderer.layer
-        view.wantsLayer = true
-        log = try TargetLog(
-            directory: directory,
-            session: TargetSession(
-                sessionID: run.sessionID, displayName: screen.localizedName, widthPoints: screen.frame.width,
-                heightPoints: screen.frame.height,
-                topInsetPoints: initialDisplay.topInset, widthPixels: mode.pixelWidth, heightPixels: mode.pixelHeight,
-                widthMillimeters: millimeters.width, heightMillimeters: millimeters.height,
-                symbolPoints: TargetRenderer.symbolPoints, captureTimestampsOnHostClock: run.usesHostClock))
+        interval = run?.window ?? RecordingWindow(start: hostSeconds(), seconds: 86400)
+        view.install(renderer.layer)
+        if let run, let directory {
+            log = try TargetLog(
+                directory: directory,
+                session: TargetSession(
+                    sessionID: run.sessionID, scenario: scenario, displayName: screen.localizedName,
+                    widthPoints: screen.frame.width,
+                    heightPoints: screen.frame.height,
+                    topInsetPoints: initialDisplay.topInset, widthPixels: mode.pixelWidth,
+                    heightPixels: mode.pixelHeight,
+                    widthMillimeters: millimeters.width, heightMillimeters: millimeters.height,
+                    symbolPoints: TargetRenderer.symbolPoints, captureTimestampsOnHostClock: run.usesHostClock))
+        } else {
+            log = nil
+        }
         var generator = SystemRandomNumberGenerator()
         let now = hostSeconds()
-        session = FixationSession(targets: FixationPlan.targets(count: targets, using: &generator), start: now)
+        session = FixationSession(
+            targets: scenario == nil ? FixationPlan.targets(count: targets, using: &generator) : [], start: now,
+            scenario: scenario)
         lastKeyWindow = now
         window = KeyWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
         super.init()
+        configureWindow()
+    }
+
+    private func configureWindow() {
         // Above the menu bar and the Dock, and on each Space, so that each target position is visible.
         window.level = .screenSaver
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         window.contentView = view
+        view.onSpace = { [weak self] in self?.space() }
         view.onKey = { [weak self] in self?.key($0, at: $1) }
     }
 
@@ -86,7 +101,7 @@ private final class FixationController: NSObject, NSApplicationDelegate {
         NSCursor.hide()
         renderer.layer.drawableSize = initialDisplay.pixels
         warming = hostSeconds()
-        do { try renderer.prepare(view: view) { [weak self] in self?.initialBackground() } } catch {
+        do { try renderer.prepare(view: view.surface) { [weak self] in self?.initialBackground() } } catch {
             end(failure: error.localizedDescription)
         }
         activity = ProcessInfo.processInfo.beginActivity(
@@ -134,7 +149,7 @@ private final class FixationController: NSObject, NSApplicationDelegate {
     }
 
     @objc private func tick() {
-        if let failure = run.failure { end(failure: failure) }
+        if let failure = run?.failure { end(failure: failure) }
         if window.screen != NSScreen.screens.first || window.frame != initialDisplay.frame {
             end(failure: "The fixation window changed.")
         }
@@ -142,7 +157,7 @@ private final class FixationController: NSObject, NSApplicationDelegate {
         if let started = warming ?? gate.pending?.requested {
             if now - started > TargetTiming.limit { end(failure: "No display confirmation.") }
             if !window.isKeyWindow { gate.interrupt() }
-            if !run.window.contains(now) { closing = true }
+            if !interval.contains(now) { closing = true }
             return
         }
         if closing || session.isFinished {
@@ -153,21 +168,38 @@ private final class FixationController: NSObject, NSApplicationDelegate {
     }
 
     private func advance(_ now: Double) {
-        switch run.window.action(at: now, isKeyWindow: window.isKeyWindow) {
+        switch interval.action(at: now, isKeyWindow: window.isKeyWindow) {
         case .end: requestEnd()
         case .interrupt:
+            session.pauseAfterStep()
             submit(session.interrupt(at: now))
             if now - lastKeyWindow >= Self.keyWindowSeconds {
                 end(failure: "the target window lost the keyboard")
             }
         case .advance:
             lastKeyWindow = now
+            if let step = session.prompt {
+                if let plan = session.scenario, view.guide.isHidden {
+                    view.prompt(step, plan: plan, recording: run != nil)
+                }
+                return
+            }
             submit(session.tick(at: now))
         }
     }
 
+    private func space() {
+        guard !closing, warming == nil, window.isKeyWindow, session.scenario != nil else { return }
+        if view.guide.isHidden {
+            session.pauseAfterStep()
+        } else {
+            view.guide.isHidden = true
+            session.resume(at: hostSeconds())
+        }
+    }
+
     private func key(_ orientation: Orientation?, at time: Double) {
-        guard let orientation, run.window.contains(hostSeconds()) else {
+        guard let orientation, interval.contains(hostSeconds()) else {
             requestEnd()
             return
         }
@@ -184,7 +216,7 @@ private final class FixationController: NSObject, NSApplicationDelegate {
         do {
             let submission = try gate.submit(event, at: hostSeconds())
             let inset = initialDisplay.topInset
-            try renderer.present(session.visible, size: view.bounds.size, inset: inset) { [weak self] time in
+            try renderer.present(session.symbol, size: view.bounds.size, inset: inset) { [weak self] time in
                 self?.presented(submission, at: time)
             }
         } catch { end(failure: error.localizedDescription) }
@@ -197,13 +229,14 @@ private final class FixationController: NSObject, NSApplicationDelegate {
         do {
             let event = try gate.confirm(submission, at: time, received: now)
             session.presented(event, at: time)
-            try log.append(event)
+            try log?.append(event)
         } catch { end(failure: error.localizedDescription) }
-        if closing || session.isFinished || !run.window.contains(now) {
+        if closing || session.isFinished || !interval.contains(now) {
             requestEnd()
             return
         }
         if interrupted {
+            session.pauseAfterStep()
             submit(session.interrupt(at: now))
         } else if let key {
             submit(session.answer(key.0, at: key.1))
@@ -211,6 +244,7 @@ private final class FixationController: NSObject, NSApplicationDelegate {
     }
 
     private func requestEnd() {
+        if !session.isFinished { stoppedEarly = true }
         closing = true
         guard gate.pending == nil, warming == nil else { return }
         if let event = session.finish(at: hostSeconds()) { submit(event) } else { end() }
@@ -220,6 +254,10 @@ private final class FixationController: NSObject, NSApplicationDelegate {
         let reason = failure ?? (displayMatches ? nil : "The fixation display changed.")
         window.orderOut(nil)
         do {
+            guard let run, let log else {
+                print(reason.map { "FAIL: " + $0 } ?? (stoppedEarly ? "Rehearsal stopped" : "Rehearsal complete"))
+                exit(reason == nil ? 0 : 1)
+            }
             let digest = try log.close()
             Recording.end(run, failure: reason, targetsSHA256: digest)
         } catch {
@@ -232,18 +270,4 @@ private final class FixationController: NSObject, NSApplicationDelegate {
 /// A window without a title bar does not accept keys by default.
 private final class KeyWindow: NSWindow {
     override var canBecomeKey: Bool { true }
-}
-
-private final class FixationView: NSView {
-    var onKey: ((Orientation?, Double) -> Void)?
-    override var acceptsFirstResponder: Bool { true }
-
-    override func keyDown(with event: NSEvent) {
-        // The key codes of the arrow keys and of Escape. Each other key has no effect.
-        let keys: [UInt16: Orientation?] = [123: .left, 124: .right, 125: .down, 126: .up, 53: nil]
-        // A key that the user holds is one answer.
-        guard !event.isARepeat, let key = keys[event.keyCode] else { return }
-        // The event has the time of the press since the start of the system. The handler can run later.
-        onKey?(key, hostSeconds() - (ProcessInfo.processInfo.systemUptime - event.timestamp))
-    }
 }

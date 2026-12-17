@@ -6,11 +6,22 @@ import Foundation
 enum Recording {
     static func record(arguments: [String]) -> Never {
         let all = CommandLine.arguments
-        let count = all.firstIndex(of: "--targets").map { all.dropFirst($0 + 1).first ?? "" }
+        let scenario: RecordingScenario?
+        do { scenario = try RecordingScenario.parse(all) } catch {
+            print("FAIL: \(error.localizedDescription)")
+            exit(2)
+        }
+        let count =
+            scenario.map { String($0.steps.count) }
+            ?? all.firstIndex(of: "--targets").map { all.dropFirst($0 + 1).first ?? "" }
         guard arguments.count >= 2, let limits = RecordingLimits(seconds: arguments[1], targets: count) else {
             print(
                 "usage: --record <directory> <seconds up to 86400> [--targets <count up to \(RecordingLimits.maxTargets)>]"
             )
+            exit(2)
+        }
+        if let scenario, limits.seconds <= scenario.minimumSeconds {
+            print("FAIL: allow more than \(scenario.minimumSeconds) seconds for the steps, answers and breaks")
             exit(2)
         }
         let request: CaptureRequest
@@ -24,6 +35,12 @@ enum Recording {
             print("FAIL: \(error.localizedDescription)")
             exit(2)
         }
+        start(request, directory: directory, limits: limits, scenario: scenario)
+    }
+
+    private static func start(
+        _ request: CaptureRequest, directory: URL, limits: RecordingLimits, scenario: RecordingScenario?
+    ) -> Never {
         let granted = DispatchSemaphore(value: 0)
         AVCaptureDevice.requestAccess(for: .video) { _ in granted.signal() }
         granted.wait()
@@ -33,7 +50,9 @@ enum Recording {
             let camera = try request.camera(in: request.devices())
             let session = try createSession(in: directory)
             let run = try RecordingRun(camera: camera, mode: request.mode, session: session, limits: limits)
-            if let targets = limits.targets { FixationRecording.run(run, session: session, targets: targets) }
+            if let targets = limits.targets {
+                FixationRecording.run(run, session: session, targets: targets, scenario: scenario)
+            }
             while run.window.contains(hostSeconds()) {
                 if let failure = run.failure { end(run, failure: failure) }
                 Thread.sleep(forTimeInterval: min(0.05, max(0, run.window.deadline - hostSeconds())))
@@ -83,7 +102,7 @@ enum Recording {
         }
         func count(_ test: (TargetEvent) -> Bool) -> Int { events.filter(test).count }
         print(
-            "targets: shown \(count { $0.kind == .shown }), correct answers \(count { $0.kind == .answered && $0.isCorrect }), "
+            "timed steps completed \(count { $0.kind == .completed }), steps started \(count { $0.kind == .shown }), correct answers \(count { $0.kind == .answered && $0.isCorrect }), "
                 + "wrong answers \(count { $0.kind == .answered && !$0.isCorrect }), without an answer \(count { $0.kind == .timeout || $0.kind == .ended }), "
                 + "interrupted \(count { $0.kind == .interrupted })"
         )

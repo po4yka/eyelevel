@@ -4,6 +4,7 @@ Use each term with one meaning only. Add a term here before you use it in a seco
 
 | Term | Meaning |
 |---|---|
+| Recording scenario | An ordered set of instructions for one camera session. A block contains steps with the same instruction and head pose |
 | Gaze target | The 3D point, in camera coordinates, that the output eyes must look at. The default gaze target is the camera target |
 | Camera target | The gaze target at the camera lens center, with the target offset applied to the direction |
 | Target offset | A small rotation of the direction from an eye to the camera lens center, stored in the profile as two angles. It corrects the perceived direction of eye contact |

@@ -17,7 +17,7 @@ struct FixationTarget: Codable, Equatable {
 struct TargetEvent: Codable, Equatable {
     enum Kind: String, Codable {
         /// `interrupted`: the window lost the keyboard with the symbol on the screen. `ended`: the recording ended with the symbol on the screen.
-        case shown, answered, timeout, interrupted, ended
+        case shown, answered, timeout, interrupted, ended, completed
     }
 
     let kind: Kind
@@ -58,6 +58,32 @@ enum FixationPlan {
 /// Decides what the screen shows. It has no clock: the caller gives the host time.
 struct FixationSession {
     private(set) var visible: FixationTarget?
+    let scenario: RecordingScenario?
+    private var releasedBlock = 0
+
+    var prompt: ScenarioStep? {
+        guard visible == nil, let step = nextStep, step.block != releasedBlock else { return nil }
+        return step
+    }
+
+    mutating func pauseAfterStep() { releasedBlock = 0 }
+
+    mutating func resume(at time: Double) {
+        guard let prompt else { return }
+        releasedBlock = prompt.block
+        startPause(at: time)
+    }
+
+    private var nextStep: ScenarioStep? {
+        guard let index = remaining.first?.index else { return nil }
+        return scenario?.steps[index]
+    }
+    var activeStep: ScenarioStep? {
+        guard let visible else { return nil }
+        return scenario?.steps[visible.index]
+    }
+    var symbol: FixationTarget? { activeStep?.task.showsRing == false ? nil : visible }
+    private var duration: Double { activeStep?.duration ?? FixationPlan.timeout }
     private var remaining: ArraySlice<FixationTarget>
     /// With a symbol: the time of the timeout. Without a symbol: the time to show the next one.
     private var changeAt: Double
@@ -65,8 +91,9 @@ struct FixationSession {
 
     var isFinished: Bool { visible == nil && remaining.isEmpty }
 
-    init(targets: [FixationTarget], start: Double) {
-        remaining = targets[...]
+    init(targets: [FixationTarget], start: Double, scenario: RecordingScenario? = nil) {
+        self.scenario = scenario
+        remaining = (scenario?.steps.map(\.target) ?? targets)[...]
         changeAt = start + FixationPlan.pause
     }
 
@@ -76,29 +103,30 @@ struct FixationSession {
     mutating func presented(_ event: TargetEvent, at time: Double) {
         if event.kind == .shown {
             shownAt = time
-            changeAt = time + FixationPlan.timeout
+            changeAt = time + duration
         } else {
             changeAt = time + FixationPlan.pause
         }
     }
 
     mutating func tick(at now: Double) -> TargetEvent? {
-        guard now >= changeAt else { return nil }
+        guard prompt == nil, now >= changeAt else { return nil }
         if let target = visible {
+            let timed = (activeStep?.seconds ?? 0) > 0
             visible = nil
             changeAt = now + FixationPlan.pause
-            return TargetEvent(kind: .timeout, hostSeconds: now, target: target)
+            return TargetEvent(kind: timed ? .completed : .timeout, hostSeconds: now, target: target)
         }
         guard let next = remaining.popFirst() else { return nil }
         visible = next
         shownAt = now
-        changeAt = now + FixationPlan.timeout
+        changeAt = now + duration
         return TargetEvent(kind: .shown, hostSeconds: now, target: next)
     }
 
     /// An answer without a symbol on the screen has no event.
     mutating func answer(_ orientation: Orientation, at now: Double) -> TargetEvent? {
-        guard let target = visible, now >= shownAt else { return nil }
+        guard (activeStep?.seconds ?? 0) == 0, let target = visible, now >= shownAt else { return nil }
         // An answer after the time for an answer is a timeout.
         if now >= changeAt { return tick(at: now) }
         visible = nil

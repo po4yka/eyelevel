@@ -32,7 +32,9 @@ struct RecordingTimeline {
             throw RecorderError.file("target log does not match the stream")
         }
         if let metadata {
-            guard metadata.hostClock, let count = metadata.plannedTargets, contents.events.count / 2 <= count else {
+            guard metadata.hostClock, let count = metadata.plannedTargets, contents.events.count / 2 <= count,
+                (contents.session.scenario?.steps.count ?? count) == count
+            else {
                 throw RecorderError.file("capture clock or plan mismatch")
             }
         }

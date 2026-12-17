@@ -7,11 +7,8 @@ from pathlib import Path
 from uuid import UUID
 
 from .files import Record, child, integer, number, records
+from .scenario import GRID, validate
 
-_GRID = [
-    0.5 + 0.45 * sign * abs(pos) ** 1.5
-    for sign, pos in ((-1, 1), (-1, 0.5), (1, 0), (1, 0.5), (1, 1))
-]
 _DIRECTIONS = {"up", "down", "left", "right"}
 
 
@@ -36,9 +33,21 @@ class Targets:
             )
         return result
 
+    def step(self, host: float) -> Record | None:
+        i = bisect_right(self.times, host)
+        plan = self.display.get("scenario")
+        if plan and i % 2 and host < self.events[i]["hostSeconds"]:
+            return plan["steps"][i // 2]
+        return None
+
     def shown(self, host: float) -> Record | None:
         i = bisect_right(self.times, host)
-        return self.events[i - 1]["target"] if i % 2 else None
+        if not i % 2:
+            return None
+        plan = self.display.get("scenario")
+        if plan and plan["steps"][i // 2]["task"] not in ("fixate", "open", "blink", "squint"):
+            return None
+        return self.events[i - 1]["target"]
 
 
 def _display(header: Record, session: str) -> None:
@@ -78,14 +87,12 @@ def _timing(event: Record, previous: list[Record]) -> float:
     return t
 
 
-def _event(event: Record, previous: list[Record]) -> None:
+def _event(event: Record, previous: list[Record], plan: Record | None) -> None:
     t = _timing(event, previous)
     target = event["target"]
     if integer(target["index"]) != len(previous) // 2 or target["orientation"] not in _DIRECTIONS:
         raise ValueError("invalid target")
-    for key in ("x", "y"):
-        if not any(abs(number(target[key]) - v) < 1e-12 for v in _GRID):
-            raise ValueError("target outside grid")
+    seconds = _duration(target, plan)
     kind = event["kind"]
     if (kind == "answered") != ("answer" in event) or event.get("answer", "up") not in _DIRECTIONS:
         raise ValueError("invalid answer")
@@ -101,19 +108,45 @@ def _event(event: Record, previous: list[Record]) -> None:
         ):
             raise ValueError("invalid target start")
     else:
-        _finish(event, previous[-1])
+        _finish(event, previous[-1], seconds)
 
 
-def _finish(event: Record, start: Record) -> None:
+def _duration(target: Record, plan: Record | None) -> int:
+    if plan:
+        index = target["index"]
+        if index >= len(plan["steps"]) or target != plan["steps"][index]["target"]:
+            raise ValueError("target differs from scenario")
+        return plan["steps"][index]["seconds"]
+    for key in ("x", "y"):
+        if not any(abs(number(target[key]) - v) < 1e-12 for v in GRID):
+            raise ValueError("target outside grid")
+    return 0
+
+
+def _finish(event: Record, start: Record, seconds: int) -> None:
     kind = event["kind"]
     if (
         event["target"] != start["target"]
         or event["hostSeconds"] < start["timing"]["presentedSeconds"]
     ):
         raise ValueError("invalid target interval")
-    expired = event["hostSeconds"] >= start["timing"]["presentedSeconds"] + 5
-    if kind not in ("interrupted", "ended", "timeout" if expired else "answered"):
+    expired = event["hostSeconds"] >= start["timing"]["presentedSeconds"] + (seconds or 5)
+    if kind in ("interrupted", "ended"):
+        return
+    if seconds:
+        if kind != "completed" or not expired:
+            raise ValueError("invalid timed step")
+    elif kind != ("timeout" if expired else "answered"):
         raise ValueError("invalid target finish")
+
+
+def _lines(path: Path):
+    for raw, key, value in records(path, 131071):
+        if key == "session" and "scenario" in value:
+            validate(value["scenario"])
+        elif len(raw) > 8191:
+            raise ValueError("oversized target record")
+        yield raw, key, value
 
 
 def targets(folder: Path, end: Record, first: float, last: float) -> Targets | None:
@@ -126,7 +159,7 @@ def targets(folder: Path, end: Record, first: float, last: float) -> Targets | N
     header = None
     events: list[Record] = []
     ended = False
-    for raw, key, value in records(path, 8191):
+    for raw, key, value in _lines(path):
         digest.update(raw)
         if ended:
             raise ValueError("extra target record")
@@ -134,7 +167,7 @@ def targets(folder: Path, end: Record, first: float, last: float) -> Targets | N
             _display(value, end["sessionID"])
             header = value
         elif key == "event" and header is not None:
-            _event(value, events)
+            _event(value, events, header.get("scenario"))
             events.append(value)
         elif key == "end" and integer(value) == len(events) and not len(events) % 2:
             ended = True

@@ -65,6 +65,8 @@ The Stage column gives the stage of [ROADMAP.md](ROADMAP.md) that needs the reco
 | Native iPhone depth | The iPhone records RGB, TrueDepth depth, and the ARKit face data in its own application | Personal head model, 3D model. Not generator training | 1 |
 | Calibration | For each supported camera and mode: camera pattern, noise measurement, arrangement. Display geometry. Personal head scan | Geometry and device profiles | 1 |
 
+Use the [guided recording scenarios](specs/scenarios.md) for the single-camera tasks. Keep the plan with the session. Treat the task and head pose as instructions. The fine positions are display coordinates. Check the arrangement before you interpret the upper group relative to the camera. A free gaze exercise does not count as a call.
+
 ### 3.1. Fixation compliance
 
 A fixation frame has a known gaze label only if the user really looked at the target. No external eye tracker is available. The method is a design proposal:

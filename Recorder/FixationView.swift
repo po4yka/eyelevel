@@ -1,0 +1,63 @@
+import AppKit
+
+final class FixationView: NSView {
+    let surface = NSView()
+    let guide = NSTextField(wrappingLabelWithString: "")
+    var onSpace: (() -> Void)?
+
+    func install(_ layer: CALayer) {
+        wantsLayer = true
+        surface.frame = bounds
+        surface.autoresizingMask = [.width, .height]
+        surface.layer = layer
+        surface.wantsLayer = true
+        addSubview(surface)
+        guide.isHidden = true
+        guide.isSelectable = false
+        guide.alignment = .center
+        guide.font = .systemFont(ofSize: 22, weight: .medium)
+        guide.textColor = .white
+        guide.backgroundColor = .darkGray
+        guide.drawsBackground = true
+        addSubview(guide)
+    }
+
+    func prompt(_ step: ScenarioStep, plan: RecordingScenario, recording: Bool) {
+        let mode = recording ? "Recording continues during breaks" : "Rehearsal without a camera"
+        let duration = step.seconds == 0 ? "Arrow keys" : "\(step.seconds) seconds"
+        guide.stringValue = """
+
+            \(plan.name.rawValue.capitalized)   •   Block \(step.block) of \(plan.steps.last?.block ?? 0)   •   \(duration)
+
+            \(step.pose.instruction)
+            \(step.task.instruction)
+
+            Space to start or pause after a step   •   Esc to stop
+            \(mode)
+
+            """
+        let width = min(800, bounds.width - 32)
+        guide.preferredMaxLayoutWidth = width
+        let height =
+            guide.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: width, height: bounds.height)).height ?? 300
+        guide.frame = NSRect(
+            x: bounds.midX - width / 2, y: bounds.midY - height / 2, width: width, height: ceil(height))
+        guide.isHidden = false
+    }
+
+    var onKey: ((Orientation?, Double) -> Void)?
+    override var acceptsFirstResponder: Bool { true }
+
+    override func keyDown(with event: NSEvent) {
+        if event.keyCode == 49, !event.isARepeat {
+            onSpace?()
+            return
+        }
+        // The key codes of the arrow keys and of Escape. Each other key has no effect.
+        let keys: [UInt16: Orientation?] = [123: .left, 124: .right, 125: .down, 126: .up, 53: nil]
+        // A key that the user holds is one answer.
+        guard !event.isARepeat, let key = keys[event.keyCode] else { return }
+        // The event has the time of the press since the start of the system. The handler can run later.
+        onKey?(key, hostSeconds() - (ProcessInfo.processInfo.systemUptime - event.timestamp))
+    }
+}

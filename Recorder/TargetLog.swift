@@ -5,6 +5,7 @@ import Foundation
 struct TargetSession: Codable, Equatable {
     let sessionID: UUID
     var timingSource = TargetTiming.source
+    var scenario: RecordingScenario?
     let displayName: String
     let widthPoints: Double
     let heightPoints: Double
@@ -79,7 +80,9 @@ final class TargetLog {
         var events: [TargetEvent] = []
         var ended = false
         try RecordingLines.read(directory.appendingPathComponent(file)) { bytes in
-            guard !ended, bytes.count < 8192 else { throw RecorderError.file("invalid target record") }
+            guard !ended, bytes.count < (session == nil ? 131072 : 8192) else {
+                throw RecorderError.file("invalid target record")
+            }
             hash.update(data: bytes)
             hash.update(data: Data([10]))
             let line = try decoder.decode(TargetLine.self, from: bytes)
@@ -89,10 +92,12 @@ final class TargetLog {
                     header.widthPoints > 0, header.heightPoints > header.topInsetPoints, header.topInsetPoints >= 0,
                     header.widthPixels > 0, header.heightPixels > 0, header.symbolPoints > 0
                 else { throw RecorderError.file("invalid display geometry") }
+                guard header.scenario != nil || bytes.count < 8192 else { throw RecorderError.file("oversized header") }
+                try header.scenario?.validate()
                 session = header
             case (nil, let event?, nil) where session != nil:
                 guard events.count < 2 * RecordingLimits.maxTargets,
-                    valid(event, after: events.last, index: events.count / 2)
+                    valid(event, after: events.last, index: events.count / 2, scenario: session?.scenario)
                 else { throw RecorderError.file("invalid target event") }
                 events.append(event)
             case (nil, nil, let count?) where session != nil:
@@ -112,12 +117,20 @@ final class TargetLog {
         FixationPlan.positions.contains { abs($0 - value) < 1e-12 }
     }
 
-    private static func valid(_ event: TargetEvent, after previous: TargetEvent?, index: Int) -> Bool {
+    private static func valid(
+        _ event: TargetEvent, after previous: TargetEvent?, index: Int, scenario: RecordingScenario?
+    ) -> Bool {
+        if let scenario {
+            guard scenario.steps.indices.contains(index), scenario.steps[index].target == event.target else {
+                return false
+            }
+        } else if !onGrid(event.target.x) || !onGrid(event.target.y) {
+            return false
+        }
         guard let timing = event.timing, timing.valid(after: event.hostSeconds),
             event.hostSeconds >= (previous?.timing?.presentedSeconds ?? 0), event.target.index == index,
             timing.presentedSeconds > (previous?.timing?.presentedSeconds ?? 0),
             timing.requestedSeconds >= (previous?.timing?.confirmedSeconds ?? 0),
-            onGrid(event.target.x), onGrid(event.target.y),
             (event.kind == .answered) == (event.answer != nil)
         else { return false }
         if event.kind == .shown {
@@ -129,10 +142,16 @@ final class TargetLog {
         guard let previous, previous.kind == .shown, previous.target == event.target, let shown = previous.timing else {
             return false
         }
-        let expired = event.hostSeconds >= shown.presentedSeconds + FixationPlan.timeout
+        return validFinish(event, shown: shown, step: scenario?.steps[index])
+    }
+
+    private static func validFinish(_ event: TargetEvent, shown: TargetTiming, step: ScenarioStep?) -> Bool {
+        let timed = (step?.seconds ?? 0) > 0
+        let expired = event.hostSeconds >= shown.presentedSeconds + (step?.duration ?? FixationPlan.timeout)
         switch event.kind {
-        case .answered: return !expired
-        case .timeout: return expired
+        case .answered: return !timed && !expired
+        case .completed: return timed && expired
+        case .timeout: return !timed && expired
         case .interrupted, .ended: return true
         case .shown: return false
         }

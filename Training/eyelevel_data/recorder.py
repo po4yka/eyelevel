@@ -100,6 +100,10 @@ def _scan(directory: Path) -> tuple[Record, Targets | None]:
         metadata = validate_metadata(raw_camera, end, state.initial)
         if log and (
             metadata["hostClock"] != log.display["captureTimestampsOnHostClock"]
+            or (
+                log.display.get("scenario")
+                and len(log.display["scenario"]["steps"]) != metadata["plannedTargets"]
+            )
             or len(log.events) > 2 * integer(metadata["plannedTargets"])
         ):
             raise ValueError("capture clock or plan mismatch")
@@ -117,7 +121,9 @@ class _Recording:
         if "camera" in self.end:
             entry["camera"] = self.end["camera"]
         if self.log:
-            entry["display"] = self.log.display
+            entry["display"] = {k: v for k, v in self.log.display.items() if k != "scenario"}
+            if "scenario" in self.log.display:
+                entry["scenario_step"] = self.log.step(float(pts))
             entry["shown_at_pts"] = self.log.shown(float(pts))
         return entry
 
@@ -192,7 +198,12 @@ def recordings(catalog: Path) -> Dataset:
         for directory, end, log in _streams(folder):
             metadata = end.get("camera")
             camera = check_catalog(item, metadata) if metadata else directory.name
-            stream = Stream(end["sessionID"], camera, day, split, item.get("intent", "unknown"))
+            intent = item.get("intent", "unknown")
+            if log and (plan := log.display.get("scenario")):
+                if plan["split"] != split or item.get("intent", plan["name"]) != plan["name"]:
+                    raise ValueError("scenario does not match catalog")
+                intent = plan["name"]
+            stream = Stream(end["sessionID"], camera, day, split, intent)
             recording = _Recording(directory, end, log)
             sources.append(
                 Source(

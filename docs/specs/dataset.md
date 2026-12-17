@@ -75,6 +75,7 @@ Use `manifest.json` with a relative movie path, clip ID, group day, intent, spli
 #### Scenario: read a complete recording
 
 - Check index structure, byte ranges and the end checksum before iteration. Check each frame hash before delivery. Read raw or LZFSE planes. Keep Y and interleaved CbCr as separate arrays. Preserve the high bits of ten-bit samples. Keep color attachments and effects.
+- For [guided sessions](scenarios.md), set the stream intent from the plan. Reject a different catalog intent or split. Set `scenario_step` from the confirmed onset up to the stop decision, with the end excluded. Use null between steps. A neutral step has no `shown_at_pts` target. Tests: `test_guided_fixations`, `test_eyelid_interval`, `test_neutral_task`.
 - Expose the target log on the source. Use `shown_at_pts` for the target on the display at the camera presentation timestamp. The interval includes the confirmed show and excludes the confirmed removal. The frame carries no answer. A target still visible after a key press cannot supply a fixation label. See [fixations](fixations.md) and tests `test_targets` and `test_display_delay_and_key_cutoff`.
 - Tests: `test_drop_and_planes`, `test_compressed_plane`, `test_targets`, `test_invalid_stream`
 

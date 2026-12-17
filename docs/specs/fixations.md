@@ -14,6 +14,8 @@ A correct answer does not prove fixation. The baseline assumes a fixed head and 
 
 ## Record and measure
 
+For reproducible fixation sessions, use [guided recording](scenarios.md). Use pilot or grid with a fixed head for calibration. Use a separate evaluator day for the screen check. Timed tasks cannot supply fixation samples. Do not interpret a head motion session as a fixed-head measurement. Tests: `test_guided_fixations`, `test_eyelid_interval`.
+
 Run from the repository root on macOS. Install the current Eyelevel app for camera access. Older recordings without confirmed display times require a new session. Run the [display check](recorder.md#scenario-check-the-display-without-a-camera) before capture. Use a local Debug build for offline analysis. The build needs no system extension activation. If necessary, run `xcodegen generate` and `build-gate -- xcodebuild -project Eyelevel.xcodeproj -scheme Eyelevel -derivedDataPath .build/DerivedData -configuration Debug -jobs 4 CODE_SIGNING_ALLOWED=NO build`. To use another trusted build, pass `--host` with the path to its Eyelevel executable. The executable must support `--check-irises --frames`.
 
 Stop other camera clients. Disable automatic framing and effects. Keep the display angle, seat, camera and head still. Use the same setup on both days. Run the first command and choose the physical camera by number. To skip the menu, supply `--camera` with its exact device ID. Each recording uses a new private directory in `data/gaze/`. The default plan has 50 targets, a time limit of 180 seconds and a capture size of 1280 × 720. Change these with `--targets`, `--seconds` and `--format`. The recording stops when the plan ends or time runs out.

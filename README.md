@@ -6,6 +6,8 @@ Eyelevel is a personal macOS application that redirects the gaze of one person i
 
 Open the [local player](docs/specs/player.md) to step through a movie or a recorded stream and compare algorithms without camera access. The [normalization prototype](docs/specs/normalization.md) aligns the face or both eyes and shows the crop on the source. The [blink detector](docs/specs/blinks.md) shows eyelid motion and compares events with local labels. The [iris detector](docs/specs/irises.md) measures the center and radius of each iris from eye pixels. Use [eye tracking](docs/specs/tracking.md) to follow both eyes between frames and inspect prediction error. Select [Frame reliability](docs/specs/reliability.md) to inspect tracking loss, image quality and uncertain eye measurements.
 
+Use [guided recording scenarios](docs/specs/scenarios.md) to preview a plan, rehearse without a camera, record one camera and check each block.
+
 Use the [single-camera gaze check](docs/specs/fixations.md#record-and-measure) to record fixation targets, calibrate each eye and measure screen error on a separate day. Keep the head still. Supply measured geometry for angular estimates.
 
 ## What the project must do
