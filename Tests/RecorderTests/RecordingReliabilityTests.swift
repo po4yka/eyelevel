@@ -51,12 +51,17 @@ struct RecordingReliabilityTests {
         #expect(recorder.appendSeconds.count == 2)
     }
 
-    @Test func overflowStopsCapture() throws {
+    @Test(arguments: [2, 32])
+    func overflowStopsCapture(slots: Int) throws {
         defer { try? FileManager.default.removeItem(at: directory) }
-        let recorder = try sink()
+        let recorder = try RecordingSink(
+            directory: directory, window: RecordingWindow(start: 0, seconds: 10),
+            limit: slots * RecordingSink.minimumCharge)
         let release = DispatchSemaphore(value: 0)
         recorder.submit { { _ = release.wait(timeout: .now() + 5) } }
-        recorder.enqueueDrop(time: .zero, reason: "late")
+        for _ in 1..<slots { recorder.enqueueDrop(time: .zero, reason: "late") }
+        #expect(recorder.error == nil)
+        #expect(recorder.peakReservation == slots * RecordingSink.minimumCharge)
         recorder.enqueueDrop(time: .zero, reason: "late")
         release.signal()
         #expect(recorder.failure(.running)?.contains("queue full") == true)
@@ -64,6 +69,34 @@ struct RecordingReliabilityTests {
             try recorder.finish(status: .running, failure: nil, targetsSHA256: StreamEnd.noTargets)
         }
         #expect(throws: RecorderError.self) { _ = try FrameStreamReader(directory: directory).verify() }
+    }
+
+    @Test func transientStall() throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let recorder = try sink()
+        let buffer = try image()
+        let release = DispatchSemaphore(value: 0)
+        recorder.submit { { _ = release.wait(timeout: .now() + 5) } }
+        for index in 0..<8 {
+            recorder.enqueue(
+                buffer, time: CMTime(value: Int64(index), timescale: 30), arrival: hostSeconds(), effects: [:])
+        }
+        release.signal()
+        try recorder.finish(status: .running, failure: nil, targetsSHA256: StreamEnd.noTargets)
+        let report = try FrameStreamReader(directory: directory).verify()
+        #expect(report.frames == 8 && report.usable)
+        #expect(recorder.peakReservation <= RecordingSink.storageLimit)
+    }
+
+    @Test func excessBytesRejectedBeforeCopy() throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let recorder = try sink()
+        recorder.submit(bytes: RecordingSink.storageLimit + 1) {
+            Issue.record("Oversized reservation must fail before capture copies the rows")
+            return {}
+        }
+        #expect(recorder.error != nil)
+        #expect(recorder.peakReservation == 0)
     }
 
     @Test func failedWorkerCannotSeal() throws {

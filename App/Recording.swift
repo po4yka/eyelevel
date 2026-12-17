@@ -140,6 +140,7 @@ final class RecordingRun: @unchecked Sendable {
         }
         return [
             capture.configuration, capture.firstFrame,
+            "peak reserved recording bytes \(sink.peakReservation)",
             "RECORDED \(camera.name) to \(stream.path)",
             String(
                 format: "frames %d in %.1f s, %.2f frames per second, dropped frames %d", writer.frames, elapsed,

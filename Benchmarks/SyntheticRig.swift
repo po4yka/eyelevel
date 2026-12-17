@@ -67,6 +67,7 @@ extension SyntheticRig {
         let report = try FrameStreamReader(directory: directory).verify()
         print("Generated frames \(report.frames), storage seconds \(elapsed), stored bytes \(sink.writer.storedBytes)")
         print(String(format: "Actual submission rate %.3f FPS", Double(report.frames) / elapsed))
+        print("Peak reserved recording bytes \(sink.peakReservation)")
         print(report.captureReport)
         guard report.usable, report.frames == seconds * 30 else { throw LocalFailure("Synthetic capture failed.") }
         print("PASS")

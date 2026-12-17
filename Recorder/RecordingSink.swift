@@ -4,7 +4,12 @@ import Foundation
 /// The capture queue submits immutable samples. Only the storage queue writes until finish drains it.
 final class RecordingSink: @unchecked Sendable {
     private let storage = DispatchQueue(label: "eyelevel.recording", qos: .userInitiated)
-    private let slots = DispatchSemaphore(value: 2)
+    // Reserve before copying. The minimum charge bounds closures and drop records too.
+    static let minimumCharge = 1 << 20
+    static let storageLimit = 32 * minimumCharge
+    private var reserved = 0
+    private(set) var peakReservation = 0
+    private let limit: Int
     private let directory: URL
     let writer: FrameStreamWriter
     private weak var capture: CameraCapture?
@@ -35,7 +40,8 @@ final class RecordingSink: @unchecked Sendable {
 
     private let window: RecordingWindow
 
-    init(directory: URL, window: RecordingWindow) throws {
+    init(directory: URL, window: RecordingWindow, limit: Int = RecordingSink.storageLimit) throws {
+        self.limit = min(limit, Self.storageLimit)
         try RecordingSpace.check(directory, required: RecordingSpace.reserve)
         self.directory = directory
         self.window = window
@@ -57,28 +63,48 @@ final class RecordingSink: @unchecked Sendable {
         }
     }
 
-    /// At most one active item and one pending item, including the copy in progress.
-    func submit(_ prepare: () throws -> @Sendable () throws -> Void) {
-        store {
-            guard slots.wait(timeout: .now()) == .success else {
-                throw RecorderError.incomplete("Recording queue full. Capture stopped before a frame could be stored.")
+    private func reserve(_ charge: Int) throws {
+        try lock.withLock {
+            guard charge <= limit - reserved else {
+                throw RecorderError.incomplete("Recording queue full at \(reserved) reserved bytes. Capture stopped.")
             }
+            reserved += charge
+            peakReservation = max(peakReservation, reserved)
+        }
+    }
+
+    func submit(bytes: Int = 0, _ prepare: () throws -> @Sendable () throws -> Void) {
+        store {
+            let charge = max(bytes, Self.minimumCharge)
+            try reserve(charge)
             do {
                 let write = try prepare()
                 storage.async { [self] in
-                    defer { slots.signal() }
+                    defer { lock.withLock { reserved -= charge } }
                     autoreleasepool { store(write) }
                 }
             } catch {
-                slots.signal()
+                lock.withLock { reserved -= charge }
                 throw error
             }
         }
     }
 
     func enqueue(_ buffer: CVPixelBuffer, time: CMTime, arrival: Double, effects: [String: Bool]) {
-        submit {
+        let width = CVPixelBufferGetWidth(buffer)
+        let height = CVPixelBufferGetHeight(buffer)
+        guard (1...8192).contains(width), (1...8192).contains(height),
+            let sample = try? PlaneRows.sampleBytes(CVPixelBufferGetPixelFormatType(buffer))
+        else {
+            store { throw RecorderError.file("unsupported capture layout") }
+            return
+        }
+        let size = (width * height + 2 * ((width + 1) / 2) * ((height + 1) / 2)) * sample
+        submit(bytes: size) {
             let input = try RecordingFrame(buffer, time: time, arrival: arrival, effects: effects)
+            guard input.rows.reduce(0, { $0 + $1.bytes.count }) == size else {
+                throw RecorderError.incomplete("The planes do not match the capture dimensions.")
+            }
             return { [self] in
                 if writer.frames > 0 && writer.frames.isMultiple(of: 30) {
                     try RecordingSpace.check(directory, required: RecordingSpace.reserve)
