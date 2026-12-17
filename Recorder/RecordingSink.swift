@@ -36,6 +36,7 @@ final class RecordingSink: @unchecked Sendable {
     private let window: RecordingWindow
 
     init(directory: URL, window: RecordingWindow) throws {
+        try RecordingSpace.check(directory, required: RecordingSpace.reserve)
         self.directory = directory
         self.window = window
         writer = try FrameStreamWriter(directory: directory)
@@ -79,7 +80,7 @@ final class RecordingSink: @unchecked Sendable {
         submit {
             let input = try RecordingFrame(buffer, time: time, arrival: arrival, effects: effects)
             return { [self] in
-                if writer.frames.isMultiple(of: 30) {
+                if writer.frames > 0 && writer.frames.isMultiple(of: 30) {
                     try RecordingSpace.check(directory, required: RecordingSpace.reserve)
                 }
                 try writer.append(input)

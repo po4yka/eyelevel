@@ -46,15 +46,19 @@ extension SyntheticRig {
         let window = RecordingWindow(start: hostSeconds(), seconds: Double(seconds))
         let sink = try RecordingSink(directory: directory, window: window)
         let start = hostSeconds()
+        var earliest = start
         for index in 0..<(seconds * 30) {
             try autoreleasepool {
                 let time = CMTime(value: Int64(index), timescale: 30)
-                let delay = start + time.seconds - hostSeconds()
-                if delay > 0 { Thread.sleep(forTimeInterval: delay) }
-                if let error = sink.error { throw error }
                 let buffer = try pool.take()
                 try SyntheticSource.paint(buffer, token: UInt32(index))
-                sink.enqueue(buffer, time: time, arrival: hostSeconds(), effects: [:])
+                // Never deliver a burst to compensate for a late wake-up or buffer allocation.
+                let delay = earliest - hostSeconds()
+                if delay > 0 { Thread.sleep(forTimeInterval: delay) }
+                if let error = sink.error { throw error }
+                let arrival = hostSeconds()
+                earliest = arrival + VirtualCamera.frameDuration.seconds
+                sink.enqueue(buffer, time: time, arrival: arrival, effects: [:])
             }
         }
         try sink.finish(status: .running, failure: nil, targetsSHA256: StreamEnd.noTargets)

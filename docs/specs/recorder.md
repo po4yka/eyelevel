@@ -126,7 +126,7 @@ The launch argument `--record <directory> <seconds>` starts the host without a w
 
 #### Scenario: reject an unsafe recording before opening a camera
 
-- Before the permission request, require space for the uncompressed 8-bit planes at the selected size and nominal rate for the requested duration. Add a reserve of 1 GiB. This is a conservative estimate. The storage queue checks the reserve before the first frame and each 30 frames thereafter. A failed check stops the recording.
+- Before the permission request, require space for the uncompressed 8-bit planes at the selected size and nominal rate for the requested duration. Add a reserve of 1 GiB. This is a conservative estimate. Check the reserve again when the sink starts. The storage queue checks it after each 30 frames before it writes the next frame. A failed check stops the recording.
 - Test: `RecordingReliabilityTests.reserve`
 
 #### Scenario: drain the writer before completion
@@ -149,7 +149,7 @@ The launch argument `--record <directory> <seconds>` starts the host without a w
 
 #### Scenario: exercise the writer without a camera
 
-- Run the host with `--synthetic-record <new local directory under data/> <whole seconds>`. A paced 720p pattern enters the recording sink. Compare the frame count, timestamps and decoded bytes after the last write. Presentation timestamps are simulated. Storage duration is measured. The patterns do not establish the compression ratio of a face recording.
+- Run the host with `--synthetic-record <new local directory under data/> <whole seconds>`. A paced 720p pattern enters the recording sink. Compare the frame count, timestamps and decoded bytes after the last write. Prepare each buffer before the delivery deadline. Space the submissions by at least one frame period even after a delayed wake-up. Presentation timestamps are simulated. Storage duration is measured. The patterns do not establish the compression ratio of a face recording.
 - Test: the camera-free recording check in CI.
 
 #### Scenario: record at capture resolution
