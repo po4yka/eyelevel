@@ -2,6 +2,7 @@ import SwiftUI
 
 struct RecordPlan: View {
     @Bindable var workspace: Workspace
+    let model: AppModel
 
     var body: some View {
         Form {
@@ -13,13 +14,24 @@ struct RecordPlan: View {
                     if !next.canRecordToday { Text("Use a different day from the report date.") }
                 }
             }
-            Section("Start from Terminal") {
-                Text(
-                    "Run in Training with Eyelevel installed. Select the camera when prompted. Add your lighting and camera options before capture."
-                )
-                CommandText(value: workspace.plan.recordCommand)
+            Section("Time budget") {
+                LabeledContent("Suggested limit", value: "\(workspace.plan.suggestedSeconds) seconds")
+                LabeledContent(
+                    "HD storage including reserve",
+                    value: ByteCountFormatter.string(
+                        fromByteCount: RecordingSpace.required(
+                            size: .hd, seconds: Double(workspace.plan.suggestedSeconds)), countStyle: .file))
             }
         }.formStyle(.grouped)
+        HStack {
+            Spacer()
+            Button("Continue to camera setup") {
+                let next = workspace.report?.next
+                let camera = model.cameras.first { CameraModeKey.key($0.id) == next?.camera }
+                workspace.wizard.configure(workspace.plan, cameraID: camera?.id ?? model.cameraID, next: next)
+            }.buttonStyle(.borderedProminent).keyboardShortcut(.return, modifiers: .command).disabled(
+                workspace.rehearsing)
+        }.padding()
     }
 
     @ViewBuilder private var options: some View {

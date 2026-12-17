@@ -120,10 +120,9 @@ struct SessionPlan {
         [name.rawValue, "--split", split, "--seed", String(seed), "--rounds", String(rounds)]
     }
 
-    var recordCommand: String {
+    var suggestedSeconds: Int {
         let duration =
             scenario?.steps.reduce(30.0) { $0 + $1.duration + FixationPlan.pause + ($1.seconds > 0 ? 5 : 0) } ?? 0
-        return "uv run --locked python -m eyelevel_data.scenarios record " + options.joined(separator: " ")
-            + " --seconds \(Int(ceil(duration))) --dataset-coverage"
+        return Int(ceil(duration))
     }
 }

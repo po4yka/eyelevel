@@ -17,6 +17,8 @@ The scenarios do not verify compliance, record sound, measure lens position or r
 
 ## Run a session
 
+Use the [recording wizard](recording-wizard.md) for native capture with a separate camera preview. The commands below also support collection checks.
+
 Build the host as in [the recorder guide](recorder.md). Run these commands from Training. The first two commands use the local Debug build. Use `--host` to select another executable. Only the third command starts capture. It requires the current build in /Applications/Eyelevel.app. The launcher checks the plan with that build before camera selection.
 
 ```sh

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct CameraControls: View {
     @Bindable var model: AppModel
+    let reserved: Bool
     let settings: Bool
 
     private var bypass: some View {
@@ -36,10 +37,11 @@ struct CameraControls: View {
                         .disabled(model.isRunning || model.isChanging)
                     }
                     LabeledContent("State", value: model.streamStatus)
+                    if reserved { Text("The recording wizard has the camera.") }
                     Button(model.isRunning ? "Stop" : "Start") {
                         Task { if model.isRunning { await model.stop() } else { await model.start() } }
                     }
-                    .disabled(model.isChanging || (!model.isRunning && model.cameraID.isEmpty))
+                    .disabled(model.isChanging || reserved || (!model.isRunning && model.cameraID.isEmpty))
                 }
                 bypass
             }

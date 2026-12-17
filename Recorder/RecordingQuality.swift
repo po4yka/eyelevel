@@ -60,6 +60,10 @@ enum RecordingSpace {
     }
 
     static func check(_ directory: URL, required: Int64) throws {
+        try validate(available: available(directory), required: required)
+    }
+
+    static func available(_ directory: URL) throws -> Int64 {
         var volume = directory
         while !FileManager.default.fileExists(atPath: volume.path) {
             guard volume.path != "/" else { throw RecorderError.file("no recording volume") }
@@ -69,7 +73,7 @@ enum RecordingSpace {
         guard let available = values[.systemFreeSize] as? NSNumber else {
             throw RecorderError.file("cannot check available disk space")
         }
-        try validate(available: available.int64Value, required: required)
+        return available.int64Value
     }
 
     static func validate(available: Int64, required: Int64) throws {

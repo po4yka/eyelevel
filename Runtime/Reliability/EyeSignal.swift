@@ -14,7 +14,15 @@ struct EyeSignal: Encodable, Sendable {
             (16...Double(EyePlane.height - 16)).contains(point.y)
         else { return nil }
         let center = Int(point.y) * w + Int(point.x)
-        let pixels = plane.pixels
+        self.init(plane.pixels, center: center, stride: w)
+    }
+
+    init?(_ patch: IrisPatch) {
+        guard patch.pixels.count == 96 * 64 else { return nil }
+        self.init(patch.pixels.map(Int16.init), center: 32 * 96 + 48, stride: 96)
+    }
+
+    private init?(_ pixels: [Int16], center: Int, stride w: Int) {
         var sum = 0
         var squares = 0
         var edges = 0

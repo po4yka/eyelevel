@@ -4,7 +4,7 @@ This spec describes the current behavior of the virtual camera: the Camera Exten
 
 ## Intent
 
-Use Live Camera in the [main window](workspace.md) for stream and bypass controls. Open Settings for extension controls. Open the stream inspector for frame counts and stage times.
+Use Live Camera in the [main window](workspace.md) for stream and bypass controls. Open Settings for extension controls. The [recording wizard](recording-wizard.md) reserves the camera during preview, handoff and recording. Stop a live stream before preview. Open the stream inspector for frame counts and stage times.
 
 A call client selects the camera "Eyelevel" and receives the video that the host publishes. In this part the generated image is the crop of the source frame, so the host publishes the camera frame, with a rounding difference of 1 at most in the composite bounding box. There is no ML.
 

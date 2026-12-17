@@ -11,6 +11,7 @@ final class Workspace {
     var reading = false
     var rehearsing = false
     let player = PlayerModel()
+    let wizard = RecordingWizard()
 
     func loadReport() {
         let panel = NSOpenPanel()
@@ -37,6 +38,11 @@ final class Workspace {
     }
 
     func prepare() {
+        guard !wizard.busy else {
+            destination = .record
+            return
+        }
+        wizard.reset()
         if let next = report?.next {
             plan = SessionPlan(name: next.scenario, split: next.split, seed: next.seed, rounds: next.rounds)
         }
@@ -44,7 +50,7 @@ final class Workspace {
     }
 
     func rehearse() {
-        guard !rehearsing, let executable = Bundle.main.executableURL else { return }
+        guard !rehearsing, !wizard.busy, let executable = Bundle.main.executableURL else { return }
         let process = Process()
         process.executableURL = executable
         process.arguments = ["--rehearse-scenario"] + plan.options

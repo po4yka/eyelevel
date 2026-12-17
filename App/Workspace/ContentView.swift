@@ -89,9 +89,9 @@ struct ContentView: View {
     @ViewBuilder private var detail: some View {
         switch workspace.destination {
         case .live, .settings:
-            CameraControls(model: model, settings: workspace.destination == .settings)
+            CameraControls(model: model, reserved: workspace.wizard.busy, settings: workspace.destination == .settings)
         case .overview: Overview(model: model, workspace: workspace)
-        case .record: RecordPlan(workspace: workspace)
+        case .record: WizardView(workspace: workspace, model: model, wizard: workspace.wizard)
         case .sessions, .coverage, .accuracy: Reports(workspace: workspace)
         case .player, .detectors: AnalysisTools(workspace: workspace)
         }

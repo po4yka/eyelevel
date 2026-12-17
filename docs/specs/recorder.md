@@ -4,7 +4,7 @@ This spec describes the current behavior of the recorder: the storage of camera 
 
 ## Intent
 
-Use Record in the [main window](workspace.md) to prepare a command or rehearse. Only the explicit recording command starts capture.
+Use the [recording wizard](recording-wizard.md) to preview and then launch the recording command. Preview frames never enter the recorder.
 
 The recordings for training need the exact pixels of the capture buffer and their metadata. The recorder stores each frame of one camera as it arrives, reports each frame that the capture session dropped, and can prove later that the stored data decodes to the captured data.
 
@@ -146,6 +146,10 @@ With `--targets <count>` after the arguments of `--record`, a window on the comp
 ### Requirement: the host records the selected camera on a command
 
 The launch argument `--record <directory> <seconds>` starts the host without a window, or with the target window when `--targets` or `--scenario` is given. Use the [capture selection options](virtual-camera.md#requirement-select-a-camera-and-capture-mode) to select a camera and format. The recorder writes the selected camera to `<directory>/<start time>/<camera name>/`, then prints the count of frames and of dropped frames, the raw size and the stored size, the time to store one frame, and the result of the bit-exact test on the new stream. The launch argument `--verify <stream directory>` checks integrity and capture continuity. When the session of the stream has a target log, the test reads it too. The process ends with status 0 only when each frame passes, the stream structure has no fault, the target log agrees with the end record, and the continuity check passes. A frame without an image buffer goes to the index as a dropped frame.
+
+#### Scenario: save a guided catalog
+
+The wizard passes `--session-day YYYY-MM-DD` with the scenario and a private session folder under data/gaze. Check the local date and split before capture and after verification. Write a new private catalog.json only for a usable physical stream with a target log on the host clock. Keep the relative stream path, day, split, scenario, nominal rate, camera key, mode and planned step count. Do not replace an existing catalog. Test: `WizardTests.sessionHandoff`.
 
 #### Scenario: reject an unsafe recording before opening a camera
 

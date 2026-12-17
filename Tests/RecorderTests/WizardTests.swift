@@ -1,0 +1,136 @@
+import CoreImage
+import CoreMedia
+import Foundation
+import Testing
+
+@Suite("Recording wizard without camera access")
+struct WizardTests {
+    @Test func newestFrameAndCadence() throws {
+        let samples = PreviewSamples()
+        let buffer = try LocalBuffers(size: .hd).take()
+        try SyntheticSource.paint(buffer, token: 1)
+        for i in 0...30 {
+            samples.receive(
+                try LocalBuffers.sample(
+                    buffer, at: CMTime(value: Int64(i), timescale: 30),
+                    duration: VirtualCamera.frameDuration))
+        }
+        let current = try #require(samples.take())
+        #expect(samples.take() == nil)
+        #expect(current.cadence.stable)
+        #expect(current.cadence.fps == 30)
+        let image = try CameraPreview.render(current.buffer, size: .hd, context: CIContext())
+        #expect(image.width == 1280)
+        #expect(throws: LocalFailure.self) {
+            try CameraPreview.render(current.buffer, size: .fullHD, context: CIContext())
+        }
+        var cadence = current.cadence
+        cadence.observe(2)
+        #expect(!cadence.stable)
+        #expect(cadence.drops == 1)
+        cadence.observe(.nan)
+        #expect(cadence.fps == nil)
+    }
+
+    @Test func diagnostics() throws {
+        let context = try #require(
+            CGContext(
+                data: nil, width: 360, height: 160, bitsPerComponent: 8, bytesPerRow: 0,
+                space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
+        var cadence = PreviewCadence()
+        for i in 0...30 { cadence.observe(Double(i) / 30) }
+        func frame(_ faces: Int, center: Bool = false) throws -> PreviewFrame {
+            PreviewFrame(
+                image: try #require(context.makeImage()), faces: faces, cadence: cadence,
+                effects: ["centerStage": center], time: 1)
+        }
+        var analysis = PreviewAnalysis()
+        let eyes = [100, 260].map { x in
+            [CGPoint(x: x - 32, y: 80), CGPoint(x: x, y: 70), CGPoint(x: x + 32, y: 80), CGPoint(x: x, y: 90)]
+        }
+        #expect(try frame(0).blocker?.contains("dark") == true)
+        #expect(try frame(2).blocker != nil)
+        #expect(try frame(1, center: true).blocker?.contains("Center Stage") == true)
+        #expect(try analysis.analyze(frame(1), contours: eyes).blocker != nil)
+        for x in 0..<360 {
+            context.setFillColor(gray: x % 8 < 4 ? 0.3 : 0.7, alpha: 1)
+            context.fill(CGRect(x: x, y: 0, width: 1, height: 160))
+        }
+        let clear = try analysis.analyze(frame(1), contours: eyes)
+        #expect(clear.blocker == nil)
+        #expect(clear.needsReview)
+        #expect(clear.canStart(at: 1.2))
+        #expect(!clear.canStart(at: 2))
+        #expect(!clear.canStart(at: 0))
+        #expect(clear.left?.width == 64)
+        #expect(clear.right?.crop.width == 96)
+        #expect(try analysis.analyze(frame(1), contours: []).blocker != nil)
+    }
+
+    @Test func sessionHandoff() throws {
+        let temp = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent(
+            UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: temp) }
+        let root = temp.appendingPathComponent("data")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        var setup = RecordingSetup(
+            plan: SessionPlan(name: .pilot), cameraID: "one camera", format: "1280x720:3",
+            root: root, seconds: "10", lighting: "desk lamp", distance: "620")
+        let folder = try setup.prepareFolder()
+        let day = GuidedCatalog.today
+        let arguments = setup.launch(folder: folder, day: day)
+        let camera = try CaptureRequest(arguments: arguments)
+        #expect(camera.cameraID == "one camera")
+        #expect(camera.mode.index == 3)
+        let plan = try #require(try RecordingScenario.parse(arguments))
+        #expect(plan == setup.plan.scenario)
+        let context = try setup.validate()
+        #expect(context.distanceMM == 620)
+        #expect(context.lighting == "desk lamp")
+        try verifyCatalog(folder: folder, plan: plan, day: day)
+        try GuidedCatalog.check(root, day: day, split: "train")
+        #expect(throws: RecorderError.self) { try GuidedCatalog.check(root, day: day, split: "test") }
+        setup.distance = "nan"
+        #expect(throws: RecorderError.self) { try setup.validate() }
+        setup.distance = ""
+        setup.seconds = "1"
+        #expect(throws: LocalFailure.self) { try setup.validate() }
+        setup.seconds = "30"
+        setup.lighting = "--check"
+        #expect(throws: RecorderError.self) { try setup.validate() }
+    }
+
+    private func verifyCatalog(folder: URL, plan: RecordingScenario, day: String) throws {
+        let session = folder.appendingPathComponent("time")
+        let stream = session.appendingPathComponent("camera")
+        let writer = try FrameStreamWriter(directory: stream)
+        let buffer = try LocalBuffers(size: .hd).take()
+        try SyntheticSource.paint(buffer, token: 2)
+        for tick in 30...32 {
+            try writer.append(
+                buffer, time: CMTime(value: Int64(tick), timescale: 30), hostSeconds: Double(tick) / 30, effects: [:])
+        }
+        let header = TargetSession(
+            sessionID: writer.sessionID, scenario: plan, displayName: "Display", widthPoints: 100,
+            heightPoints: 100, topInsetPoints: 0, widthPixels: 200, heightPixels: 200, widthMillimeters: 100,
+            heightMillimeters: 100, symbolPoints: 28, captureTimestampsOnHostClock: true)
+        let log = try TargetLog(directory: session, session: header)
+        let target = plan.steps[0].target
+        try log.append(TargetEvent(kind: .shown, hostSeconds: 1, target: target).testPresentation())
+        try log.append(TargetEvent(kind: .ended, hostSeconds: 1.05, target: target).testPresentation())
+        let context = RecordingContext(
+            selector: "one camera", configuration: "hd", hostClock: true,
+            started: Date().formatted(Date.ISO8601FormatStyle(timeZone: .current)), seconds: 10,
+            plannedTargets: plan.steps.count)
+        try writer.close(targetsSHA256: log.close(), context: context)
+        let report = try FrameStreamReader(directory: stream).verify()
+        try GuidedCatalog.finish(report, stream: stream, scenario: plan, day: day)
+        let file = folder.appendingPathComponent("catalog.json")
+        let data = try Data(contentsOf: file)
+        let json = try #require(try JSONSerialization.jsonObject(with: data) as? [[String: Any]])
+        #expect(json.first?["camera_key"] as? String == CameraModeKey.key("one camera"))
+        #expect(json.first?["planned_targets"] as? Int == plan.steps.count)
+        #expect(json.first?["path"] as? String == "time/camera")
+        #expect(throws: (any Error).self) { try GuidedCatalog.finish(report, stream: stream, scenario: plan, day: day) }
+    }
+}

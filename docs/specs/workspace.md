@@ -13,7 +13,7 @@ Give the operator one place to prepare a single-camera session, review local rep
 
 ## Non-goals
 
-The window does not run the Python tools, scan recording directories or replace the [recording procedure](scenarios.md). It does not establish camera readiness or confirm gaze correction.
+The window does not run the Python tools or confirm gaze correction. The [recording wizard](recording-wizard.md) checks the selected collection for split conflicts.
 
 ## Requirement: navigate by mouse and keyboard
 
@@ -29,7 +29,7 @@ Open the player with Shift–Command–P or from Player. Choose a stream. Select
 
 #### Scenario: rehearse a plan
 
-Choose a scenario in Record. Select a permitted split, seed and number of rounds. Rehearse in a separate process without a camera. Escape ends the rehearsal. Copy the command and check the options before running it from Training. Tests: `WorkspaceTests.planHandoff` and manual rehearsal.
+Choose a scenario in Record. Select a permitted split, seed and number of rounds. Rehearse in a separate process without a camera. Escape ends the rehearsal. Continue to the [recording wizard](recording-wizard.md) to check the camera and start capture. Tests: `WorkspaceTests.planHandoff` and manual rehearsal.
 
 ## Requirement: review local reports
 

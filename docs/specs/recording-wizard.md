@@ -1,0 +1,36 @@
+# Recording wizard
+
+## Intent
+
+Prepare and start a [guided session](scenarios.md) with one camera in the [main window](workspace.md). Inspect the image before the operator commits to a recording.
+
+## Invariants
+
+- Opening Record and changing a setting cannot start capture. Start camera preview requests access. The preview keeps only the current work and the newest pending sample. It writes no video.
+- Stop preview and drain capture before starting the [recorder](recorder.md). Do not show the operator's image during a recording. Do not run preview and the live stream together.
+- Use the same camera ID, indexed format, profile, zoom, screen measurements and scenario options for preview checks and recording. Never switch to another device after disconnection.
+- Keep the preview diagnostics out of the stored frames, labels and coverage calculations.
+
+## Non-goals
+
+The checks do not measure true focus distance or fixation compliance. They do not prove a sustained recording rate or certify a camera calibration. The wizard does not run Python or recalculate collection coverage.
+
+## Requirement: prepare one session
+
+#### Scenario: choose the scenario and camera
+
+Open Record with Command–3. Select a scenario, split, seed and rounds. Rehearse without a camera if necessary. Press Command–Return to continue. Select a camera and a device format. Choose a local folder named data. The wizard uses its gaze subfolder. Set the time limit in seconds. Allow time for setup, answers and rest. The suggested limit is an estimate. The storage check includes the recorder reserve. Tests: `WorkspaceTests.planHandoff`, manual window check at the minimum width.
+
+Enter lighting and measured distance if known. Under Calibration and geometry, enter the zoom setting for a lens profile. For screen corners, enter nine comma-separated coordinates in mm for the top left, top right and bottom left. Use the [camera metadata contract](recorder.md#format). Reject unsafe paths, invalid metadata, a conflicting split for the local day and insufficient space before camera access. Tests: `WizardTests.sessionHandoff`, `CameraProfileTests.cameraModeBinding`, `RecordingReliabilityTests.reserve`.
+
+## Requirement: check the image before recording
+
+#### Scenario: inspect the camera
+
+Select Start camera preview. Inspect the unmirrored frame and both eye crops. Check the face count, eye widths in pixels, iris states, light, detail, active effects, presentation rate and gaps. A slow analysis step skips old samples. Calculate cadence from all camera timestamps. A drop or a broken interval resets the rate window. Tests: `WizardTests.newestFrameAndCadence`, `WizardTests.diagnostics`.
+
+The initial heuristics require one face, two measurable eye regions with usable contrast and exposure, no Center Stage and a stable rate. Require 31 consecutive timestamps within the recorder gap limit and a mean rate within 1 fps of 30 fps. Reject a sample one second old or older. Warn about weak iris evidence, possible blur and an eye brightness difference above 42 luma levels. These warnings permit capture. Test: `WizardTests.diagnostics`.
+
+#### Scenario: cancel or start
+
+Manual camera test with explicit permission: leave Record or select Stop preview. Check that capture stops and no session appears. Repeat and select Review recording. Check the split, time limit and destination. Cancel returns to preview. Only Start recording authorizes the separate recorder process. Keep the camera reserved until the child exits. Press Escape in the target window to finish early. Inspect the result in Finder. A verified stream can have missing steps. Use [coverage](coverage.md) to check them. Test of the storage path without a camera: `WizardTests.sessionHandoff`.

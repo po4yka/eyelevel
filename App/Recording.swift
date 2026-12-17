@@ -29,6 +29,12 @@ enum Recording {
         do {
             request = try CaptureRequest(arguments: all)
             directory = try RecordingLimits.directory(arguments[0])
+            if let index = all.firstIndex(of: "--session-day") {
+                guard let scenario, let day = all.dropFirst(index + 1).first,
+                    directory.deletingLastPathComponent().lastPathComponent == "gaze"
+                else { throw RecorderError.file("Expected a guided session under data/gaze.") }
+                try GuidedCatalog.check(directory.deletingLastPathComponent(), day: day, split: scenario.split)
+            }
             try RecordingSpace.check(
                 directory, required: RecordingSpace.required(size: request.mode.size, seconds: limits.seconds))
         } catch {
@@ -92,7 +98,7 @@ enum Recording {
             print("FAIL: \(error.localizedDescription)")
             exit(1)
         }
-        finish(run.stream)
+        finish(run.stream, recording: true)
     }
 
     private static func reportTargets(_ events: [TargetEvent]) {
@@ -109,13 +115,19 @@ enum Recording {
     }
 
     /// Runs the bit-exact test on a stream and ends the process.
-    private static func finish(_ stream: URL) -> Never {
+    private static func finish(_ stream: URL, recording: Bool = false) -> Never {
         do {
             let report = try FrameStreamReader(directory: stream).verify()
             if let events = report.events { reportTargets(events) }
             print("bit-exact test: \(report.frames) frames, \(report.failed) with a difference \(report.examples)")
             print(report.captureReport)
             let passed = report.usable
+            if passed, recording, let index = CommandLine.arguments.firstIndex(of: "--session-day"),
+                let scenario = try RecordingScenario.parse(CommandLine.arguments)
+            {
+                try GuidedCatalog.finish(
+                    report, stream: stream, scenario: scenario, day: CommandLine.arguments[index + 1])
+            }
             print(passed ? "PASS" : "FAIL")
             exit(passed ? 0 : 1)
         } catch {

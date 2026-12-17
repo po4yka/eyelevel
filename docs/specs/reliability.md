@@ -4,6 +4,8 @@
 
 Identify unreliable measurements in local video before experiments with eye controls. Show the reason for each decision. Keep evidence for each eye and for the complete frame. See [Architecture, section 7](../ARCHITECTURE.md#7-tracking-and-the-control-estimator).
 
+The [recording wizard](recording-wizard.md) also uses the eye signal checks on the center of each normalized iris patch. This preview has no tracking verdict. Test: `WizardTests.diagnostics`.
+
 ## Invariants
 
 - Use the [recorded camera key](recorder.md#format) for detector rows when present. A directory change keeps the same identity.

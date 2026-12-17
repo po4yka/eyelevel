@@ -136,3 +136,7 @@ App/Workspace/ docs/specs/workspace.md
 App/EyelevelApp.swift docs/specs/workspace.md
 App/PlayerView.swift docs/specs/workspace.md
 Tests/RecorderTests/WorkspaceTests.swift docs/specs/workspace.md
+App/Wizard/ docs/specs/recording-wizard.md
+App/Recording.swift docs/specs/recording-wizard.md
+Recorder/GuidedCatalog.swift docs/specs/recording-wizard.md
+Tests/RecorderTests/WizardTests.swift docs/specs/recording-wizard.md

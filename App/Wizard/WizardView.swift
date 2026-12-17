@@ -1,0 +1,158 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct WizardView: View {
+    let workspace: Workspace
+    let model: AppModel
+    @Bindable var wizard: RecordingWizard
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            Divider()
+            if let problem = wizard.problem {
+                Label(problem, systemImage: "exclamationmark.triangle").textSelection(.enabled).padding()
+            }
+            switch wizard.stage {
+            case .scenario: RecordPlan(workspace: workspace, model: model)
+            case .setup: SetupView(model: model, wizard: wizard)
+            case .preview: PreviewView(wizard: wizard)
+            case .stopping: ProgressView("Closing preview…").frame(maxHeight: .infinity)
+            case .recording:
+                ProgressView("Recording and verifying… Press Esc in the target window to finish.").frame(
+                    maxHeight: .infinity)
+            case .finished: result
+            }
+        }.onDisappear { wizard.leave() }
+    }
+
+    private var header: some View {
+        let step =
+            switch wizard.stage {
+            case .scenario: 1
+            case .setup: 2
+            case .preview, .stopping: 3
+            case .recording, .finished: 4
+            }
+        return HStack {
+            ForEach(Array(["Scenario", "Camera", "Preview", "Record"].enumerated()), id: \.offset) { index, label in
+                if index > 0 { Image(systemName: "chevron.right").foregroundStyle(.tertiary) }
+                Label(label, systemImage: index + 1 < step ? "checkmark.circle.fill" : "\(index+1).circle.fill")
+                    .foregroundStyle(index + 1 == step ? Color.accentColor : Color.secondary)
+                    .fontWeight(index + 1 == step ? .semibold : .regular)
+                    .accessibilityAddTraits(index + 1 == step ? .isSelected : [])
+            }
+        }.padding()
+    }
+
+    private var result: some View {
+        VStack(spacing: 16) {
+            Label(
+                wizard.saved ? "Recording verified" : "Recording failed",
+                systemImage: wizard.saved ? "checkmark.circle" : "exclamationmark.triangle"
+            ).font(.title2)
+            if wizard.saved { Text("The catalog is ready. Check coverage separately for missed steps.") }
+            if let folder = wizard.folder {
+                Text(folder.path).textSelection(.enabled).foregroundStyle(.secondary)
+                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([folder]) }
+            }
+            Button("New session", action: wizard.reset)
+        }.padding().frame(maxHeight: .infinity)
+    }
+}
+
+private struct SetupView: View {
+    let model: AppModel
+    @Bindable var wizard: RecordingWizard
+
+    var body: some View {
+        Form {
+            camera
+            Section("Local storage") {
+                Button("Choose data folder…") { select(folder: true) }
+                space
+                TextField("Time limit in seconds", text: $wizard.setup.seconds)
+                if let bytes = wizard.setup.bytes {
+                    LabeledContent(
+                        "Required with reserve",
+                        value: ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))
+                }
+            }
+            Section("Session conditions") {
+                TextField("Lighting", text: $wizard.setup.lighting, prompt: Text("Optional"))
+                TextField("Distance in mm", text: $wizard.setup.distance, prompt: Text("Measured, optional"))
+                calibration
+            }
+            if model.isRunning || model.isChanging { Text("Stop the live stream before preview.") }
+        }.formStyle(.grouped)
+        HStack {
+            Button("Back", action: wizard.reset)
+            Spacer()
+            Button("Start camera preview", action: wizard.preview).buttonStyle(.borderedProminent)
+                .disabled(
+                    model.isRunning || model.isChanging || wizard.setup.root == nil
+                        || !wizard.formats.contains(wizard.setup.format))
+        }.padding()
+    }
+
+    @ViewBuilder private var space: some View {
+        if let root = wizard.setup.root {
+            Text(root.appendingPathComponent("gaze").path).textSelection(.enabled)
+            if let available = try? RecordingSpace.available(root) {
+                LabeledContent(
+                    "Available", value: ByteCountFormatter.string(fromByteCount: available, countStyle: .file))
+                if let required = wizard.setup.bytes, available < required {
+                    Label("Free space or reduce the duration or resolution.", systemImage: "exclamationmark.triangle")
+                }
+            }
+        }
+    }
+
+    private var camera: some View {
+        Section("One camera · 30 fps") {
+            Picker("Camera", selection: $wizard.setup.cameraID) {
+                Text("Choose camera").tag("")
+                ForEach(model.cameras) { Text($0.name).tag($0.id) }
+            }.onChange(of: wizard.setup.cameraID) { wizard.setup.format = wizard.defaultFormat }
+            if wizard.formats.isEmpty {
+                Text("Select a camera with a supported HD or Full HD format.")
+                Button("Refresh cameras", action: model.refreshCameras)
+            } else {
+                Picker("Format and device index", selection: $wizard.setup.format) {
+                    ForEach(wizard.formats, id: \.self) { Text($0) }
+                }
+            }
+        }.onChange(of: model.cameras) {
+            if !model.cameras.contains(where: { $0.id == wizard.setup.cameraID }) { wizard.setup.cameraID = "" }
+        }
+    }
+
+    private var calibration: some View {
+        DisclosureGroup("Calibration and geometry") {
+            TextField("Zoom setting", text: $wizard.setup.zoom)
+            TextField(
+                "Screen corners in mm", text: $wizard.setup.corners,
+                prompt: Text("x,y,z for top left, top right, bottom left"))
+            Button("Choose lens profile…") { select(folder: false) }
+            if let profile = wizard.setup.profile {
+                Text(profile.lastPathComponent)
+                Button("Remove profile") { wizard.setup.profile = nil }
+            }
+        }
+    }
+
+    private func select(folder: Bool) {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = !folder
+        panel.canChooseDirectories = folder
+        panel.canCreateDirectories = folder
+        if folder {
+            panel.message = "Choose a local folder named data. Sessions go in its gaze subfolder."
+        } else {
+            panel.allowedContentTypes = [.json]
+        }
+        if panel.runModal() == .OK {
+            if folder { wizard.setup.root = panel.url } else { wizard.setup.profile = panel.url }
+        }
+    }
+}
