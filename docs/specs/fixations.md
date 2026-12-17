@@ -56,6 +56,10 @@ Apply the display inset to the vertical target coordinate. Fit a separate affine
 
 Report median and p95 distances in pixels. With geometry, compare unit rays from each eye to the target and estimate. Report the angle between rays, absolute yaw and elevation errors, and vertical errors by target direction. Jitter is the population standard deviation of each angle within a fixation with at least two observations. Summarize jitter across fixations. Use the larger error of both eyes on each paired frame. Keep missing estimates in the coverage denominator. Show errors per screen position. A null value means no measurement. Tests include `test_held_out_direction` and `test_missing_eye_and_pixels_only`.
 
+### Scenario: compare independent days
+
+Use [independent tracker evaluation](tracker-evaluation.md) to keep one fit across multiple sessions. Report wrong answers, timeouts, interruptions and early stops. Give the signed horizontal and vertical bias and fixation jitter in pixels for each eye. Count eligible frames without an estimate as unverified. Test: `test_multi_day`.
+
 ## Manual capture and coverage only
 
 Use the installed host with camera access. Stop other capture sessions. Check free disk space for lossless video. From the repository root, list cameras and select the same device and format for both runs. Add `--camera "<ID>" --format 1920x1080:<index>` to each recording command if necessary.

@@ -40,6 +40,7 @@ class Sample:
     key: Key
     target: Point
     eyes: tuple[Point | None, Point | None]
+    pose: str = "unknown"
 
 
 def _design(uv: Array) -> Array:
@@ -111,10 +112,15 @@ def measure(samples: list[Sample], side: int, model: Array, screen: Screen) -> t
     errors = np.full((len(samples), 4), np.nan)
     keys = [s.key for s in used]
     report: Record = {"frames": len(used), "fixations": len(set(keys))}
+    report["coverage"] = len(used) / len(samples) if samples else None
+    report["unverified"] = len(samples) - len(used)
     if used:
         prediction = _design(np.array([s.eyes[side] for s in used])) @ model
         target = np.array([s.target for s in used])
-        errors[valid, 0] = np.linalg.norm((prediction - target) * screen.pixels, axis=1)
+        delta = (prediction - target) * screen.pixels
+        errors[valid, 0] = np.linalg.norm(delta, axis=1)
+        report["bias_px"] = np.mean(delta, axis=0).tolist()
+        report["jitter_px"] = _jitter(keys, prediction * screen.pixels)
         if screen.geometry:
             expected = screen.geometry.rays(target, side)
             actual = screen.geometry.rays(prediction, side)
@@ -157,12 +163,17 @@ def evaluate(train: list[Sample], test: list[Sample], screen: Screen) -> dict[st
         raise ValueError("no eligible evaluation frames")
     if {s.key[0] for s in train} & {s.key[0] for s in test}:
         raise ValueError("shared recording session")
-    right, a = measure(test, 0, calibrate(train, 0), screen)
-    left, b = measure(test, 1, calibrate(train, 1), screen)
+    result = score_models((calibrate(train, 0), calibrate(train, 1)), test, screen)
+    if not result["right"]["frames"] and not result["left"]["frames"]:
+        raise ValueError("no visible evaluation eyes")
+    return result
+
+
+def score_models(models: tuple[Array, Array], test: list[Sample], screen: Screen) -> Record:
+    right, a = measure(test, 0, models[0], screen)
+    left, b = measure(test, 1, models[1], screen)
     both = np.maximum(a, b)
     valid = np.isfinite(both[:, 0])
-    if not np.isfinite(a[:, 0]).any() and not np.isfinite(b[:, 0]).any():
-        raise ValueError("no visible evaluation eyes")
     return {
         "eligible_frames": len(test),
         "eligible_fixations": len({s.key for s in test}),
@@ -170,7 +181,8 @@ def evaluate(train: list[Sample], test: list[Sample], screen: Screen) -> dict[st
         "left": left,
         "binocular": {
             "frames": int(valid.sum()),
-            "coverage": float(valid.mean()),
+            "coverage": float(valid.mean()) if len(test) else None,
+            "unverified": len(test) - int(valid.sum()),
             **summarize(both),
             "positions": positions(test, both),
         },

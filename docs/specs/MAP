@@ -123,3 +123,8 @@ Tests/RecorderTests/RecordingScenarioTests.swift docs/specs/scenarios.md
 Training/eyelevel_data/scenario.py docs/specs/scenarios.md
 Training/eyelevel_data/scenarios.py docs/specs/scenarios.md
 Training/tests/test_scenarios.py docs/specs/scenarios.md
+Training/eyelevel_data/anchor_metrics.py docs/specs/tracker-evaluation.md
+Training/eyelevel_data/anchor_review.py docs/specs/tracker-evaluation.md
+Training/eyelevel_data/direction_eval.py docs/specs/tracker-evaluation.md
+Training/eyelevel_data/tracker_eval.py docs/specs/tracker-evaluation.md
+Training/tests/test_tracker_eval.py docs/specs/tracker-evaluation.md

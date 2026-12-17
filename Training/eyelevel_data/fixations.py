@@ -46,6 +46,11 @@ def partition(data: Dataset) -> tuple[tuple[Source, ...], tuple[Source, ...]]:
     """Never fit on the evaluator, legacy candidates or the final test."""
     calibration = _sessions(data, "train")
     evaluation = _sessions(data, "evaluator")
+    check_setup(calibration, evaluation)
+    return calibration, evaluation
+
+
+def check_setup(calibration: tuple[Source, ...], evaluation: tuple[Source, ...]) -> None:
     if {s.stream.day for s in calibration} & {s.stream.day for s in evaluation}:
         raise ValueError("shared recording day")
     if {s.stream.session for s in calibration} & {s.stream.session for s in evaluation}:
@@ -69,7 +74,6 @@ def partition(data: Dataset) -> tuple[tuple[Source, ...], tuple[Source, ...]]:
     }
     if len(displays) != 1:
         raise ValueError("display mismatch")
-    return calibration, evaluation
 
 
 def fixations(source: Source, settle: float, margin: float = 0) -> Iterator[Fixation]:

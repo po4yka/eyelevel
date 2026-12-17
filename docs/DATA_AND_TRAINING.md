@@ -251,7 +251,7 @@ One generator serves all supported cameras. It does not receive the identity of 
 
 ## 7. Evaluator
 
-The [fixed-head screen check](specs/fixations.md#record-and-measure) measures source gaze on independent recordings. It uses the eye corners and iris positions. It does not compensate for head rotation. The full evaluator below still needs head pose and personal geometry.
+The [fixed-head screen check](specs/fixations.md#record-and-measure) measures source gaze on independent recordings. It uses the eye corners and iris positions. It does not compensate for head rotation. Use the [independent tracker evaluation](specs/tracker-evaluation.md) to compare source landmarks with manual marks and to fit a separate fixed-head instrument on fine targets. Reserve other evaluator days for its error and jitter measurements. The full evaluator below still needs head pose and personal geometry.
 
 A known target label does not measure the direction of the synthesized image. The output direction needs an independent image-based evaluator. The evaluator runs offline. It has no time budget.
 

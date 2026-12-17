@@ -18,6 +18,8 @@ Track the two eye anchors through a local video. Use the previous accepted posit
 
 This implementation tracks two-dimensional image geometry in the local player. It uses the recorded lens when available and an estimated lens otherwise. It uses sparse optical flow. It does not supply a trained head pose estimator, personal identity verification, absolute gaze or live camera correction. A similar face at the same location can remain ambiguous. The offline player can wait for a late check. Its times cannot establish the live frame budget.
 
+Use [independent tracker evaluation](tracker-evaluation.md) for error against manually marked corners, availability and recovery time.
+
 ## Operation
 
 Select **Eye tracking** in the [player](player.md). The left pane shows the source. The right pane shows the predicted binocular crop. Orange rings show the prediction. Green rings show the measured positions. The green outline on the source shows the crop. The cyan auxiliary overlay remains optional.

@@ -17,19 +17,23 @@ from .irises import with_irises
 
 
 def player(source: Source, host: Path) -> Iterator[Frame]:
+    yield from with_irises(source.read(), detector_rows(source, host, "--check-irises"))
+
+
+def detector_rows(source: Source, host: Path, mode: str) -> Iterator[str]:
     if not source.directory:
         raise ValueError("expected a recorder stream")
-    command = [str(host.resolve(strict=True)), "--check-irises", "--frames", str(source.directory)]
+    command = [str(host.resolve(strict=True)), mode, "--frames", str(source.directory)]
     with subprocess.Popen(command, stdout=subprocess.PIPE, text=True) as proc:
         if proc.stdout is None:
-            raise RuntimeError("cannot start the iris detector")
+            raise RuntimeError("cannot start the detector")
         try:
-            yield from with_irises(source.read(), proc.stdout)
+            yield from proc.stdout
         except BaseException:
             proc.kill()
             raise
         if proc.wait() != 0:
-            raise RuntimeError("iris export failed")
+            raise RuntimeError("detector export failed")
 
 
 def checked(frames: Iterable[Frame], layout: list[tuple]) -> Iterator[Frame]:
@@ -53,12 +57,25 @@ def collect(source: Source, settle: float, margin: float = 0) -> tuple[list[Samp
     for item in fixations(source, settle, margin):
         right, left = item.frame.labels["iris_detection"]
         target = (item.x, inset + (1 - inset) * item.y)
+        step = item.frame.labels.get("scenario_step")
         samples.append(
-            Sample((source.stream.session, item.target_index), target, (right.uv, left.uv))
+            Sample(
+                (source.stream.session, item.target_index),
+                target,
+                (right.uv, left.uv),
+                step["pose"] if step else "unknown",
+            )
         )
     ends = log.events[1::2]
     result = {
+        "planned": (source.metadata or {}).get("plannedTargets"),
         "shown": len(ends),
+        "wrong": sum(
+            e["kind"] == "answered" and e["answer"] != e["target"]["orientation"] for e in ends
+        ),
+        "timeout": sum(e["kind"] == "timeout" for e in ends),
+        "interrupted": sum(e["kind"] == "interrupted" for e in ends),
+        "ended": sum(e["kind"] == "ended" for e in ends),
         "timing": {**log.timing_report(), "margin_ms": margin * 1000, "settle_seconds": settle},
         "correct": sum(
             e.get("answer") == e["target"]["orientation"] and e["kind"] == "answered" for e in ends
