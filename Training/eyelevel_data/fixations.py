@@ -8,6 +8,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
+from .camera import screen_point
 from .core import Dataset, Frame, Source
 from .recorder import recordings
 
@@ -18,6 +19,7 @@ class Fixation:
     target_index: int
     x: float
     y: float
+    camera_mm: tuple[float, float, float] | None = None
 
 
 def _sessions(data: Dataset, split: str) -> tuple[Source, ...]:
@@ -29,6 +31,15 @@ def _sessions(data: Dataset, split: str) -> tuple[Source, ...]:
         if not log or not log.display["captureTimestampsOnHostClock"]:
             raise ValueError("expected targets and a shared clock")
     return selected
+
+
+def _check_profiles(sources: tuple[Source, ...]) -> None:
+    def signature(s: Source):
+        m = s.metadata or {}
+        return m.get("mode"), m.get("profile"), m.get("screenCornersMM")
+
+    if any(signature(s) != signature(sources[0]) for s in sources):
+        raise ValueError("camera mode, profile or display arrangement mismatch")
 
 
 def partition(data: Dataset) -> tuple[tuple[Source, ...], tuple[Source, ...]]:
@@ -44,6 +55,7 @@ def partition(data: Dataset) -> tuple[tuple[Source, ...], tuple[Source, ...]]:
             raise ValueError("select one camera per catalog")
     if calibration[0].stream.camera != evaluation[0].stream.camera:
         raise ValueError("camera mismatch")
+    _check_profiles(calibration + evaluation)
     keys = (
         "displayName",
         "widthPixels",
@@ -67,6 +79,7 @@ def fixations(source: Source, settle: float) -> Iterator[Fixation]:
         raise ValueError("expected synchronized targets")
     if not math.isfinite(settle) or settle < 0:
         raise ValueError("invalid settling time")
+    corners = (source.metadata or {}).get("screenCornersMM")
     i = 0
     for frame in source.read():
         t = float(frame.time)
@@ -77,7 +90,11 @@ def fixations(source: Source, settle: float) -> Iterator[Fixation]:
         event = log.events[i + 1]
         target = event["target"]
         if event["kind"] == "answered" and event["answer"] == target["orientation"]:
-            yield Fixation(frame, target["index"], target["x"], target["y"])
+            position = None
+            if corners:
+                inset = log.display["topInsetPoints"] / log.display["heightPoints"]
+                position = screen_point(corners, target["x"], inset + (1 - inset) * target["y"])
+            yield Fixation(frame, target["index"], target["x"], target["y"], position)
 
 
 def coverage(group: tuple[Source, ...], settle: float) -> dict[str, int]:

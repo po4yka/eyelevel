@@ -105,3 +105,11 @@ Training/tests/test_gaze.py docs/specs/fixations.md
 Training/tests/test_gaze_pipeline.py docs/specs/fixations.md
 Training/eyelevel_data/recovery.py docs/specs/recorder.md
 Training/tests/test_recovery.py docs/specs/recorder.md
+Recorder/CameraMetadata.swift docs/specs/camera-calibration.md
+Tests/RecorderTests/CameraProfileTests.swift docs/specs/camera-calibration.md
+Training/eyelevel_data/calibration.py docs/specs/camera-calibration.md
+Training/eyelevel_data/board_picker.py docs/specs/camera-calibration.md
+Training/eyelevel_data/camera.py docs/specs/camera-calibration.md
+Training/eyelevel_data/lens_fit.py docs/specs/camera-calibration.md
+Training/tests/test_calibration.py docs/specs/camera-calibration.md
+Training/tests/test_board_recording.py docs/specs/camera-calibration.md

@@ -8,6 +8,8 @@ A call client selects the camera "Eyelevel" and receives the video that the host
 
 ## Invariants
 
+- After camera startup, expose the active format index, subtype, frame durations and backend to the [recorder](recorder.md#format).
+
 - The extension contains no ML, no physical camera access, and no profile.
 - The virtual camera has one source profile. Its values are in `Shared/VirtualCamera.swift`, and the host and the extension compile the same file. The pixel format there is a first candidate: it is open decision 3 of the roadmap.
 - The sink accepts one producer: the first client that starts it. The extension does not verify that the producer is the host. This disagrees with [ARCHITECTURE.md](../ARCHITECTURE.md) section 10.1 and is open decision 29 of the roadmap. On macOS 27.2 with a development signature, `CMIOExtensionClient.signingID` is "unknown" for each client, and the sandbox of the extension refuses a code signature lookup by process identifier.

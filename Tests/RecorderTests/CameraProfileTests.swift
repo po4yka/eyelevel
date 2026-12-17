@@ -1,0 +1,41 @@
+import Foundation
+import Testing
+
+struct CameraProfileTests {
+    @Test func cameraModeBinding() throws {
+        let mode = CameraModeKey(
+            cameraKey: CameraModeKey.key("camera"), configuration: "mode",
+            width: 640, height: 480, pixelFormat: 875_704_438, effects: [:], zoom: "fixed")
+        let key = try #require(String(data: JSONEncoder().encode(mode), encoding: .utf8))
+        let profile = """
+            {"version":1,"mode":\(key),"source":"checkerboard","width":640,"height":480,
+             "sessionID":"\(UUID().uuidString)","indexSHA256":"\(String(repeating: "a", count: 64))",
+             "fx":500,"fy":510,"cx":320,"cy":240,"k1":-0.05,"k2":0,"k3":0,"p1":0,"p2":0,
+             "rms":0.1,"heldOutRMS":0.2,"viewRMS":[0.1,0.1,0.1,0.1,0.2,0.2],"maxRMS":0.5}
+            """
+        try LensProfile.check(profile, mode: mode)
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let data = directory.appendingPathComponent("data")
+        try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
+        let file = data.appendingPathComponent("lens.json")
+        try Data(profile.utf8).write(to: file)
+        var context = RecordingContext(
+            selector: "camera", configuration: "mode", hostClock: true,
+            started: Date().formatted(.iso8601), seconds: 1)
+        try context.configure(["--camera-profile", file.path, "--zoom-setting", "fixed"])
+        #expect(context.profile == profile)
+        for bad in ["fixed", "mode", "cameraKey"] {
+            let changed = profile.replacingOccurrences(of: "\"\(bad)\"", with: "\"wrong\"")
+            #expect(throws: (any Error).self) { try LensProfile.check(changed, mode: mode) }
+        }
+        #expect(throws: RecorderError.self) {
+            try LensProfile.check(profile.replacingOccurrences(of: "0.5}", with: "0.15}"), mode: mode)
+        }
+    }
+
+    @Test func measuredScreen() throws {
+        try CameraMetadata.validateScreen([210, 5, 0, -210, 5, 0, 210, 255, 0])
+        #expect(throws: RecorderError.self) { try CameraMetadata.validateScreen(Array(repeating: 0, count: 9)) }
+    }
+}

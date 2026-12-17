@@ -26,7 +26,7 @@ The recorder stores for each frame:
 
 The recorder shows the fixation targets on the screen. Thus the target events and the frames have one time base. Each complete stream identifies its session and records whether it has a target log. The stream checksum covers that identity and the target log checksum. See the [recorder format](specs/recorder.md#format).
 
-Record one camera per session. Each session has its own stream, session ID and, when applicable, fixation log. Verify each stream separately.
+Use [camera calibration](specs/camera-calibration.md) to measure a lens for each camera and mode before a calibrated session. Keep the source pattern session separate from the model splits. Record one camera per session. Each session has its own stream, session ID and, when applicable, fixation log. Verify each stream separately.
 
 The recorder does not run Vision. Vision at 30 FPS during a lossless recording can cause dropped frames. A separate offline tool runs Vision on the stored frames, on the same MacBook, and stores the results with the Vision revision. When the Vision revision changes, the tool runs again and the video is not recorded again.
 

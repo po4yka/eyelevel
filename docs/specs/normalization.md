@@ -25,7 +25,7 @@ Use **Lens profile** to select a local JSON file. Supply the intrinsics for the 
 {"width":640,"height":480,"fx":520,"fy":510,"cx":313,"cy":244,"k1":-0.17,"k2":0.035,"k3":0.001,"p1":0.002,"p2":-0.003}
 ```
 
-A new source clears the profile. Without a profile, estimate both focal lengths as the longer image dimension. Use the frame center and zero distortion. The player identifies this estimate. Do not use it as measured calibration.
+A new source clears the manual selection. A [recorded calibration](camera-calibration.md) takes precedence. Reject an override or a manual profile for a different recorded mode. Without a profile, estimate both focal lengths as the longer image dimension. Use the frame center and zero distortion. The player identifies this estimate. Do not use it as measured calibration.
 
 Run the host executable with `--check-normalization [--profile file.json] [--all] <path> ...`. The default check samples short sequences at the start, middle, end, the first two blink starts and the first two gaps in time order. Use `--all` for every frame. Each mode reports the valid count, minimum coverage, largest offset and maximum coordinate round-trip error. A source with no valid face fails the check. Coordinate error excludes resampling, detection and calibration error.
 

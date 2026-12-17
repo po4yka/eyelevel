@@ -32,7 +32,7 @@ enum Recording {
             else { throw CaptureError.cameraNotFound }
             let camera = try request.camera(in: request.devices())
             let session = try createSession(in: directory)
-            let run = try RecordingRun(camera: camera, mode: request.mode, session: session, seconds: limits.seconds)
+            let run = try RecordingRun(camera: camera, mode: request.mode, session: session, limits: limits)
             if let targets = limits.targets { FixationRecording.run(run, session: session, targets: targets) }
             while run.window.contains(hostSeconds()) {
                 if let failure = run.failure { end(run, failure: failure) }
@@ -105,6 +105,7 @@ enum Recording {
 /// One recording of one camera, from the start of the capture to its report. Only the main thread uses it.
 final class RecordingRun: @unchecked Sendable {
     let stream: URL
+    private let context: RecordingContext
     private let camera: CameraChoice
     private let sink: RecordingSink
     private let capture: CameraCapture
@@ -114,7 +115,13 @@ final class RecordingRun: @unchecked Sendable {
     var sessionID: UUID { sink.writer.sessionID }
     var usesHostClock: Bool { capture.usesHostClock }
 
-    init(camera: CameraChoice, mode: CaptureMode, session: URL, seconds: Double) throws {
+    init(camera: CameraChoice, mode: CaptureMode, session: URL, limits: RecordingLimits) throws {
+        let seconds = limits.seconds
+        var context = RecordingContext(
+            selector: camera.id, configuration: "", hostClock: false,
+            started: Date().formatted(Date.ISO8601FormatStyle(timeZone: .current)), seconds: seconds,
+            plannedTargets: limits.targets)
+        try context.configure(CommandLine.arguments)
         self.camera = camera
         stream = session.appendingPathComponent(
             String(camera.name.map { $0.isLetter || $0.isNumber || $0 == " " ? $0 : "-" }))
@@ -122,6 +129,17 @@ final class RecordingRun: @unchecked Sendable {
         let sink = try RecordingSink(directory: stream, window: window)
         let capture = sink.makeCapture()
         try capture.start(cameraID: camera.id, mode: mode)
+        context.configuration = capture.configuration
+        context.activeFormat = capture.activeFormat
+        context.hostClock = capture.usesHostClock
+        if let profile = context.profile,
+            try JSONDecoder().decode(LensProfile.self, from: Data(profile.utf8)).mode.activeFormat
+                != capture.activeFormat
+        {
+            capture.stop()
+            throw RecorderError.file("camera format mismatch")
+        }
+        self.context = context
         (self.sink, self.capture) = (sink, capture)
     }
 
@@ -133,7 +151,7 @@ final class RecordingRun: @unchecked Sendable {
         let writer = sink.writer
         // A recording that stopped at an error gets no end record, so the bit-exact test fails for it later too.
         guard let status = capture.finalStatus else { throw RecorderError.incomplete("No final camera status.") }
-        try sink.finish(status: status, failure: failure, targetsSHA256: targetsSHA256)
+        try sink.finish(status: status, failure: failure, targetsSHA256: targetsSHA256, context: context)
         let megabyte = 1_048_576.0
         // A rate needs two frames. Do not print a value that the run did not measure.
         let span = sink.arrivals.map { $0.last - $0.first }.flatMap { $0 > 0 ? $0 : nil }

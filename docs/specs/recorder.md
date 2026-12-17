@@ -28,15 +28,17 @@ The camera selector follows the [capture rules](virtual-camera.md#scenario-use-o
 - Simultaneous physical capture and synchronization between cameras. The generated stream group below tests the file format only.
 - The selection of the storage format. LZFSE on each plane is the first candidate of open decision 5 of the roadmap. Its compression ratio and write speed are not measured.
 - A hybrid format, a video codec, and packed pixel formats.
-- A tool that reads a recording in Python. The attachments are text now and get a typed form with that tool.
+- Conversion of the text color attachments to a typed color profile.
 - A count of frames that the camera never supplied. The verifier reports irregular presentation intervals separately from explicit drops.
 
 ## Format
 
-A stream is one directory with two files.
+A stream is one directory. The host writes the following files.
+
+- `camera.json` for a single camera or the single synthetic test stream. Version 1 includes the session UUID, start time with offset, OS and app build, synthetic flag, device key, actual format and capture backend, output size and pixel format, effects, clock, requested duration, optional plan count and version, presentation rate when available, irregular intervals and mode changes. The target log supplies the display dimensions and the ratio of pixels to points on each axis. The generated three-stream group has no camera file.
 
 - `frames.bin`: the planes of all frames, one after the other.
-- `index.jsonl`: one JSON object on each line, in capture order. An object has `frame` or `dropped`. The last line of a complete stream has `end`, with the count of frames, the count of dropped frames, the size of `frames.bin`, the session UUID `sessionID`, `targetsSHA256`, and `indexSHA256`. The field `targetsSHA256` is the lowercase hexadecimal SHA-256 of the complete target file, including each LF, or the string `none` for a recording without targets. For `indexSHA256`, start with the exact bytes of all previous lines, including each LF. Append the uppercase UUID string, LF, the value of `targetsSHA256`, and LF as UTF-8. Calculate the SHA-256 of these bytes and use lowercase hexadecimal. Each line ends with LF. The reader rejects previous streams without these fields. The hash detects accidental changes. It does not authenticate the writer.
+- `index.jsonl`: one JSON object on each line, in capture order. An object has `frame` or `dropped`. The last line of a complete stream has `end`, with the count of frames, the count of dropped frames, the size of `frames.bin`, the session UUID `sessionID`, `targetsSHA256`, and `indexSHA256`. The field `targetsSHA256` is the lowercase hexadecimal SHA-256 of the complete target file, including each LF, or the string `none` for a recording without targets. For `indexSHA256`, start with the exact bytes of all previous lines, including each LF. Append the exact bytes of `camera.json` when present. Append the uppercase UUID string, LF, the value of `targetsSHA256`, and LF as UTF-8. Calculate the SHA-256 of these bytes and use lowercase hexadecimal. Each line ends with LF. The reader rejects previous streams without these fields. The hash detects accidental changes. It does not authenticate the writer.
 
 A `frame` has `index`, the presentation timestamp as `presentationValue` and `presentationTimescale`, `hostSeconds` (the host clock at the capture callback), `pixelFormat` (the four-character code as a number), `sha256`, `attachments` (the propagated attachments of the buffer as text, with the color keys), `effects` (the state of the macOS video effects on the camera), and `planes`. A plane has `width`, `height`, `bytesPerRow`, `offset` and `storedLength` in `frames.bin`, and `rawLength`. When `storedLength` is equal to `rawLength`, the plane has no compression.
 
@@ -211,3 +213,11 @@ Use `--measure <seconds> --source replay --stream <stream directory> --output lo
 
 - A verified stream passes through the scheduler, renderer and local sink. Reject a damaged stream before replay
 - Test: `StreamGroupTests.roundTrip` and the local CI command
+
+### Requirement: bind the camera to the recording
+
+#### Scenario: verify a stream after a move
+
+In `RecordingIntegrityTests.boundCameraMetadata`, check that the camera key is the lowercase SHA-256 of the UTF-8 device selector. Keep the selector out of the metadata. Check the effect state, layout and session. Reject a change or removal of the camera file. In `test_moved_camera_and_catalog_tamper`, move the stream and retain the key.
+
+The host accepts optional `--lighting <description>`, `--distance-mm <positive eye-to-screen distance>` and `--zoom-setting <setting>`. Treat these as user observations. The default zoom is unknown. For a measured lens, follow [camera calibration](camera-calibration.md). The profile text is part of the recording. Check the device and zoom before capture, the active format at startup and the delivered frame layout and effects before completion. With targets, the native host accepts `--screen-corners-mm` as one comma-separated list of nine values in the order in [fixations](fixations.md).

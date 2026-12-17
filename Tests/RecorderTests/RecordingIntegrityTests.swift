@@ -27,6 +27,31 @@ struct RecordingIntegrityTests {
         return try log.close()
     }
 
+    @Test func boundCameraMetadata() throws {
+        defer { try? FileManager.default.removeItem(at: session) }
+        let writer = try FrameStreamWriter(directory: stream)
+        try appendFrame(writer)
+        try appendFrame(writer, at: 2)
+        var context = RecordingContext(
+            selector: "private-selector", configuration: "test", hostClock: true,
+            started: Date().formatted(.iso8601), seconds: 2)
+        try context.configure(["--lighting", "daylight", "--distance-mm", "620", "--zoom-setting", "fixed"])
+        try writer.close(context: context)
+        let reader = FrameStreamReader(directory: stream)
+        let metadata = try #require(reader.verify().metadata)
+        #expect(metadata.mode.cameraKey == CameraModeKey.key("private-selector"))
+        #expect(metadata.presentationFPS == 1)
+        #expect(metadata.distanceMM == 620)
+        let file = stream.appendingPathComponent(CameraMetadata.file)
+        let raw = try Data(contentsOf: file)
+        #expect(raw.range(of: Data("private-selector".utf8)) == nil)
+        try (raw + Data([32])).write(to: file)
+        #expect(throws: RecorderError.self) { _ = try reader.verify() }
+        try FileManager.default.removeItem(at: file)
+        #expect(throws: RecorderError.self) { _ = try reader.verify() }
+        #expect(throws: RecorderError.self) { try context.configure(["--distance-mm", "nan"]) }
+    }
+
     @Test func targetBinding() throws {
         defer { try? FileManager.default.removeItem(at: session) }
         let writer = try FrameStreamWriter(directory: stream)

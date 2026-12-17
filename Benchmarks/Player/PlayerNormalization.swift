@@ -37,16 +37,25 @@ struct PlayerNormalization {
         camera = nil
     }
 
-    private mutating func lens(_ image: CGImage, settings: NormalizationOptions) throws -> NormalizationCamera {
+    private mutating func lens(_ image: CGImage, request: Request) throws -> NormalizationCamera {
+        let settings = request.options
         if options != settings { reset() }
         if let camera {
             try camera.validate(width: image.width, height: image.height)
             return camera
         }
         let value: NormalizationCamera
-        if let url = settings.profile {
+        if let profile = request.timeline.calibratedCamera {
+            guard settings.profile == nil else { throw GeometryFailure.camera }
+            value = profile
+        } else if let url = settings.profile {
             try PlayerFiles.regular(url)
-            value = try JSONDecoder().decode(NormalizationCamera.self, from: Data(contentsOf: url))
+            let bytes = try CameraMetadata.readFile(url)
+            if let mode = request.timeline.metadata?.mode {
+                guard let text = String(data: bytes, encoding: .utf8) else { throw GeometryFailure.camera }
+                try LensProfile.check(text, mode: mode)
+            }
+            value = try JSONDecoder().decode(NormalizationCamera.self, from: bytes)
         } else {
             value = .estimate(width: image.width, height: image.height)
         }
@@ -66,7 +75,7 @@ struct PlayerNormalization {
     mutating func process(_ image: CGImage, contours: [[CGPoint]], request: Request) throws -> (
         CGImage, AlignmentReport
     ) {
-        let lens = try lens(image, settings: request.options)
+        let lens = try lens(image, request: request)
         let measured = try EyeAnchors(contours: contours)
         try measured.validate(lens)
         let anchors = tracking.update(
@@ -85,7 +94,8 @@ struct PlayerNormalization {
             crop.image,
             AlignmentReport(
                 warp: warp, measured: measured, outline: outline,
-                coverage: crop.coverage, residual: offset, estimated: request.options.profile == nil)
+                coverage: crop.coverage, residual: offset,
+                estimated: request.options.profile == nil && request.timeline.metadata?.profile == nil)
         )
     }
 }

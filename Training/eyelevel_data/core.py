@@ -103,6 +103,7 @@ class Source:
     targets: Targets | None = field(default=None, repr=False)
     directory: Path | None = field(default=None, repr=False)
     dropped: int = 0
+    metadata: dict[str, Any] | None = field(default=None, repr=False)
 
 
 class Dataset:

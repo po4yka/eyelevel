@@ -97,7 +97,7 @@ final class PlayerTracking {
     nonisolated(nonsending) func process(_ image: CGImage, index: Int, timeline: PlayerTimeline) async throws -> Result
     {
         let time = timeline.elapsed(index)
-        let lens = NormalizationCamera.estimate(width: image.width, height: image.height)
+        let lens = timeline.calibratedCamera ?? NormalizationCamera.estimate(width: image.width, height: image.height)
         let delta = time - (lastTime ?? time)
         if camera?.width != lens.width || camera?.height != lens.height || lastIndex != index - 1 {
             await reset()

@@ -73,6 +73,8 @@ struct PlayerTimeline: Sendable {
     private let declaredGaps: Set<Int>
     let hasOpenings: Bool
     let sessionID: UUID?
+    var metadata: CameraMetadata?
+    var calibratedCamera: NormalizationCamera?
 
     init(times: [CMTime], labels: [PlayerLabel] = [], gaps: Set<Int> = [], sessionID: UUID? = nil) throws {
         guard !times.isEmpty, times.allSatisfy(\.isNumeric),

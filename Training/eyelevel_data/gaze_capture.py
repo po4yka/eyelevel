@@ -7,13 +7,14 @@ import re
 import shutil
 import subprocess
 import tempfile
+from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 from uuid import uuid4
 
 from .core import Source
 from .files import child, document, local
-from .recorder import recordings
+from .recorder import _scan, recordings
 
 ROOT = Path(__file__).resolve().parents[2]
 APP = Path("/Applications/Eyelevel.app")
@@ -61,7 +62,36 @@ def choose_camera(folder: Path) -> str:
     return choices[selected - 1][1]
 
 
-def capture(folder: Path, camera: str, mode: str, seconds: int, count: int) -> str:
+@dataclass(frozen=True)
+class Plan:
+    seconds: int
+    count: int
+    profile: Path | None = None
+    zoom: str | None = None
+    lighting: str | None = None
+    distance: float | None = None
+    corners: list[float] | None = None
+
+    def options(self) -> list[str]:
+        values = []
+        if self.corners:
+            values.extend(["--screen-corners-mm", ",".join(map(str, self.corners))])
+        if self.profile:
+            if not self.zoom or self.zoom == "unknown":
+                raise ValueError("confirm --zoom-setting for this camera profile")
+            values.extend(["--camera-profile", str(local(self.profile))])
+        for name, value in (
+            ("--zoom-setting", self.zoom),
+            ("--lighting", self.lighting),
+            ("--distance-mm", self.distance),
+        ):
+            if value is not None:
+                values.extend([name, str(value)])
+        return values
+
+
+def capture(folder: Path, camera: str, mode: str, plan: Plan) -> None:
+    seconds, count = plan.seconds, plan.count
     if not 1 <= count <= 10000 or not camera or camera.startswith("--"):
         raise ValueError("invalid camera or target count")
     log = child(folder, "capture.log")
@@ -84,22 +114,19 @@ def capture(folder: Path, camera: str, mode: str, seconds: int, count: int) -> s
         camera,
         "--format",
         mode,
+        *plan.options(),
     ]
     subprocess.run(cmd, check=True)
     lines = log.read_text().splitlines()
     if not lines or lines[-1] != "PASS":
         raise ValueError(f"capture or pixel verification failed, see {log}")
-    for line in lines:
-        if line.startswith("active "):
-            return line
-    raise ValueError(f"missing active camera format, see {log}")
 
 
-def record(split: str, camera: str | None, mode: str, seconds: int, count: int) -> Path:
+def record(split: str, camera: str | None, mode: str, plan: Plan) -> Path:
     data = child(ROOT, "data")
     data.mkdir(mode=0o700, exist_ok=True)
     base = child(local(data), "gaze")
-    preflight(base.parent, mode, seconds)
+    preflight(base.parent, mode, plan.seconds)
     base.mkdir(mode=0o700, exist_ok=True)
     if camera is None:
         camera = choose_camera(base)
@@ -107,20 +134,29 @@ def record(split: str, camera: str | None, mode: str, seconds: int, count: int) 
     folder = child(base, f"{day}-{split}-{uuid4().hex[:8]}")
     folder.mkdir(mode=0o700)
     print(f"Recording in {folder}. Look at the ring, hold, then press the gap arrow.", flush=True)
-    active = capture(folder, camera, mode, seconds, count)
+    capture(folder, camera, mode, plan)
     if day != date.today():
         raise ValueError("session crossed midnight, repeat on one local day")
     paths = list(folder.glob("*/*/index.jsonl"))
     if len(paths) != 1:
         raise ValueError("expected one camera stream")
+    end, _ = _scan(paths[0].parent)
+    metadata = end.get("camera")
+    if not metadata or metadata["synthetic"]:
+        raise ValueError("expected physical camera metadata from the current recorder")
+    key = hashlib.sha256(camera.encode()).hexdigest()
+    if metadata["mode"]["cameraKey"] != key or metadata["plannedTargets"] != plan.count:
+        raise ValueError("wrong camera or target plan")
+    if plan.profile and metadata.get("profile") != local(plan.profile).read_bytes().decode():
+        raise ValueError("wrong camera profile")
     entry = {
         "path": str(paths[0].parent.relative_to(folder)),
         "day": day.isoformat(),
         "split": split,
         "fps": 30,
-        "camera_key": hashlib.sha256(camera.encode()).hexdigest(),
-        "mode": active,
-        "planned_targets": count,
+        "camera_key": key,
+        "mode": metadata["mode"]["configuration"],
+        "planned_targets": plan.count,
     }
     catalog = child(folder, "catalog.json")
     with catalog.open("x") as output:

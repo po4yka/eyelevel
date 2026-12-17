@@ -38,7 +38,7 @@ enum TrackingCheck {
         let engine = PlayerEngine()
         let timeline = try await engine.open(url)
         let session = timeline.sessionID?.uuidString ?? url.deletingPathExtension().lastPathComponent
-        let camera = timeline.sessionID == nil ? "video" : url.lastPathComponent
+        let camera = timeline.sessionID == nil ? "video" : (timeline.metadata?.mode.cameraKey ?? url.lastPathComponent)
         let encoder = JSONEncoder()
         let starts = (0...4).map { max(0, timeline.times.count - 48) * $0 / 4 }
         var stats = TrackingStatistics()

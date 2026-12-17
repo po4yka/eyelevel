@@ -41,7 +41,7 @@ enum BlinkCheck {
     private static func export(_ track: BlinkTrack, timeline: PlayerTimeline, url: URL) throws {
         let encoder = JSONEncoder()
         let name = timeline.sessionID?.uuidString ?? url.deletingPathExtension().lastPathComponent
-        let camera = timeline.sessionID == nil ? "video" : url.lastPathComponent
+        let camera = timeline.sessionID == nil ? "video" : (timeline.metadata?.mode.cameraKey ?? url.lastPathComponent)
         for (index, reading) in track.readings.enumerated() {
             let time = timeline.times[index]
             let row = Row(

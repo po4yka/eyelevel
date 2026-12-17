@@ -6,6 +6,8 @@ Identify unreliable measurements in local video before experiments with eye cont
 
 ## Invariants
 
+- Use the [recorded camera key](recorder.md#format) for detector rows when present. A directory change keeps the same identity.
+
 - Use only the current and earlier frames. Keep the previous valid observation and a recovery counter. Reset at a seek, a change of input or mode, a gap or a new track.
 - Use the [tracker](tracking.md) without feedback from this check. Never infer an iris position from a missing observation. A real blink can have valid geometry and no visible irises.
 - Keep each frame, its time and its external labels. Never use the decision to change evaluation groups, bypass correction or remove difficult examples.

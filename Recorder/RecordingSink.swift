@@ -30,14 +30,16 @@ final class RecordingSink: @unchecked Sendable {
         }
     }
 
-    func finish(status: CaptureMonitor.Status, failure: String?, targetsSHA256: String) throws {
+    func finish(
+        status: CaptureMonitor.Status, failure: String?, targetsSHA256: String, context: RecordingContext? = nil
+    ) throws {
         // The capture owner stops callbacks before it calls finish.
         storage.sync {}
         if let reason = failure ?? self.failure(status) {
             throw RecorderError.incomplete(reason)
         }
         guard writer.frames > 0 else { throw RecorderError.incomplete("The camera supplied no frames.") }
-        try writer.close(targetsSHA256: targetsSHA256)
+        try writer.close(targetsSHA256: targetsSHA256, context: context)
     }
 
     private let window: RecordingWindow

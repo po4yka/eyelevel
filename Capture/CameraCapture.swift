@@ -1,5 +1,13 @@
 @preconcurrency import AVFoundation
 
+struct ActiveCameraFormat: Codable, Equatable, Sendable {
+    let index: Int
+    let subtype: UInt32
+    let minimumSeconds: Double
+    let maximumSeconds: Double
+    let backend: String
+}
+
 struct CameraChoice: Identifiable, Hashable {
     let id: String
     let name: String
@@ -59,6 +67,7 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     }
 
     private var size = CaptureSize.hd
+    private(set) var activeFormat: ActiveCameraFormat?
     private(set) var configuration = ""
     private(set) var firstFrame = ""
     private var dropped = 0
@@ -92,6 +101,11 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
             stop()
             throw error
         }
+        activeFormat = ActiveCameraFormat(
+            index: index, subtype: format.formatDescription.mediaSubType.rawValue,
+            minimumSeconds: device.activeVideoMinFrameDuration.seconds,
+            maximumSeconds: device.activeVideoMaxFrameDuration.seconds,
+            backend: direct == nil ? "AVFoundation" : "Core Media IO")
         configuration =
             "active \(size.rawValue):\(index), device subtype \(format.formatDescription.mediaSubType.rawValue), min/max duration \(device.activeVideoMinFrameDuration.seconds)/\(device.activeVideoMaxFrameDuration.seconds) s"
         configuration += direct == nil ? ", AVFoundation" : ", Core Media IO"

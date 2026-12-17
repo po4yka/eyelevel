@@ -10,6 +10,7 @@ from pathlib import Path
 from uuid import UUID
 
 from . import planes
+from .camera import check_catalog, metadata_bytes, validate_metadata
 from .core import Cadence, Dataset, Frame, Source, Stream
 from .files import Record, child, document, integer, local, number, records
 from .targets import Targets, targets
@@ -32,6 +33,7 @@ class _Index:
     first: float = 0
     last: float = 0
     time: Fraction | None = None
+    initial: Record | None = None
 
     def append(self, key: str, entry: Record) -> None:
         t = timestamp(entry)
@@ -49,6 +51,7 @@ class _Index:
         self.last = host
         if not self.count:
             self.first = host
+            self.initial = entry
         self.offset = planes.validate(entry, self.offset, self.size)
         for name, kind in (("effects", bool), ("attachments", str)):
             data = entry[name]
@@ -74,6 +77,8 @@ def _scan(directory: Path) -> tuple[Record, Targets | None]:
         if end is not None:
             raise ValueError("record after end")
         if key == "end":
+            if "camera" in entry:
+                raise ValueError("unexpected metadata in end record")
             end = entry
             state.finish(end)
         else:
@@ -82,11 +87,22 @@ def _scan(directory: Path) -> tuple[Record, Targets | None]:
     if end is None:
         raise ValueError("missing stream end")
     session = str(UUID(end["sessionID"])).upper()
+    raw_camera = metadata_bytes(directory)
+    digest.update(raw_camera)
     digest.update(f"{session}\n{end['targetsSHA256']}\n".encode())
     if digest.hexdigest() != end["indexSHA256"]:
         raise ValueError("invalid index checksum")
     end["sessionID"] = session
-    return end, targets(directory.parent, end, state.first, state.last)
+    log = targets(directory.parent, end, state.first, state.last)
+    if raw_camera and state.initial:
+        metadata = validate_metadata(raw_camera, end, state.initial)
+        if log and (
+            metadata["hostClock"] != log.display["captureTimestampsOnHostClock"]
+            or len(log.events) > 2 * integer(metadata["plannedTargets"])
+        ):
+            raise ValueError("capture clock or plan mismatch")
+        end["camera"] = metadata
+    return end, log
 
 
 @dataclass(frozen=True)
@@ -96,6 +112,8 @@ class _Recording:
     log: Targets | None
 
     def _metadata(self, entry: Record) -> Record:
+        if "camera" in self.end:
+            entry["camera"] = self.end["camera"]
         if self.log:
             entry["display"] = self.log.display
             entry["shown_at_callback"] = self.log.shown(entry["hostSeconds"])
@@ -163,11 +181,18 @@ def recordings(catalog: Path) -> Dataset:
         if fps <= 0 or split not in {"train", "validation", "test", "evaluator", "auxiliary_only"}:
             raise ValueError("invalid split or rate")
         for directory, end, log in _streams(folder):
-            stream = Stream(
-                end["sessionID"], directory.name, day, split, item.get("intent", "unknown")
-            )
+            metadata = end.get("camera")
+            camera = check_catalog(item, metadata) if metadata else directory.name
+            stream = Stream(end["sessionID"], camera, day, split, item.get("intent", "unknown"))
             recording = _Recording(directory, end, log)
             sources.append(
-                Source(stream, partial(recording.read, stream), log, directory, end["dropped"])
+                Source(
+                    stream,
+                    partial(recording.read, stream),
+                    log,
+                    directory,
+                    end["dropped"],
+                    metadata,
+                )
             )
     return Dataset(sources)

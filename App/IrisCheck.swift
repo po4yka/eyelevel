@@ -44,7 +44,7 @@ enum IrisCheck {
         let engine = PlayerEngine()
         let timeline = try await engine.open(url)
         let session = timeline.sessionID?.uuidString ?? url.deletingPathExtension().lastPathComponent
-        let camera = timeline.sessionID == nil ? "video" : url.lastPathComponent
+        let camera = timeline.sessionID == nil ? "video" : (timeline.metadata?.mode.cameraKey ?? url.lastPathComponent)
         var stats = IrisStatistics()
         let count = timeline.times.count
         let starts = (0...4).map { max(0, count - 12) * $0 / 4 }

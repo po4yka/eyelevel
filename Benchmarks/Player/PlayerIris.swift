@@ -93,7 +93,7 @@ struct PlayerIris {
     private var tracking = IrisTracking(input: .vision)
 
     mutating func process(_ image: CGImage, eyes: [[CGPoint]], index: Int, timeline: PlayerTimeline) -> IrisFrame {
-        let lens = NormalizationCamera.estimate(width: image.width, height: image.height)
+        let lens = timeline.calibratedCamera ?? NormalizationCamera.estimate(width: image.width, height: image.height)
         var warp: Normalization?
         var right: IrisGeometry?
         var left: IrisGeometry?

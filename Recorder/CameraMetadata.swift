@@ -1,0 +1,205 @@
+import CryptoKit
+import Foundation
+import simd
+
+/// The selector is local to this machine. Never store its raw value in the profile.
+struct CameraModeKey: Codable, Equatable, Sendable {
+    let cameraKey: String
+    let configuration: String
+    let width: Int
+    let height: Int
+    let pixelFormat: UInt32
+    let effects: [String: Bool]
+    let zoom: String
+    var activeFormat: ActiveCameraFormat?
+
+    static func key(_ selector: String) -> String {
+        SHA256.hash(data: Data(selector.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+}
+
+struct RecordingContext {
+    let selector: String
+    var configuration: String
+    var hostClock: Bool
+    let started: String
+    let seconds: Double
+    var plannedTargets: Int?
+    var screenCornersMM: [Double]?
+    var lighting: String?
+    var distanceMM: Double?
+    var zoom = "unknown"
+    var profile: String?
+    var synthetic = false
+    var activeFormat: ActiveCameraFormat?
+
+    func checkSelection() throws {
+        if let profile {
+            let value = try JSONDecoder().decode(LensProfile.self, from: Data(profile.utf8))
+            guard value.mode.cameraKey == CameraModeKey.key(selector), value.mode.zoom == zoom else {
+                throw RecorderError.file("device or zoom mismatch")
+            }
+            try LensProfile.check(profile, mode: value.mode)
+        }
+    }
+
+    mutating func configure(_ arguments: [String]) throws {
+        func option(_ flag: String) throws -> String? {
+            guard let index = arguments.firstIndex(of: flag) else { return nil }
+            guard arguments.lastIndex(of: flag) == index, let value = arguments.dropFirst(index + 1).first,
+                !value.hasPrefix("--"), !value.isEmpty, value.utf8.count <= 128
+            else { throw RecorderError.file("invalid \(flag)") }
+            return value
+        }
+        lighting = try option("--lighting")
+        zoom = try option("--zoom-setting") ?? zoom
+        if let value = try option("--distance-mm") {
+            guard let mm = Double(value), mm.isFinite, mm > 0 else { throw RecorderError.file("invalid distance") }
+            distanceMM = mm
+        }
+        if let value = try option("--screen-corners-mm") {
+            let parts = value.split(separator: ",", omittingEmptySubsequences: false)
+            let numbers = parts.compactMap { Double($0) }
+            guard plannedTargets != nil, parts.count == 9 else {
+                throw RecorderError.file("expected three display corners with targets")
+            }
+            try CameraMetadata.validateScreen(numbers)
+            screenCornersMM = numbers
+        }
+        if let index = arguments.firstIndex(of: "--camera-profile") {
+            guard arguments.lastIndex(of: "--camera-profile") == index,
+                let path = arguments.dropFirst(index + 1).first, zoom != "unknown"
+            else { throw RecorderError.file("give a camera profile and confirm --zoom-setting") }
+            let url = try RecordingLimits.directory(path)
+            let bytes = try CameraMetadata.readFile(url)
+            guard bytes.count <= 16384 else { throw RecorderError.file("oversized camera profile") }
+            guard let text = String(data: bytes, encoding: .utf8) else {
+                throw RecorderError.file("invalid profile encoding")
+            }
+            profile = text
+            try checkSelection()
+        }
+    }
+}
+
+struct CameraMetadata: Codable, Sendable {
+    static let file = "camera.json"
+    let version: Int
+    let sessionID: UUID
+    let synthetic: Bool
+    let started: String
+    let os: String
+    let build: String
+    let mode: CameraModeKey
+    let hostClock: Bool
+    let requestedSeconds: Double
+    let plannedTargets: Int?
+    let planVersion: Int?
+    let screenCornersMM: [Double]?
+    let lighting: String?
+    let distanceMM: Double?
+    let profile: String?
+    let presentationFPS: Double?
+    let gaps: Int
+    let changes: Int
+    let longestInterval: Double
+
+    init(_ context: RecordingContext, session: UUID, first: StoredFrame, quality: RecordingQuality, count: Int) {
+        version = 1
+        sessionID = session
+        synthetic = context.synthetic
+        started = context.started
+        os = ProcessInfo.processInfo.operatingSystemVersionString
+        build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "unknown"
+        mode = CameraModeKey(
+            cameraKey: CameraModeKey.key(context.selector), configuration: context.configuration,
+            width: first.planes[0].width, height: first.planes[0].height, pixelFormat: first.pixelFormat,
+            effects: first.effects, zoom: context.zoom, activeFormat: context.activeFormat)
+        hostClock = context.hostClock
+        requestedSeconds = context.seconds
+        plannedTargets = context.plannedTargets
+        planVersion = plannedTargets == nil ? nil : 1
+        screenCornersMM = context.screenCornersMM
+        lighting = context.lighting
+        distanceMM = context.distanceMM
+        profile = context.profile
+        presentationFPS = quality.span > 0 ? Double(count - 1) / quality.span : nil
+        gaps = quality.gaps
+        changes = quality.changes
+        longestInterval = quality.longest
+    }
+
+    static func validateScreen(_ values: [Double]) throws {
+        guard values.count == 9, values.allSatisfy(\.isFinite) else {
+            throw RecorderError.file("invalid screen coordinates")
+        }
+        let origin = SIMD3<Double>(values[0...2])
+        let right = SIMD3<Double>(values[3...5]) - origin
+        let down = SIMD3<Double>(values[6...8]) - origin
+        guard abs(simd_dot(simd_normalize(right), simd_normalize(down))) < 0.01 else {
+            throw RecorderError.file("screen axes must be perpendicular")
+        }
+    }
+
+    static func readFile(_ url: URL) throws -> Data {
+        let info = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+        guard info.isRegularFile == true, info.isSymbolicLink == false else {
+            throw RecorderError.file("invalid camera file")
+        }
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        guard let bytes = try handle.read(upToCount: 65537), bytes.count <= 65536 else {
+            throw RecorderError.file("empty or oversized camera file")
+        }
+        return bytes
+    }
+
+    func validate(session: UUID, first: StoredFrame?, targets: Bool) throws {
+        guard version == 1, sessionID == session, mode.cameraKey.count == 64, !mode.configuration.isEmpty,
+            let first, first.planes[0].width == mode.width, first.planes[0].height == mode.height,
+            first.pixelFormat == mode.pixelFormat, first.effects == mode.effects,
+            targets == (plannedTargets != nil), (distanceMM ?? 1) > 0
+        else { throw RecorderError.file("inconsistent camera metadata") }
+        if let screenCornersMM { try Self.validateScreen(screenCornersMM) }
+        if let format = mode.activeFormat {
+            guard format.index >= 0, format.minimumSeconds > 0, format.maximumSeconds >= format.minimumSeconds else {
+                throw RecorderError.file("invalid active format")
+            }
+        }
+        if let profile {
+            guard changes == 0, !synthetic else {
+                throw RecorderError.file("calibration requires one stable physical mode")
+            }
+            try LensProfile.check(profile, mode: mode)
+        }
+    }
+}
+
+struct LensProfile: Decodable {
+    let version: Int
+    let mode: CameraModeKey
+    let source: String
+    let rms: Double
+    let heldOutRMS: Double
+    let maxRMS: Double
+    let viewRMS: [Double]
+    let sessionID: UUID
+    let indexSHA256: String
+
+    static func check(_ profile: String, mode: CameraModeKey) throws {
+        let bytes = Data(profile.utf8)
+        let value = try JSONDecoder().decode(Self.self, from: bytes)
+        guard value.version == 1, value.mode == mode, value.source == "checkerboard",
+            value.maxRMS > 0, value.indexSHA256.count == 64, (6...24).contains(value.viewRMS.count),
+            (value.viewRMS + [value.rms, value.heldOutRMS]).allSatisfy({ (0...value.maxRMS).contains($0) }),
+            mode.zoom != "unknown", mode.effects["centerStage"] != true
+        else { throw RecorderError.file("camera calibration does not match the active mode") }
+        let camera = try JSONDecoder().decode(NormalizationCamera.self, from: bytes)
+        try camera.validate(width: mode.width, height: mode.height)
+        for x in 0...8 {
+            for y in 0...8 {
+                _ = try camera.ray(ImagePoint(Double(mode.width * x) / 8, Double(mode.height * y) / 8))
+            }
+        }
+    }
+}

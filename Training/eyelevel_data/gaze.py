@@ -11,7 +11,7 @@ from pathlib import Path
 from .core import Dataset, Frame, Source
 from .files import Record
 from .fixations import fixations, partition
-from .gaze_capture import HOST, check_pair, check_session, record
+from .gaze_capture import HOST, Plan, check_pair, check_session, record
 from .gaze_metrics import Geometry, Sample, Screen, calibrate, evaluate
 from .irises import with_irises
 
@@ -88,6 +88,9 @@ def score(train: Path, evaluation: Path, args: argparse.Namespace) -> Record:
     observations, b = analyze(second, args.host, args.settle, layout)
     return {
         "method": "fixed_head_affine_iris_uv",
+        "camera_calibration": "checkerboard"
+        if (second.metadata or {}).get("profile")
+        else "unmeasured",
         "unit": "pixels and estimated degrees" if geometry else "pixels only",
         "display_pixels": screen.pixels,
         "settle_seconds": args.settle,
@@ -107,6 +110,11 @@ def main() -> None:
     capture.add_argument("--format", default="1280x720")
     capture.add_argument("--seconds", type=int, default=180)
     capture.add_argument("--targets", type=int, default=50)
+    capture.add_argument("--camera-profile", type=Path)
+    capture.add_argument("--zoom-setting")
+    capture.add_argument("--lighting")
+    capture.add_argument("--screen-corners-mm", type=float, nargs=9)
+    capture.add_argument("--distance-mm", type=float)
     check = commands.add_parser("check", help="Check one capture without recording again")
     check.add_argument("catalog", type=Path)
     run = commands.add_parser("score", help="Fit on train and measure on a separate day")
@@ -162,7 +170,16 @@ def dispatch(args: argparse.Namespace) -> Record:
         return score(args.train, args.evaluation, args)
     if args.command == "record":
         validate_capture(args)
-        path = record(args.split, args.camera, args.format, args.seconds, args.targets)
+        plan = Plan(
+            args.seconds,
+            args.targets,
+            args.camera_profile,
+            args.zoom_setting,
+            args.lighting,
+            args.distance_mm,
+            args.screen_corners_mm,
+        )
+        path = record(args.split, args.camera, args.format, plan)
         print(f"Catalog: {path}", flush=True)
         if args.train:
             return score(args.train, path, args)

@@ -6,6 +6,8 @@ Track the two eye anchors through a local video. Use the previous accepted posit
 
 ## Invariants
 
+- Use the [recorded camera key](recorder.md#format) for detector rows when present. A directory change keeps the same identity.
+
 - Use the midpoint of the lid corners for each eye. Keep the person's right eye first. Use an unmirrored frame in display orientation. The origin is the upper left pixel edge. X increases right and Y increases down.
 - Use past frames for prediction. Use one [normalized crop](normalization.md) from the current image. A late landmark observation can correct drift but cannot replace the current observation.
 - Keep at most two small luma crops, eight accepted poses and one outstanding Vision request per tracker. Discard the pending result at a reset. Keep no queue of input images.
@@ -14,7 +16,7 @@ Track the two eye anchors through a local video. Use the previous accepted posit
 
 ## Non-goals
 
-This implementation tracks two-dimensional image geometry in the local player. It uses an estimated lens and sparse optical flow. It does not supply a trained head pose estimator, personal identity verification, absolute gaze or live camera correction. A similar face at the same location can remain ambiguous. The offline player can wait for a late check. Its times cannot establish the live frame budget.
+This implementation tracks two-dimensional image geometry in the local player. It uses the recorded lens when available and an estimated lens otherwise. It uses sparse optical flow. It does not supply a trained head pose estimator, personal identity verification, absolute gaze or live camera correction. A similar face at the same location can remain ambiguous. The offline player can wait for a late check. Its times cannot establish the live frame budget.
 
 ## Operation
 

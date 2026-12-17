@@ -6,6 +6,8 @@ Locate each iris from eye pixels. Show the measured position in the [player](pla
 
 ## Invariants
 
+- Use the [recorded camera key](recorder.md#format) for detector rows when present. A directory change keeps the same identity. Use the recorded lens for normalized iris positions.
+
 - Use one unmirrored source in display orientation. Image left is the person's right eye. The source origin is the upper left edge. X increases to the right and Y increases down.
 - Use eye corners for alignment. Do not pass iris labels, blink labels, gaze categories or target positions into the detector.
 - Use only current and earlier frames. A missing estimate has no coordinates. Never copy the last position through loss or use the other eye to fill a gap.

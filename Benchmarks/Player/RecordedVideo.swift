@@ -29,9 +29,15 @@ final class RecordedVideo {
             if entry.dropped != nil { gaps.insert(entries.count) }
         }
         guard report.failed == 0 else { throw LocalFailure("Recording checksum failed.") }
-        timeline = try PlayerTimeline(
+        var result = try PlayerTimeline(
             times: entries.map { CMTime(value: $0.presentationValue, timescale: $0.presentationTimescale) }, gaps: gaps,
             sessionID: sessionID)
+        result.metadata = report.metadata
+        if let profile = report.metadata?.profile {
+            guard report.quality.changes == 0 else { throw GeometryFailure.camera }
+            result.calibratedCamera = try JSONDecoder().decode(NormalizationCamera.self, from: Data(profile.utf8))
+        }
+        timeline = result
         frames = entries
         file = try FileHandle(forReadingFrom: directory.appendingPathComponent(FrameStreamWriter.framesFile))
     }

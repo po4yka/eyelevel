@@ -6,6 +6,8 @@ Find natural blinks in a local movie or a recorder stream. Inspect the closure o
 
 ## Invariants
 
+- Use the [recorded camera key](recorder.md#format) for detector rows when present. A directory change keeps the same identity.
+
 - Use a separate detector for each stream. Process openings in time order. Use only the current and previous openings. Keep at most 32 recent samples. The player can retain a numeric index for review.
 - The order is the person's right eye and left eye in an unmirrored source. Measure the lid gap normal to the line between the corners. Divide by the width of the same eye.
 - Never use a blink label, iris reliability, gaze category or future opening to detect an event. Do not infer an open eye from a missing observation.

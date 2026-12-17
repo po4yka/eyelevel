@@ -45,6 +45,7 @@ extension SyntheticRig {
         let pool = try LocalBuffers(size: .hd)
         let window = RecordingWindow(start: hostSeconds(), seconds: Double(seconds))
         let sink = try RecordingSink(directory: directory, window: window)
+        let started = Date().formatted(.iso8601)
         let start = hostSeconds()
         var deadline = start
         let period = VirtualCamera.frameDuration.seconds
@@ -62,7 +63,15 @@ extension SyntheticRig {
                 sink.enqueue(buffer, time: time, arrival: arrival, effects: [:])
             }
         }
-        try sink.finish(status: .running, failure: nil, targetsSHA256: StreamEnd.noTargets)
+        try sink.finish(
+            status: .running, failure: nil, targetsSHA256: StreamEnd.noTargets,
+            context: RecordingContext(
+                selector: "synthetic", configuration: "synthetic 1280x720", hostClock: false,
+                started: started, seconds: Double(seconds), synthetic: true))
+        try report(sink, directory: directory, start: start, seconds: seconds)
+    }
+
+    private static func report(_ sink: RecordingSink, directory: URL, start: Double, seconds: Int) throws {
         let elapsed = hostSeconds() - start
         let report = try FrameStreamReader(directory: directory).verify()
         print("Generated frames \(report.frames), storage seconds \(elapsed), stored bytes \(sink.writer.storedBytes)")

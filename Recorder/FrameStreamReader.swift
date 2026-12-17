@@ -29,6 +29,7 @@ enum RecordingLines {
 /// Validates the index and reads one frame at a time.
 struct FrameStreamReader {
     struct Report {
+        var metadata: CameraMetadata?
         var events: [TargetEvent]?
         var frames = 0
         var dropped = 0
@@ -46,18 +47,29 @@ struct FrameStreamReader {
 
     let directory: URL
 
+    private func metadata(_ end: StreamEnd, first: StoredFrame?, hash: inout SHA256) throws -> CameraMetadata? {
+        let url = directory.appendingPathComponent(CameraMetadata.file)
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        let raw = try CameraMetadata.readFile(url)
+        hash.update(data: raw)
+        let value = try JSONDecoder().decode(CameraMetadata.self, from: raw)
+        try value.validate(session: end.sessionID, first: first, targets: end.targetsSHA256 != StreamEnd.noTargets)
+        return value
+    }
+
     func verify(visit: (StreamEntry, [Data]) throws -> Void = { _, _ in }) throws -> Report {
         let data = try FileHandle(forReadingFrom: directory.appendingPathComponent(FrameStreamWriter.framesFile))
         defer { try? data.close() }
         let size = try data.seekToEnd()
-        let decoder = JSONDecoder()
+
         var indexHash = SHA256()
         var report = Report()
         var offset: UInt64 = 0
+        var first: StoredFrame?
         var ended = false
         var timeline = RecordingTimeline()
         try RecordingLines.read(directory.appendingPathComponent(FrameStreamWriter.indexFile)) { bytes in
-            let entry = try decoder.decode(StreamEntry.self, from: bytes)
+            let entry = try JSONDecoder().decode(StreamEntry.self, from: bytes)
             guard !ended else { throw RecorderError.file("record after end") }
             switch (entry.frame, entry.dropped, entry.end) {
             case (let frame?, nil, nil):
@@ -65,16 +77,16 @@ struct FrameStreamReader {
                 else { throw RecorderError.file("invalid frame index or time") }
                 try timeline.append(
                     value: frame.presentationValue, scale: frame.presentationTimescale, arrival: frame.hostSeconds)
+                if first == nil { first = frame }
                 try Self.validate(frame, offset: &offset, size: size)
                 try Self.check(frame, entry: entry, data: data, report: &report, visit: visit)
             case (nil, let drop?, nil):
                 try timeline.append(value: drop.presentationValue, scale: drop.presentationTimescale)
-                guard !drop.reason.isEmpty else {
-                    throw RecorderError.file("invalid drop")
-                }
+                guard !drop.reason.isEmpty else { throw RecorderError.file("invalid drop") }
                 report.dropped += 1
                 try visit(entry, [])
             case (nil, nil, let end?):
+                report.metadata = try metadata(end, first: first, hash: &indexHash)
                 try report.validate(end, size: size, offset: offset, indexHash: indexHash)
                 report.events = try timeline.verifyTargets(in: directory.deletingLastPathComponent(), end: end)
                 ended = true

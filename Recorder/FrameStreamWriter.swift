@@ -37,6 +37,9 @@ final class FrameStreamWriter {
     private(set) var rawBytes = 0
     private(set) var storedBytes = 0
 
+    private let directory: URL
+    private var first: StoredFrame?
+    private var quality = RecordingQuality()
     private let data: FileHandle
     private let index: FileHandle
     private let encoder = JSONEncoder()
@@ -45,6 +48,7 @@ final class FrameStreamWriter {
     private var packed: [UInt8] = []
 
     init(directory: URL, sessionID: UUID = UUID()) throws {
+        self.directory = directory
         self.sessionID = sessionID
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         index = try createRecordingFile(directory.appendingPathComponent(Self.indexFile))
@@ -77,6 +81,8 @@ final class FrameStreamWriter {
             sha256: hash.finalize().map { String(format: "%02x", $0) }.joined(),
             attachments: input.attachments, effects: input.effects)
         try write(StreamEntry(frame: frame))
+        if first == nil { first = frame }
+        quality.observe(frame)
         frames += 1
     }
 
@@ -105,8 +111,18 @@ final class FrameStreamWriter {
 
     /// Writes the end record. Call it only after a recording without an error.
     @discardableResult
-    func close(targetsSHA256: String = StreamEnd.noTargets) throws -> StreamEnd {
+    func close(targetsSHA256: String = StreamEnd.noTargets, context: RecordingContext? = nil) throws -> StreamEnd {
         try closeRecordingFile(data)
+        if let context, let first {
+            let metadata = CameraMetadata(context, session: sessionID, first: first, quality: quality, count: frames)
+            try metadata.validate(session: sessionID, first: first, targets: targetsSHA256 != StreamEnd.noTargets)
+            let bytes = try encoder.encode(metadata)
+            guard bytes.count <= 65536 else { throw RecorderError.file("camera metadata too large") }
+            let file = try createRecordingFile(directory.appendingPathComponent(CameraMetadata.file))
+            try file.write(contentsOf: bytes)
+            try closeRecordingFile(file)
+            indexHash.update(data: bytes)
+        }
         let digest = StreamEnd.checksum(indexHash, sessionID: sessionID, targetsSHA256: targetsSHA256)
         let end = StreamEnd(
             frames: frames, dropped: dropped, bytes: offset, sessionID: sessionID,

@@ -70,7 +70,7 @@ Look at each symbol. Hold your gaze for about half a second. Press the arrow key
 open -n -W --stdout "$PWD/data/evaluation.log" -a /Applications/Eyelevel.app --args --record "$PWD/data/recordings/evaluation" 180 --targets 50
 ```
 
-Create `data/catalog.json`. Replace the example paths, dates and rates with the actual values. Use the stream directory that contains `index.jsonl` and `frames.bin`. Its parent directory contains `targets.jsonl`. The camera directory name identifies the camera in the catalog. Check the physical device separately.
+Create `data/catalog.json`. Replace the example paths, dates and rates with the actual values. Use the stream directory that contains `index.jsonl` and `frames.bin`. Its parent directory contains `targets.jsonl`. The recorded camera key identifies the device after a directory change.
 
 ```json
 [
@@ -90,8 +90,16 @@ uv run python -m eyelevel_data.fixations ../data/catalog.json --settle 0.3
 
 ### Scenario: reject incompatible recordings
 
-In `test_independent_sessions`, select only train and evaluator streams with verified target logs and a common host clock. Reject a shared day, a different camera name or a different display configuration. Exclude auxiliary clips and the final test.
+In `test_independent_sessions`, select only train and evaluator streams with verified target logs and a common host clock. Reject a shared day, a different camera key or a different display configuration. Exclude auxiliary clips and the final test.
 
 ### Scenario: count eligible observations
 
 In `test_target_intervals`, use the presentation time from the [recorder](recorder.md). Include frames from the end of the settling interval up to but excluding the answer. Exclude wrong answers, timeouts and interrupted targets. Report session, frame and distinct position counts for each group. Fail if a group has no eligible frames.
+
+## Requirement: reproduce a measured arrangement
+
+### Scenario: attach the camera and display measurements
+
+Use the current installed recorder. Add `--camera-profile "$PROFILE" --zoom-setting "$ZOOM"` to both record commands for a [calibrated lens](camera-calibration.md). Use the same profile file. Optional `--lighting` and `--distance-mm` store observations. For an arrangement measured in camera coordinates, give `--screen-corners-mm` nine space-separated numbers on each run. Use XYZ in millimeters for the top left, top right and bottom left of the active display as the viewer sees it. Camera X points to image right, Y down and Z into the scene. Confirm these measurements again after movement. Omit them if unknown.
+
+In `test_screen_target`, account for the top inset before mapping a correct fixation to `camera_mm`. In `test_catalog_to_score`, use a consistent camera mode, lens and arrangement for both days. The report identifies the lens source. The fixed-head angle calculation still needs the separate measured eye geometry.

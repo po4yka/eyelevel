@@ -13,6 +13,7 @@ from eyelevel_data.core import Source
 from eyelevel_data.files import Record
 from eyelevel_data.irises import with_irises
 
+KEY = hashlib.sha256(b"device-id").hexdigest()
 POINTS = [(0.05, 0.05), (0.95, 0.05), (0.5, 0.95), (0.5, 0.5)]
 
 
@@ -90,13 +91,35 @@ def stream(root: Path, split: str, day: int) -> Path:
             }
         )
     body = lines(frames)
+    metadata = json.dumps(
+        {
+            "version": 1,
+            "sessionID": session,
+            "synthetic": False,
+            "hostClock": True,
+            "started": f"2026-01-0{day}T00:00:00Z",
+            "plannedTargets": 4,
+            "mode": {
+                "cameraKey": KEY,
+                "configuration": "720p",
+                "width": 2,
+                "height": 2,
+                "pixelFormat": 875704438,
+                "effects": {},
+                "zoom": "fixed",
+            },
+        }
+    ).encode()
+    (directory / "camera.json").write_bytes(metadata)
     end = {
         "frames": len(frames),
         "bytes": len(frames) * 6,
         "dropped": 0,
         "sessionID": session,
         "targetsSHA256": target,
-        "indexSHA256": hashlib.sha256(body + f"{session}\n{target}\n".encode()).hexdigest(),
+        "indexSHA256": hashlib.sha256(
+            body + metadata + f"{session}\n{target}\n".encode()
+        ).hexdigest(),
     }
     (directory / "frames.bin").write_bytes(pixels * len(frames))
     (directory / "index.jsonl").write_bytes(body + lines([{"end": end}]))
@@ -110,7 +133,7 @@ def stream(root: Path, split: str, day: int) -> Path:
                     "day": f"2026-01-0{day}",
                     "fps": 30,
                     "mode": "720p",
-                    "camera_key": "one",
+                    "camera_key": KEY,
                 }
             ]
         )
@@ -137,7 +160,7 @@ def rows(source: Source):
             {
                 "version": 2,
                 "session": source.stream.session,
-                "camera": "cam",
+                "camera": KEY,
                 "index": i,
                 "pts": i,
                 "scale": 30,
@@ -167,15 +190,62 @@ def test_record_catalog_and_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPa
 
     monkeypatch.setattr(gaze_capture, "ROOT", tmp_path)
 
-    def capture(folder, camera, mode, seconds, count):
+    class Day:
+        @staticmethod
+        def today():
+            from datetime import date
+
+            return date(2026, 1, 1)
+
+    monkeypatch.setattr(gaze_capture, "date", Day)
+
+    def capture(folder, camera, mode, plan):
+        seconds, count = plan.seconds, plan.count
         assert (camera, mode, seconds, count) == ("device-id", "1280x720", 1, 4)
         stream(folder, "train", 1)
-        return "active 1280x720:1"
 
     monkeypatch.setattr(gaze_capture, "capture", capture)
-    path = gaze_capture.record("train", "device-id", "1280x720", 1, 4)
+    path = gaze_capture.record("train", "device-id", "1280x720", gaze_capture.Plan(1, 4))
     assert "device-id" not in path.read_text()
-    assert gaze_capture.check_session(path).stream.camera == "cam"
+    assert gaze_capture.check_session(path).stream.camera == KEY
     assert path.stat().st_mode & 0o077 == 0
     with pytest.raises(ValueError, match="invalid recording format"):
-        gaze_capture.record("train", "device-id", "unknown", 1, 4)
+        gaze_capture.record("train", "device-id", "unknown", gaze_capture.Plan(1, 4))
+
+
+def test_moved_camera_and_catalog_tamper(tmp_path: Path):
+    from eyelevel_data.gaze_capture import check_session
+
+    path = stream(tmp_path / "data", "train", 1)
+    folder = (path.parent / "cam").rename(path.parent / "moved")
+    entry = json.loads(path.read_text())[0]
+    entry["path"] = "moved"
+    path.write_text(json.dumps([entry]))
+    source = check_session(path)
+    assert source.stream.camera == KEY
+    assert next(source.read()).labels["camera"]["mode"]["cameraKey"] == KEY
+    path.write_text(json.dumps([{**entry, "day": "2026-01-02"}]))
+    with pytest.raises(ValueError, match="catalog"):
+        check_session(path)
+    path.write_text(json.dumps([entry]))
+    with (folder / "camera.json").open("ab") as file:
+        file.write(b" ")
+    with pytest.raises(ValueError, match="index checksum"):
+        check_session(path)
+
+
+def test_screen_target(tmp_path: Path):
+    from dataclasses import replace
+
+    from eyelevel_data.camera import screen_point
+    from eyelevel_data.gaze_capture import check_session
+
+    source = check_session(stream(tmp_path / "data", "train", 1))
+    assert source.targets is not None
+    source.targets.display["topInsetPoints"] = 50
+    corners = [200, 5, 0, -200, 5, 0, 200, 205, 0]
+    measured = replace(source, metadata={"screenCornersMM": corners})
+    first = next(gaze.fixations(measured, 0.3))
+    assert first.camera_mm == pytest.approx((180, 34, 0))
+    with pytest.raises(ValueError, match="perpendicular"):
+        screen_point([0] * 9, 0.5, 0.5)

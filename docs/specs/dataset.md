@@ -125,3 +125,9 @@ Attach the [tracking records](tracking.md) in frame order. Retain each missing o
 ### Scenario: retain difficult examples
 
 Use the [reliability reader](reliability.md#requirement-preserve-training-references) before window selection. `test_reliability_masks` checks the advisory masks and the original reference labels.
+
+## Requirement: preserve the recorded camera
+
+### Scenario: move a stream and check its identity
+
+In `test_moved_camera_and_catalog_tamper`, verify the [camera file](recorder.md#format) with the index. Retain it in `Source.metadata` and in the camera label of each frame. Use its key for the stream and detector joins. Check the catalog day and nominal rate and any declared selector, format and plan against the recording. Streams without a camera file have only a directory label. They cannot supply a measured lens. Use `profile_camera` with the decoded profile and the recorded mode to get the Python normalization camera.
