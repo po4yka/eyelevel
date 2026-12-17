@@ -167,5 +167,7 @@ def recordings(catalog: Path) -> Dataset:
                 end["sessionID"], directory.name, day, split, item.get("intent", "unknown")
             )
             recording = _Recording(directory, end, log)
-            sources.append(Source(stream, partial(recording.read, stream), log))
+            sources.append(
+                Source(stream, partial(recording.read, stream), log, directory, end["dropped"])
+            )
     return Dataset(sources)

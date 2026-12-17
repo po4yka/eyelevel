@@ -1,6 +1,6 @@
 # Recorder
 
-This spec describes the current behavior of the recorder: the storage of camera frames without loss, the bit-exact test, and the fixation targets on the screen. The requirements are in [DATA_AND_TRAINING.md](../DATA_AND_TRAINING.md) section 2. It covers a part of work 0.9 of [ROADMAP.md](../ROADMAP.md).
+This spec describes the current behavior of the recorder: the storage of camera frames without loss, the bit-exact test, and the fixation targets on the screen. The requirements are in [DATA_AND_TRAINING.md](../DATA_AND_TRAINING.md) section 2. It covers parts of work 0.9 and 0.13 of [ROADMAP.md](../ROADMAP.md).
 
 ## Intent
 
@@ -24,7 +24,7 @@ The camera selector follows the [capture rules](virtual-camera.md#scenario-use-o
 - The other recordings of [DATA_AND_TRAINING.md](../DATA_AND_TRAINING.md) section 3: fine targets, eyelid calibration, smooth pursuit, targets off the screen, and the change of the screen brightness.
 - The calibration of the display geometry. The target log has the size that the display reports, which is not a calibration.
 - The time when the display shows a change. A `shown`, `timeout`, `interrupted`, or `ended` event has the time when the recorder asked for the change, and that delay is not measured. An `answered` event has the time of the key press that the system gives.
-- More than one camera at the same time, and the screen flash check. They are work 0.13 of the roadmap.
+- Simultaneous physical capture and synchronization between cameras. The generated stream group below tests the file format only.
 - The selection of the storage format. LZFSE on each plane is the first candidate of open decision 5 of the roadmap. Its compression ratio and write speed are not measured.
 - A hybrid format, a video codec, and packed pixel formats.
 - A tool that reads a recording in Python. The attachments are text now and get a typed form with that tool.

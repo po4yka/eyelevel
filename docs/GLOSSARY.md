@@ -37,7 +37,6 @@ Use each term with one meaning only. Add a term here before you use it in a seco
 | Normalized crop | The warp of the frame into a virtual camera with fixed intrinsics and a fixed distance to the eyes. It makes the model input independent of the physical camera |
 | Supported camera | A physical camera that the first version must work with: the built-in camera, an iPhone through Continuity Camera, and an Insta360 Link 2 Pro |
 | Device profile | The stored data of one camera in one mode: calibration, arrangements, noise profile, and effect settings |
-| Rig | The rigid mount that holds the supported cameras at one display for recordings at the same time |
 | Edit region | The maximum image region that the system can change: eyes, the necessary part of the eyelids, and a small border |
 | External occlusion | An opaque object in front of an eye, for example a hand. An eyelid is not an external occlusion |
 | Controls | The vector of geometry, eyelid, occlusion, light, and time values that conditions the generator |
@@ -61,7 +60,7 @@ Use each term with one meaning only. Add a term here before you use it in a seco
 | Bypass | Publication of the source frame without correction |
 | Target client | A call client in which the virtual camera must work. REQ-12 of [REQUIREMENTS.md](REQUIREMENTS.md) lists the target clients |
 | Test pattern | A frame of eight color bars with known values that the host publishes in place of camera video. It tests an output pixel format with no face in the frame |
-| Session | One continuous recording. Data splits use complete sessions |
+| Session | One continuous recording from one camera. Data splits use complete sessions |
 | Host | The main application process: capture, tracking, inference, and compositing |
 | Extension | The Camera Extension process that publishes the virtual camera |
 | Parity | Agreement between the training model and an exported inference artifact on the same inputs |

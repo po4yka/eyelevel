@@ -96,3 +96,8 @@ Training/tests/test_reliability.py docs/specs/reliability.md
 Benchmarks/Player/TrackingStatistics.swift docs/specs/tracking.md
 Training/eyelevel_data/fixations.py docs/specs/fixations.md
 Training/tests/test_fixations.py docs/specs/fixations.md
+Training/eyelevel_data/gaze.py docs/specs/fixations.md
+Training/eyelevel_data/gaze_capture.py docs/specs/fixations.md
+Training/eyelevel_data/gaze_metrics.py docs/specs/fixations.md
+Training/tests/test_gaze.py docs/specs/fixations.md
+Training/tests/test_gaze_pipeline.py docs/specs/fixations.md

@@ -26,7 +26,7 @@ The recorder stores for each frame:
 
 The recorder shows the fixation targets on the screen. Thus the target events and the frames have one time base. Each complete stream identifies its session and records whether it has a target log. The stream checksum covers that identity and the target log checksum. See the [recorder format](specs/recorder.md#format).
 
-The recorder captures all supported cameras at the same time and stores one stream for each camera, with the host time of each frame. A flash of the screen at the start and at the end of a session is visible to all cameras and verifies the time alignment.
+Record one camera per session. Each session has its own stream, session ID and, when applicable, fixation log. Verify each stream separately.
 
 The recorder does not run Vision. Vision at 30 FPS during a lossless recording can cause dropped frames. A separate offline tool runs Vision on the stored frames, on the same MacBook, and stores the results with the Vision revision. When the Vision revision changes, the tool runs again and the video is not recorded again.
 
@@ -48,7 +48,7 @@ The [dataset loader](specs/dataset.md) reads the recorder format and checks stre
 
 ## 3. Recordings
 
-The Stage column gives the stage of [ROADMAP.md](ROADMAP.md) that needs the recording first. Make the recordings with the rig of section 3.4, so that each session has a stream from each supported camera. Keep the state of the video effects and the camera functions constant, with Center Stage, gimbal tracking, and automatic framing off. The user does not wear glasses in any recording.
+The Stage column gives the stage of [ROADMAP.md](ROADMAP.md) that needs the recording first. Use the separate camera sessions of section 3.4. Keep the state of the video effects and the camera functions constant, with Center Stage, gimbal tracking, and automatic framing off. The user does not wear glasses in any recording.
 
 | Recording | Content | Use | Stage |
 |---|---|---|---|
@@ -83,7 +83,7 @@ The camera does not see targets that are beside or behind the display plane. Thu
 
 - Off-screen targets are used for training of large angles, where an error of 1° is small relative to the redirection angle.
 - Acceptance measurements of direction accuracy use screen targets. For the built-in camera, the display is the built-in display, where the geometry is rigid. For the other cameras, the arrangement is calibrated immediately before the session.
-- A method that measures off-screen targets more accurately is an open decision. A candidate from the project discussion: scan the room with the LiDAR scanner of the iPhone, with printed markers at the targets and at the rig, so that the targets and the cameras are in one coordinate system. A calibration with a mirror is a candidate for the position of a display relative to a camera. The two methods are not tested.
+- A method that measures off-screen targets more accurately is an open decision. A candidate from the project discussion: scan the room with the LiDAR scanner of the iPhone, with printed markers at the targets and at the camera mount, so that the targets and the cameras are in one coordinate system. A calibration with a mirror is a candidate for the position of a display relative to a camera. The two methods are not tested.
 
 ### 3.3. Coverage
 
@@ -101,21 +101,20 @@ The start values for the recordings come from the project discussion. They are d
 
 The screen of a phone covers only a small range of angles at a short distance. Thus the fixation targets are on a large display, and targets off the screen cover the larger angles.
 
-### 3.4. Rig and cameras
+### 3.4. Camera sessions
 
-The three supported cameras are on one rigid rig at one display. They record the same session at the same time.
+A verified recording from one supported camera can enter the dataset on its own. Collect coverage for all supported cameras across sessions. Repeat the relevant tasks with each camera. Stop the recording before you change the camera, capture mode or arrangement.
 
-- The fixation targets and the labels are common. The rig calibration gives the position of each camera relative to the display, so each camera gets the label in its own coordinates.
-- The iPhone is in the rig as a Continuity Camera, because that is the stream that the generator sees at runtime. One iPhone cannot be a Continuity Camera and a native depth recorder at the same time. The native iPhone depth recordings are thus separate sessions, or they use a second phone.
-- Each camera uses the mode of its device profile. The Insta360 gimbal does not move during a session.
-- The rig recordings are also multi-view recordings. They are the input of the personal 3D model of section 6.4.
-- Three streams need approximately three times the storage of one stream.
+- Select the device profile for the camera and mode. Check the camera position relative to the display before each session. Calibrate again if the arrangement changed.
+- Use only the target events and calibration of that session to calculate its gaze labels. Repeated targets in different sessions do not give synchronized views of the same face.
+- Use Continuity Camera for iPhone footage that represents runtime input. Record native iPhone depth in a separate session with the same phone.
+- Keep the Insta360 gimbal fixed during a session.
 
 The ARKit face data of the iPhone contains a gaze estimate. Its error is several degrees (a statement of the project discussion, not verified). It is an auxiliary signal. It is not a gaze label.
 
 ## 4. Splits
 
-- A split unit is a complete session. Frames of one session never go to two splits. The streams of all cameras of one session go to the same split.
+- A split unit is a complete session. Frames of one session never go to two splits. Assign all sessions from the same local day to the same split, even if the camera changes.
 - Validation and the final test use different complete sessions from different days.
 - Choose the training method, the hyperparameters, and early stopping on validation only.
 - Use the final test one time after the candidate is fixed. If its errors guide later development, a new test split is necessary.
@@ -210,7 +209,7 @@ The personal 3D model is a head model with explicit eye rotation, of the class o
 - **Teacher.** It renders exact pairs offline for strong angles, head poses, and gaze targets that the real recordings do not cover.
 - **Avatar.** Candidate C renders it at runtime.
 
-It is built offline on a rented CUDA GPU from the rig recordings, the head scan, and the native iPhone depth recordings.
+It is built offline on a rented CUDA GPU from separate camera sessions, the head scan, and the native iPhone depth recordings.
 
 - Check its output for strong angles, identity, blinks, eyelid position at large vertical angles, visibility, and head preservation before use.
 - An output with a wrong geometry is not a correct label.
@@ -228,7 +227,7 @@ If the 3D model fails its checks, use these paths in this order:
 
 | No. | Path | Result | Cost |
 |---|---|---|---|
-| 1 | More views. Add one or two phones to the rig at wider angles | A 3D model with better depth | More synchronization and calibration. The phones have different color and optics |
+| 1 | Record separate sessions at wider camera angles | More views for the depth fit | Calibrate each position. Head pose and expression can change between sessions |
 | 2 | Real pairs with a fixed head. The user alternates between an averted gaze and the gaze target while the head does not move. Register the pairs on stable face regions, not on the iris | Approximate pairs for candidate B in the range that a person can reach. No candidate C | A head support, which the user does not have. Pairs are approximate |
 | 3 | Candidate A only. No pairs. Record more fixation targets at larger angles | A working system inside the recorded range | The strong groups and the target envelope are limited to the recorded range. This needs the agreement of the user |
 
@@ -242,13 +241,15 @@ If the personal model does not transfer to new light and head poses on held-out 
 
 One generator serves all supported cameras. It does not receive the identity of the camera.
 
-- Each training batch contains frames of all supported cameras.
+- Each training batch contains samples from separate sessions of all supported cameras. Keep each temporal sequence within one session.
 - Augmentations imitate the image processing of a camera: noise, blur, downsampling, video and image compression, white balance, gamma, and tone mapping.
 - The held-out camera test trains on two cameras and tests on the third camera, for each of the three choices. It is a diagnostic of camera independence. It is not an acceptance test, because the final generator trains on all three cameras.
 - If one generator fails on one camera while it passes on the others, the options are more data of that camera or a separate checkpoint for each camera. A separate checkpoint changes REQ-19 and needs the agreement of the user.
 - The control estimator, the source gaze estimate, and the evaluator are trained and measured for each camera too.
 
 ## 7. Evaluator
+
+The [fixed-head screen check](specs/fixations.md#record-and-measure) measures source gaze on independent recordings. It uses the eye corners and iris positions. It does not compensate for head rotation. The full evaluator below still needs head pose and personal geometry.
 
 A known target label does not measure the direction of the synthesized image. The output direction needs an independent image-based evaluator. The evaluator runs offline. It has no time budget.
 

@@ -7,6 +7,7 @@ from datetime import date
 from fractions import Fraction
 from hashlib import sha256
 from itertools import batched
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -100,6 +101,8 @@ class Source:
     stream: Stream
     read: Callable[[], Iterator[Frame]] = field(repr=False)
     targets: Targets | None = field(default=None, repr=False)
+    directory: Path | None = field(default=None, repr=False)
+    dropped: int = 0
 
 
 class Dataset:

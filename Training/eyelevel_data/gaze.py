@@ -1,0 +1,182 @@
+"""Record and evaluate personal fixed-head gaze on a local display."""
+
+import argparse
+import json
+import subprocess
+from collections.abc import Iterable, Iterator
+from dataclasses import replace
+from datetime import date
+from pathlib import Path
+
+from .core import Dataset, Frame, Source
+from .files import Record
+from .fixations import fixations, partition
+from .gaze_capture import HOST, check_pair, check_session, record
+from .gaze_metrics import Geometry, Sample, Screen, calibrate, evaluate
+from .irises import with_irises
+
+
+def player(source: Source, host: Path) -> Iterator[Frame]:
+    if not source.directory:
+        raise ValueError("expected a recorder stream")
+    command = [str(host.resolve(strict=True)), "--check-irises", "--frames", str(source.directory)]
+    with subprocess.Popen(command, stdout=subprocess.PIPE, text=True) as proc:
+        if proc.stdout is None:
+            raise RuntimeError("cannot start the iris detector")
+        try:
+            yield from with_irises(source.read(), proc.stdout)
+        except BaseException:
+            proc.kill()
+            raise
+        if proc.wait() != 0:
+            raise RuntimeError("iris export failed")
+
+
+def checked(frames: Iterable[Frame], layout: list[tuple]) -> Iterator[Frame]:
+    for frame in frames:
+        current = (frame.planes[0].shape, frame.labels["pixelFormat"], frame.labels["effects"])
+        if not layout:
+            layout.append(current)
+        if layout[0] != current:
+            raise ValueError("camera image format or effects changed")
+        if frame.index and frame.reset:
+            raise ValueError("capture time gap, repeat this session")
+        yield frame
+
+
+def collect(source: Source, settle: float) -> tuple[list[Sample], Record]:
+    log = source.targets
+    if log is None:
+        raise ValueError("missing target log")
+    inset = log.display["topInsetPoints"] / log.display["heightPoints"]
+    samples = []
+    for item in fixations(source, settle):
+        right, left = item.frame.labels["iris_detection"]
+        target = (item.x, inset + (1 - inset) * item.y)
+        samples.append(
+            Sample((source.stream.session, item.target_index), target, (right.uv, left.uv))
+        )
+    ends = log.events[1::2]
+    result = {
+        "shown": len(ends),
+        "correct": sum(
+            e.get("answer") == e["target"]["orientation"] and e["kind"] == "answered" for e in ends
+        ),
+        "eligible": len({s.key for s in samples}),
+        "positions": len({s.target for s in samples}),
+        "frames": len(samples),
+        "both_visible": sum(None not in s.eyes for s in samples),
+    }
+    return samples, result
+
+
+def analyze(source: Source, host: Path, settle: float, layout: list[tuple]):
+    enriched = replace(source, read=lambda: checked(player(source, host), layout))
+    return collect(enriched, settle)
+
+
+def score(train: Path, evaluation: Path, args: argparse.Namespace) -> Record:
+    check_pair(train, evaluation)
+    first, second = check_session(train), check_session(evaluation)
+    partition(Dataset([first, second]))
+    assert second.targets
+    display = second.targets.display
+    geometry = Geometry(*args.geometry_mm) if args.geometry_mm else None
+    screen = Screen((display["widthPixels"], display["heightPixels"]), geometry)
+    layout = []
+    calibration, a = analyze(first, args.host, args.settle, layout)
+    observations, b = analyze(second, args.host, args.settle, layout)
+    return {
+        "method": "fixed_head_affine_iris_uv",
+        "unit": "pixels and estimated degrees" if geometry else "pixels only",
+        "display_pixels": screen.pixels,
+        "settle_seconds": args.settle,
+        "geometry_mm": args.geometry_mm,
+        "calibration": a,
+        "evaluation": b,
+        "errors": evaluate(calibration, observations, screen),
+    }
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(required=True, dest="command")
+    capture = commands.add_parser("record", help="Start one recording with fixation targets")
+    capture.add_argument("split", choices=["train", "evaluator"])
+    capture.add_argument("--camera", help="Exact ID from --list-cameras, or choose interactively")
+    capture.add_argument("--format", default="1280x720")
+    capture.add_argument("--seconds", type=int, default=180)
+    capture.add_argument("--targets", type=int, default=50)
+    check = commands.add_parser("check", help="Check one capture without recording again")
+    check.add_argument("catalog", type=Path)
+    run = commands.add_parser("score", help="Fit on train and measure on a separate day")
+    run.add_argument("train", type=Path)
+    run.add_argument("evaluation", type=Path)
+    capture.add_argument("--train", type=Path, help="Score evaluator against this catalog")
+    for command in (capture, run):
+        command.add_argument(
+            "--geometry-mm",
+            nargs=6,
+            type=float,
+            metavar=("WIDTH", "HEIGHT", "DISTANCE", "X", "Y", "IPD"),
+        )
+    for command in (capture, check, run):
+        command.add_argument("--host", type=Path, default=HOST)
+        command.add_argument("--settle", type=float, default=0.3)
+    args = parser.parse_args()
+    try:
+        result = dispatch(args)
+        print(json.dumps(result, indent=2, allow_nan=False))
+    except (
+        ValueError,
+        RuntimeError,
+        KeyError,
+        OSError,
+        EOFError,
+        subprocess.CalledProcessError,
+    ) as exc:
+        parser.exit(1, f"Cannot complete gaze measurement: {exc}\n")
+
+
+def validate_capture(args: argparse.Namespace) -> None:
+    if args.geometry_mm:
+        Geometry(*args.geometry_mm)
+        if not args.train:
+            raise ValueError("use --geometry-mm with --train or score")
+    if args.train:
+        source = check_session(args.train)
+        if (
+            args.split != "evaluator"
+            or source.stream.split != "train"
+            or source.stream.day >= date.today()
+        ):
+            raise ValueError("select a training catalog from an earlier day for evaluator")
+
+
+def dispatch(args: argparse.Namespace) -> Record:
+    if not args.host.is_file():
+        raise ValueError(f"build the analysis host first: {args.host}")
+    if not 0 <= args.settle < 5:
+        raise ValueError("settling time must be in [0, 5) seconds")
+    if args.command == "score":
+        return score(args.train, args.evaluation, args)
+    if args.command == "record":
+        validate_capture(args)
+        path = record(args.split, args.camera, args.format, args.seconds, args.targets)
+        print(f"Catalog: {path}", flush=True)
+        if args.train:
+            return score(args.train, path, args)
+    else:
+        path = args.catalog
+    source = check_session(path)
+    samples, report = analyze(source, args.host, args.settle, [])
+    if source.stream.split == "train":
+        for side in range(2):
+            calibrate(samples, side)
+    if not samples or not any(any(s.eyes) for s in samples):
+        raise ValueError("no eligible visible fixations")
+    return report
+
+
+if __name__ == "__main__":
+    main()

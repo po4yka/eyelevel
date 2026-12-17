@@ -36,6 +36,7 @@ The host process contains capture, the control estimator, gaze behavior, inferen
 |---|---|
 | Model | Personal generator, trained only on recordings of the user with the supported cameras. The identity is stored in the weights |
 | Camera independence | Three layers: the normalized crop, training for the image differences between cameras, and a device profile for each camera. The generator does not receive the identity of the camera. Section 5.10 |
+| Recording | Use one camera per session. Record native iPhone depth separately. See [decision 0002](decisions/0002-single-camera-sessions.md) |
 | Runtime input | RGB frames only. Depth is used only for recordings and scans |
 | Formulation | Candidates A (inpainting), B (sees the source eyes), and C (render, then refine) are compared on the same data with the same criteria. Candidate A is the first one that is built, because it needs no 3D model |
 | Gaze target | Any 3D point in camera coordinates. The model receives a target direction for each eye |

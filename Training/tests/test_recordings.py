@@ -17,7 +17,12 @@ def line(record: Record) -> bytes:
 
 
 def write_stream(
-    folder: Path, *, fmt: bytes = b"420v", drop: bool = False, target: str = "none"
+    folder: Path,
+    *,
+    fmt: bytes = b"420v",
+    drop: bool = False,
+    target: str = "none",
+    session: str = SESSION,
 ) -> Record:
     folder.mkdir(parents=True)
     width = 2 if fmt.startswith(b"x") else 1
@@ -55,10 +60,10 @@ def write_stream(
     end = {
         "frames": 4,
         "dropped": int(drop),
-        "sessionID": SESSION,
+        "sessionID": session,
         "bytes": len(pixels) * 4,
         "targetsSHA256": target,
-        "indexSHA256": hashlib.sha256(lines + f"{SESSION}\n{target}\n".encode()).hexdigest(),
+        "indexSHA256": hashlib.sha256(lines + f"{session}\n{target}\n".encode()).hexdigest(),
     }
     (folder / "frames.bin").write_bytes(pixels * 4)
     (folder / "index.jsonl").write_bytes(lines + line({"end": end}))
@@ -84,6 +89,24 @@ def test_drop_and_planes(tmp_path: Path, fmt: bytes):
     assert y.shape == (2, 2)
     assert uv.shape == (1, 1, 2)
     assert y.tobytes() + uv.tobytes() == bytes(range(12 if fmt.startswith(b"x") else 6))
+
+
+def test_sequential_camera_sessions(tmp_path: Path):
+    root = tmp_path / "data"
+    entries = []
+    expected = []
+    for i, camera in enumerate(("built-in", "iphone", "built-in")):
+        session = str(uuid4()).upper()
+        folder = f"take-{i}/{camera}"
+        write_stream(root / folder, session=session)
+        entries.append({"path": folder, "day": "2026-01-01", "split": "train", "fps": 30})
+        expected.append((session, camera))
+    path = root / "catalog.json"
+    path.write_text(json.dumps(entries))
+    samples = list(windows(recordings(path).frames("train"), 4))
+    assert [(w.anchor.stream.session, w.anchor.stream.camera) for w in samples] == expected
+    for sample in samples:
+        assert all(frame.stream == sample.anchor.stream for frame in sample.frames)
 
 
 def test_group(tmp_path: Path):
@@ -216,15 +239,8 @@ def test_compressed_plane():
 def test_day_leak(tmp_path: Path):
     root = tmp_path / "data"
     write_stream(root / "cam")
-    write_stream(root / "two")
-    idx = root / "two" / "index.jsonl"
-    lines = idx.read_bytes().splitlines(keepends=True)
-    end = json.loads(lines[-1])["end"]
     session = str(uuid4()).upper()
-    end["sessionID"] = session
-    body = b"".join(lines[:-1])
-    end["indexSHA256"] = hashlib.sha256(body + f"{session}\nnone\n".encode()).hexdigest()
-    idx.write_bytes(body + line({"end": end}))
+    write_stream(root / "two", session=session)
     path = catalog(root)
     entry = json.loads(path.read_text())[0]
     other = dict(entry, path="two", split="validation")

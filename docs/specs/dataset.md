@@ -24,7 +24,7 @@ uv run python -m eyelevel_data --auxiliary ../data/auxiliary/legacy --split auxi
 uv run python -m eyelevel_data --recordings ../data/catalog.json --split train --length 8 --stride 4
 ```
 
-For independent gaze checks, use the [fixation protocol](fixations.md). The recorder catalog is a JSON array. Each relative path identifies one stream directory or a complete group with `session.json`. Supply the recording day and nominal frame rate. The stream supplies its session UUID. Allowed splits are `train`, `validation`, `test`, `evaluator` and `auxiliary_only`. Example entry for a single stream in a local catalog is shown below.
+For independent gaze checks, use the [fixation protocol](fixations.md). The recorder catalog is a JSON array. For each physical session, point one entry at its stream directory. No group manifest is required. For a generated group, point the entry at the directory with `session.json`. Supply the recording day and nominal frame rate. The stream supplies its session UUID. Allowed splits are `train`, `validation`, `test`, `evaluator` and `auxiliary_only`. Example entry for a single stream in a local catalog is shown below.
 
 ```json
 [{"path":"recordings/session-01/camera","day":"2026-01-01","split":"train","fps":30}]
@@ -69,6 +69,11 @@ Use `manifest.json` with a relative movie path, clip ID, group day, intent, spli
 - Tests: `test_drop_and_planes`, `test_compressed_plane`, `test_targets`, `test_invalid_stream`
 
 #### Scenario: keep sessions together
+#### Scenario: collect one camera at a time
+
+- Load a training catalog of separate single-camera sessions on the same day. Accept a change of camera and a return to the first camera. Keep each window inside one session.
+- Test: `test_sequential_camera_sessions`
+
 
 - Check all three group ends against the manifest. Reject missing or changed streams, drops in a group, duplicate streams and conflicting session or day assignments. Never join cameras into one sequence.
 - Tests: `test_group`, `test_split_leak`, `test_day_leak`. CI also reads the streams from `--synthetic-rig`.
