@@ -18,6 +18,9 @@ struct LibrarySession: Identifiable {
     var verificationFailure: String?
     var hasScreen = false
     var contribution: CollectionContribution?
+    var duration: Double?
+    var paused = false
+    var verified = false
 
     struct Filter {
         var text = ""
@@ -95,7 +98,8 @@ struct SessionDetail {
             scenario: plan?.name.rawValue ?? "fixations", camera: metadata.mode.cameraKey,
             lighting: metadata.lighting ?? "", status: status, frames: report?.frames,
             missing: report?.missing.count, bytes: bytes, problem: issue, hasScreen: metadata.screen != nil,
-            contribution: CollectionContribution(self))
+            contribution: CollectionContribution(self), duration: report?.duration,
+            paused: metadata.remainingSeconds != nil && status == .partial)
     }
 
     static func load(_ folder: URL) throws -> Self {

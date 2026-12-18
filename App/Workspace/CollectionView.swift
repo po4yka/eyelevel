@@ -52,6 +52,7 @@ private struct TaskButton: View {
                     workspace.wizard.prepareCollection(
                         item, root: root, cameraID: choice.id,
                         minutes: library.program.breakMinutes)
+                    workspace.destination = .record
                     opened()
                 }.disabled(workspace.rehearsing || library.loading || library.problem != nil)
             }
@@ -61,7 +62,7 @@ private struct TaskButton: View {
     }
 }
 
-private struct CollectionView: View {
+struct CollectionView: View {
     let workspace: Workspace
     let model: AppModel
     @Environment(\.dismiss) private var dismiss

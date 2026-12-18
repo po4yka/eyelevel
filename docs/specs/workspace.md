@@ -47,6 +47,20 @@ Open the player with Shift–Command–P or from Player. Choose a stream. Select
 
 For multiple sessions, open [Program and coverage](recording-program.md) in Record. For a single session, choose a scenario in Record. Select a permitted split, seed and number of rounds. Rehearse in a separate process without a camera. Escape ends the rehearsal. Continue to the [recording wizard](recording-wizard.md) to check the camera and start capture. Tests: `WorkspaceTests.planHandoff` and manual rehearsal.
 
+## Requirement: show the personal recording dashboard
+
+#### Scenario: continue the next task
+
+Open Overview. Return to an active wizard or resume the current draft first. Otherwise show the next [program task](recording-program.md) permitted for this day, its conditions, split, remaining steps and estimated time. Continue program opens camera setup with those original steps. Never start preview automatically. If the camera is absent, offer the program view. If no task is available, distinguish a split conflict from a complete program. With no program, offer the latest paused session, a current coverage suggestion or manual setup. Show stale reports for review only. Tests: `CollectionProgramTests.resumeAfterRestart`, `CollectionProgramTests.completedDashboardTask` and the manual window check.
+
+#### Scenario: inspect personal activity
+
+Count fully completed scenarios and show the total, remaining count and percentage. Do not use imported coverage cells as the program total. Count sessions by the local day saved at capture. Select a marked day to see its sessions. Open a session to inspect the report. Distinguish a saved result, a verification in this library view, failed checks and missing reports. Sum the durations of usable complete and partial reports and state how many are included. Show an unavailable value if no report qualifies. Tests: `DashboardTests.emptyAndUnavailable`, `DashboardTests.useRecordedDayAndKnownDurations`, `DashboardTests.calendarBoundaries`, `DashboardTests.verificationStates`.
+
+#### Scenario: plan storage for the remaining program
+
+Show available space on the selected recording volume. Refresh it while Overview is visible. Estimate HD and Full HD camera storage from unfinished steps only. Use a valid remaining time after a pause or the wizard estimate. Include the recorder reserve once. Exclude optional audio, screen recording and further retries. Warn about insufficient space without blocking shorter sessions. The recording preflight still checks actual settings. Tests: `DashboardTests.oneReserveForAllRemainingTasks` and `CollectionProgramTests.completedDashboardTask`.
+
 ## Requirement: review local reports
 
 #### Scenario: inspect session history

@@ -45,6 +45,11 @@ struct CollectionProgramTests {
         let tasks = try saved.tasks(rows + rows)
         #expect(tasks[0].remaining == [1, 3, 4, 5, 6, 7, 8])
         #expect(tasks[1].completed == 0)
+        let dashboard = DashboardData(rows: rows, tasks: tasks)
+        #expect(dashboard.measured == 2 && dashboard.seconds == 1)
+        #expect(dashboard.completed == 0 && dashboard.remaining == 2)
+        #expect(tasks[0].estimatedSeconds == 45)
+        #expect(tasks[0].recordingPlan.sourceSteps == tasks[0].remaining)
         let wizard = RecordingWizard()
         wizard.prepareCollection(tasks[0], root: root, cameraID: "", minutes: 5)
         #expect(!wizard.hasDraft)
@@ -59,6 +64,19 @@ struct CollectionProgramTests {
         changed.profiles[0] = profile
         changed.profiles[0].lighting = "lamp"
         #expect(try changed.tasks(rows)[0].completed == 0)
+    }
+
+    @Test func completedDashboardTask() throws {
+        let root = try localRoot()
+        defer { try? FileManager.default.removeItem(at: root.deletingLastPathComponent()) }
+        let profile = CollectionProfile(camera: CameraModeKey.key(selector), scenarios: [.pilot])
+        for index in 0..<9 { try segment(root, profile: profile, index: index) }
+        let rows = try LibrarySession.scan(root)
+        let tasks = try CollectionProgram(profiles: [profile]).tasks(rows)
+        let dashboard = DashboardData(rows: rows, tasks: tasks)
+        #expect(dashboard.completed == 1 && dashboard.remaining == 0 && dashboard.percent == 100)
+        #expect(dashboard.fraction == 1 && dashboard.hdBytes == 0 && dashboard.fullHDBytes == 0)
+        #expect(CollectionProgram.next(in: tasks, split: "train") == nil)
     }
 
     @Test func missingFaceDoesNotChangeCoverage() async throws {

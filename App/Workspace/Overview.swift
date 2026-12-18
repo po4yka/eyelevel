@@ -19,146 +19,219 @@ struct Overview: View {
     let model: AppModel
     let workspace: Workspace
     @Environment(\.openWindow) private var openWindow
+    @State private var program = false
+    @State private var available: Int64?
+    @State private var selected: String?
+    @State private var month = Date()
+    @State private var today = GuidedCatalog.today
+    private var library: SessionLibrary { workspace.library }
+    private var data: DashboardData { library.dashboard }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                banner
-                HStack(alignment: .top, spacing: 16) {
-                    card(
-                        .coverage, value: coverage,
-                        note: workspace.report.map { "Report from " + $0.day } ?? "Open a local report")
-                    card(
-                        .live,
-                        value: model.publishing ? "Streaming" : (model.isRunning ? "Tracking locally" : "Stopped"),
-                        note: model.cameras.first { $0.id == model.cameraID }?.name ?? "No camera selected")
+            VStack(alignment: .leading, spacing: 18) {
+                heading
+                TimelineView(.periodic(from: .now, by: 30)) { _ in
+                    DashboardBanner(workspace: workspace, model: model, program: $program)
                 }
-                recent
-            }.padding(28).frame(maxWidth: 980, alignment: .leading).frame(maxWidth: .infinity)
+                if library.loading { ProgressView("Reading local sessions…") }
+                if let error = library.problem ?? library.programError {
+                    Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                }
+                if library.root != nil && library.problem == nil && !library.loading {
+                    metrics
+                    activity
+                } else if !library.loading {
+                    empty
+                }
+                if !library.loading, library.problem == nil, library.rows.count > 1, selected == nil {
+                    DisclosureGroup("Previous recordings") {
+                        ForEach(library.rows.dropFirst().prefix(3)) { row in recording(row).padding(.vertical, 5) }
+                    }.dashboardPanel()
+                }
+                shortcuts
+            }.padding(22).frame(maxWidth: 1040, alignment: .leading).frame(maxWidth: .infinity)
+        }
+        .sheet(isPresented: $program) { CollectionView(workspace: workspace, model: model) }
+        .onChange(of: library.root) {
+            selected = nil
+            month = Date()
+        }
+        .task(id: library.loading ? nil : library.root) { await updateSpace() }
+    }
+
+    private var activity: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .top, spacing: 16) {
+                calendar.frame(minWidth: 282)
+                history.frame(minWidth: 310, maxWidth: .infinity)
+            }
+            VStack(spacing: 16) {
+                history
+                calendar
+            }
         }
     }
 
-    private var coverage: String {
-        guard let report = workspace.report else { return "No report" }
-        return "\(report.coveredCells) of \(report.requiredCells)"
+    private func updateSpace() async {
+        available = nil
+        guard !library.loading, let root = library.root else { return }
+        while !Task.isCancelled {
+            let bytes = await Task.detached(priority: .utility) { try? RecordingSpace.available(root) }.value
+            guard !Task.isCancelled else { return }
+            if today != GuidedCatalog.today {
+                today = GuidedCatalog.today
+                if selected == nil { month = Date() }
+            }
+            available = bytes
+            do { try await Task.sleep(for: .seconds(30)) } catch { return }
+        }
     }
 
-    private func card(_ item: Destination, value: String, note: String) -> some View {
-        Button {
-            workspace.destination = item
-        } label: {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Label(item.rawValue, systemImage: item.icon).foregroundStyle(.secondary)
-                    Spacer()
-                    Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+    private var heading: some View {
+        HStack {
+            Text("Recording dashboard").font(.title.bold())
+            Spacer()
+            if let root = library.root {
+                Button("Refresh", systemImage: "arrow.clockwise") { library.refresh(root) }
+                    .labelStyle(.iconOnly).help("Refresh local sessions").disabled(library.loading)
+            }
+            Button("Program and coverage…") { program = true }
+        }
+    }
+
+    private var metrics: some View {
+        HStack(alignment: .top, spacing: 14) {
+            metric(
+                "Sessions", icon: "film", value: String(library.rows.count),
+                note:
+                    "\(data.byDay[today]?.count ?? 0) today · \(data.byDay.count) active \(data.byDay.count == 1 ? "day" : "days")"
+            )
+            metric(
+                "Recorded", icon: "clock", value: data.measured == 0 ? "—" : DashboardData.time(data.seconds),
+                note: library.rows.isEmpty
+                    ? "No sessions yet" : "\(data.measured) of \(library.rows.count) with usable reports")
+            metric(
+                "Free space", icon: "externaldrive", value: available.map(Self.bytes) ?? "—",
+                note: available != nil ? "Recording volume" : "Volume unavailable")
+        }
+    }
+
+    private func metric(_ title: String, icon: String, value: String, note: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label(title, systemImage: icon).foregroundStyle(.secondary)
+            Text(value).font(.title2.bold()).monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
+            Text(note).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }.frame(maxWidth: .infinity, alignment: .leading).dashboardPanel()
+    }
+
+    private var calendar: some View {
+        DashboardCalendar(data: data, month: $month, selected: $selected)
+            .frame(maxWidth: .infinity, alignment: .leading).dashboardPanel()
+    }
+
+    private var history: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text(selected ?? "Latest recording").font(.headline)
+                Spacer()
+                if selected != nil { Button("Clear") { selected = nil } }
+                Button("View all") { sessions(nil) }
+            }
+            if let selected {
+                let rows = data.byDay[selected] ?? []
+                if rows.isEmpty { Text("No recordings for this day.") }
+                LazyVStack(alignment: .leading, spacing: 14) {
+                    ForEach(rows) { row in recording(row) }
                 }
-                Text(value).font(.title2.weight(.semibold)).monospacedDigit()
-                Text(note).foregroundStyle(.secondary).lineLimit(1).help(note)
-            }.padding(18).background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 16))
-                .contentShape(Rectangle())
+            } else if let row = library.rows.first {
+                recording(row)
+            } else {
+                Text("Your first saved session will appear here.").foregroundStyle(.secondary)
+            }
+            if data.remaining > 0 && selected == nil {
+                Divider()
+                forecast
+            }
+        }.frame(maxWidth: .infinity, alignment: .leading).dashboardPanel()
+    }
+
+    private func recording(_ row: LibrarySession) -> some View {
+        Button {
+            sessions(row.id)
+        } label: {
+            VStack(alignment: .leading, spacing: 5) {
+                HStack {
+                    Text(RecordingScenario.Name(rawValue: row.scenario)?.title ?? row.id.lastPathComponent)
+                        .fontWeight(.semibold).lineLimit(1)
+                    Spacer()
+                    Image(systemName: "chevron.right").foregroundStyle(.secondary)
+                }
+                Text(row.dashboardDetail)
+                    .font(.caption).foregroundStyle(.secondary)
+                Label(row.dashboardStatus, systemImage: row.status == .complete ? "checkmark.circle" : "info.circle")
+                    .foregroundStyle(row.status == .invalid ? Color.orange : Color.primary)
+                if let error = row.verificationFailure ?? row.problem { Text(error).font(.caption).lineLimit(3) }
+            }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
         }.buttonStyle(.plain)
     }
 
-    private var banner: some View {
-        let resume = workspace.wizard.hasDraft && !workspace.wizard.busy
-        let next = workspace.report?.next
-        let done = workspace.report != nil && next == nil
-        let review = workspace.report != nil && workspace.recommendation == nil
-        let name = next?.scenario ?? workspace.plan.name
-        return HStack(spacing: 20) {
-            VStack(alignment: .leading, spacing: 12) {
-                Text(
-                    resume
-                        ? "RECORDING DRAFT"
-                        : workspace.report == nil ? "GET STARTED" : done ? "COVERAGE" : "NEXT RECORDING"
-                )
-                .font(.caption.bold()).tracking(1.6).foregroundStyle(.cyan)
-                Text(resume ? workspace.plan.name.title : done ? "Plan complete" : name.title).font(.largeTitle.bold())
-                Text(resume ? "Your setup is available until you quit Eyelevel." : subtitle).fixedSize(
-                    horizontal: false, vertical: true)
-                Button(resume ? "Resume setup" : review ? "Review coverage" : "Prepare session") {
-                    if review && !resume { workspace.destination = .coverage } else { workspace.prepare() }
-                }.buttonStyle(.borderedProminent).controlSize(.large).padding(.top, 6)
-            }.foregroundStyle(.white)
-            Spacer()
-            TargetGrid().frame(width: 174, height: 138).accessibilityHidden(true)
+    private var forecast: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Label("Remaining program", systemImage: "chart.bar").font(.headline)
+            Text("HD \(Self.bytes(data.hdBytes))  ·  Full HD \(Self.bytes(data.fullHDBytes))").monospacedDigit()
+            Text("Estimated camera storage with reserve. Screen and audio are extra.").font(.caption).foregroundStyle(
+                .secondary)
+            if let available, available < data.fullHDBytes {
+                Label(
+                    available < data.hdBytes
+                        ? "Plan more space for the full program." : "Full HD may exceed free space.",
+                    systemImage: "exclamationmark.triangle"
+                ).foregroundStyle(.orange).font(.caption)
+            }
         }
-        .padding(26)
-        .background(
-            LinearGradient(
-                colors: [Color(red: 0.06, green: 0.15, blue: 0.24), Color(red: 0.04, green: 0.32, blue: 0.37)],
-                startPoint: .leading, endPoint: .trailing), in: RoundedRectangle(cornerRadius: 20))
     }
 
-    private var subtitle: String {
-        guard let report = workspace.report else { return "Plan a single-camera session or rehearse without capture." }
-        if workspace.coverageStale || report.day != GuidedCatalog.today {
-            return "Generate a new coverage report before using its recommendations."
-        }
-        guard let next = report.next else { return "All conditions in the selected report have been met." }
-        return "\(next.split.capitalized) · \(next.suggestedSeconds) s suggested · "
-            + (next.canRecordToday ? "Available on \(report.day)" : "Use another day")
+    private static func bytes(_ value: Int64) -> String {
+        ByteCountFormatter.string(fromByteCount: value, countStyle: .file)
     }
 
-    @ViewBuilder private var recent: some View {
-        HStack {
-            Text("Recent sessions").font(.title2.bold())
-            Spacer()
-            Button("View all") {
-                workspace.library.selection = nil
-                workspace.destination = .sessions
-            }
+    private func sessions(_ folder: URL?) {
+        library.selection = folder
+        workspace.destination = .sessions
+    }
+
+    @ViewBuilder private var empty: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label("Local recordings", systemImage: "folder").font(.headline)
+            Text("Choose your data folder to see activity, recording time and saved progress.").foregroundStyle(
+                .secondary)
+            Button("Choose data folder…", action: library.choose)
+        }.frame(maxWidth: .infinity, alignment: .leading).dashboardPanel()
+        if let report = workspace.report, !report.sessions.isEmpty { SessionRows(report: report, limit: 4) }
+    }
+
+    private var shortcuts: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack { links }
+            VStack(alignment: .leading) { links }
         }
-        if workspace.library.root != nil {
-            if workspace.library.rows.isEmpty { Text("No sessions in the selected folder.") }
-            ForEach(workspace.library.rows.prefix(4)) { row in
-                Button {
-                    workspace.library.selection = row.id
-                    workspace.destination = .sessions
-                } label: {
-                    LibraryRow(row: row)
-                }.buttonStyle(.plain)
-            }
-        } else if let report = workspace.report, !report.sessions.isEmpty {
-            SessionRows(report: report, limit: 4)
-        } else {
-            VStack(alignment: .leading, spacing: 12) {
-                Text(
-                    workspace.report == nil
-                        ? "Choose a data folder in Sessions or open a coverage report."
-                        : "This report contains no sessions."
-                )
-                .foregroundStyle(.secondary)
-                HStack {
-                    Button("Open report…", action: workspace.loadReport).disabled(workspace.reading)
-                    Button("Open local player") { openWindow(id: "player") }
-                }
-            }
+    }
+
+    @ViewBuilder private var links: some View {
+        Button("Coverage · " + (workspace.report.map { "\($0.coveredCells)/\($0.requiredCells)" } ?? "No report")) {
+            workspace.destination = .coverage
         }
+        Button("Live Camera · " + (model.publishing ? "Streaming" : model.isRunning ? "Tracking locally" : "Stopped")) {
+            workspace.destination = .live
+        }
+        Button("Open report…", action: workspace.loadReport).disabled(workspace.reading)
+        Button("Open local player") { openWindow(id: "player") }
     }
 }
 
-private struct TargetGrid: View {
-    var body: some View {
-        Canvas { context, size in
-            let center = CGPoint(x: size.width / 2, y: size.height / 2)
-            for radius: CGFloat in [20, 44, 68] {
-                context.stroke(
-                    Path(
-                        ellipseIn: CGRect(
-                            x: center.x - radius, y: center.y - radius, width: 2 * radius, height: 2 * radius)),
-                    with: .color(.cyan.opacity(0.3)))
-            }
-            for x in FixationPlan.positions {
-                for y in FixationPlan.positions {
-                    let dot = CGRect(x: x * size.width - 2, y: y * size.height - 2, width: 4, height: 4)
-                    context.fill(Path(ellipseIn: dot), with: .color(.white.opacity(0.7)))
-                }
-            }
-            context.stroke(
-                Path(ellipseIn: CGRect(x: center.x - 8, y: center.y - 8, width: 16, height: 16)), with: .color(.cyan),
-                lineWidth: 3)
-        }
+extension View {
+    fileprivate func dashboardPanel() -> some View {
+        padding(16).background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 15))
     }
 }

@@ -109,10 +109,7 @@ final class RecordingWizard {
     func prepareCollection(_ item: CollectionTask, root: URL, cameraID: String, minutes: Int) {
         guard !busy, !item.remaining.isEmpty, CameraModeKey.key(cameraID) == item.profile.camera else { return }
         let profile = item.profile
-        let plan = SessionPlan(
-            name: item.name, split: profile.split, seed: profile.seed,
-            sourceSteps: item.completed == 0 ? nil : item.remaining)
-        configure(plan, cameraID: cameraID, next: nil)
+        configure(item.recordingPlan, cameraID: cameraID, next: nil)
         setup.root = root
         setup.collectionID = profile.id
         setup.lighting = profile.lighting

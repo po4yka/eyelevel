@@ -226,3 +226,6 @@ Recorder/CollectionProgram.swift docs/specs/recording-program.md
 App/Workspace/CollectionView.swift docs/specs/recording-program.md
 App/Wizard/ConditionReview.swift docs/specs/recording-program.md
 Tests/RecorderTests/CollectionProgramTests.swift docs/specs/recording-program.md
+App/Workspace/DashboardData.swift docs/specs/workspace.md
+App/Workspace/DashboardViews.swift docs/specs/workspace.md
+Tests/RecorderTests/DashboardTests.swift docs/specs/workspace.md

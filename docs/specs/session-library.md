@@ -13,7 +13,7 @@ Include the [audio files](recording-audio.md) in the storage total and integrity
 ## Invariants
 
 - Read session folders under the gaze directory of a local data folder. Apply the recorder storage checks. Reject symbolic links in stream paths and parent references in catalogs.
-- Read catalogs, camera metadata, target logs and available reports in the background. Do not decode frames to build the list. Retain a summary for each folder.
+- Read catalogs, camera metadata, target logs and available reports in the background. Do not decode frames to build the list. Retain a summary for each folder. Supply the duration, pause state and check result to the [recording dashboard](workspace.md#requirement-show-the-personal-recording-dashboard).
 - Do not change recordings, catalogs, splits or reports. Keep only the selected data path in local preferences. Forget folder clears the selection without deleting files.
 - Keep the collection [coverage report](coverage.md) separate. A complete session describes recorded tasks. It does not prove correct gaze or complete collection coverage.
 

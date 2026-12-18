@@ -7,6 +7,7 @@ final class SessionLibrary {
     private(set) var rows = [LibrarySession]()
     private(set) var loading = false
     private(set) var problem: String?
+    private(set) var dashboard = DashboardData()
     private(set) var program = CollectionProgram()
     private(set) var tasks = [CollectionTask]()
     private(set) var programError: String?
@@ -32,6 +33,7 @@ final class SessionLibrary {
         task?.cancel()
         UserDefaults.standard.removeObject(forKey: key)
         root = nil
+        dashboard = DashboardData()
         program = CollectionProgram()
         tasks = []
         programError = nil
@@ -45,12 +47,14 @@ final class SessionLibrary {
     func recordCheck(_ item: SessionDetail, failure: String?) {
         guard let index = rows.firstIndex(where: { $0.id == item.folder }) else { return }
         rows[index] = item.row
+        rows[index].verified = failure == nil
         rows[index].verificationFailure = failure
         if failure != nil { rows[index].status = .invalid }
         updateTasks()
     }
 
     private func updateTasks() {
+        defer { dashboard = DashboardData(rows: rows, tasks: tasks) }
         do { tasks = try program.tasks(rows) } catch {
             tasks = []
             programError = error.localizedDescription
@@ -110,6 +114,7 @@ final class SessionLibrary {
         } catch {
             program = CollectionProgram()
             tasks = []
+            dashboard = DashboardData(rows: rows)
             programError = error.localizedDescription
         }
         UserDefaults.standard.set(url.path, forKey: key)

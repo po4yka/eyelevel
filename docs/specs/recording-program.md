@@ -22,7 +22,7 @@ In Record, open Program and coverage. Select a data folder and a camera. Choose 
 
 ### Scenario: continue on another day
 
-Read the program again when the library opens. Count distinct accepted source indices from usable catalog reports for the same profile and scenario. Exclude failed verification. Do not merge different camera modes, lens profiles, screen corners or displays. Show the most complete matching setup. Show completed and required steps by condition, scenario and pose. Choose the first unfinished task that the current day permits. Keep the report available while the operator rests. Select Next to check the physical conditions and preview. Never start capture automatically. Tests: `CollectionProgramTests.resumeAfterRestart`, `CollectionProgramTests.separateSetupsAndRespectSplit`.
+Read the program again when the library opens. Count distinct accepted source indices from usable catalog reports for the same profile and scenario. Exclude failed verification. Do not merge different camera modes, lens profiles, screen corners or displays. Show the most complete matching setup. Show completed and required steps by condition, scenario and pose. Choose the first unfinished task that the current day permits. Keep the report available while the operator rests. Select Next or Continue program on the [recording dashboard](workspace.md#requirement-show-the-personal-recording-dashboard) to check the physical conditions and preview. Never start capture automatically. Tests: `CollectionProgramTests.resumeAfterRestart`, `CollectionProgramTests.separateSetupsAndRespectSplit`.
 
 ## Requirement: take a break
 
