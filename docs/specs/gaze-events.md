@@ -35,3 +35,5 @@ In Accuracy select a session. The upper row shows fixations and the lower row sh
 The session field `gaze_events` contains the frame count, paired count, capture span and an ordered array of events. A transition can share a boundary sample with a fixation. Replace updates to a continuing fixation with its latest observation, including at the end of the recording. Reject inconsistent times, overlapping intervals or impossible frame counts. Tests include `test_event_stream`, `test_reject_inconsistent_activity`, `AccuracyTests.detectedMovements` and the manual Accuracy timeline check.
 
 Use the [gaze map](gaze-maps.md) to see the measured path during a selected event. The path also includes unclassified measurements in the full session.
+
+The [area summary](gaze-areas.md) uses fixation intervals from the same session.

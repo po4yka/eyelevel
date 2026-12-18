@@ -108,7 +108,8 @@ private struct LiveGazeMap: View {
         LiveGazeActivity(monitor: monitor)
         DisclosureGroup("Recent gaze map · up to 10 s") {
             GazeMapPanel(
-                samples: monitor.trail[...], aspect: Double(display.widthPixels) / Double(display.heightPixels))
+                samples: monitor.trail[...], display: [display.widthPixels, display.heightPixels],
+                events: monitor.trailEvents)
         }
         LabeledContent(display.displayName, value: sample?.state ?? "Waiting for a fresh estimate")
         Canvas { context, size in

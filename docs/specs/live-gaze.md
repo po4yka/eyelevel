@@ -8,6 +8,8 @@ The [eye movement detector](gaze-events.md) uses the two original screen measure
 
 Expand [Recent gaze map](gaze-maps.md) to inspect the recent path and time on screen. Stop tracking to clear the history.
 
+Use [areas of interest](gaze-areas.md) to compare recent gaze across regions. Stop tracking to clear fixation history. The area layout stays available.
+
 ## Invariants
 
 - Start capture only after the operator selects Start tracking. Keep the profile fixed until stop. Never save frames, gaze points or a new profile.

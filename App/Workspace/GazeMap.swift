@@ -2,7 +2,8 @@ import SwiftUI
 
 struct RecordedGazeMap: View {
     let samples: [GazeTrace.Sample]
-    let aspect: Double
+    let display: [Int]
+    let events: [GazeEvent]
     let event: GazeEvent?
     private enum RangeMode { case full, window, selected }
     @State private var range = RangeMode.full
@@ -35,13 +36,33 @@ struct RecordedGazeMap: View {
             )
             .font(.caption).monospacedDigit()
         }
-        GazeMapPanel(samples: slice, aspect: aspect)
+        GazeMapPanel(samples: slice, display: display, events: events)
     }
 }
 
 struct GazeMapPanel: View {
     let samples: ArraySlice<GazeTrace.Sample>
-    let aspect: Double
+    let display: [Int]
+    let events: [GazeEvent]
+    private var aspect: Double { Double(display[0]) / Double(display[1]) }
+    @AppStorage private var layout: Data
+    @State private var showAreas = false
+    @State private var selection: UUID?
+    private var areas: Binding<[GazeArea]> {
+        Binding(
+            get: { GazeArea.load(layout) },
+            set: { value in
+                if let data = try? JSONEncoder().encode(value) { layout = data }
+            })
+    }
+
+    init(samples: ArraySlice<GazeTrace.Sample>, display: [Int], events: [GazeEvent]) {
+        self.samples = samples
+        self.display = display
+        self.events = events
+        _layout = AppStorage(wrappedValue: Data(), "areas.\(display[0])x\(display[1])")
+    }
+
     private enum Mode: String, CaseIterable {
         case heat = "Heat"
         case path = "Path"
@@ -60,6 +81,8 @@ struct GazeMapPanel: View {
                 ForEach(GazeTrace.Eye.allCases, id: \.self) { Text($0.rawValue) }
             }.labelsHidden().fixedSize()
         }
+        Toggle("Areas of interest (AOI)", isOn: $showAreas)
+        if showAreas { AreaEditor(areas: areas, selection: $selection) }
         let trace = GazeTrace(samples, eye: eye)
         Canvas(rendersAsynchronously: true) { [mode, radius, aspect] context, size in
             let bounds = CGRect(origin: .zero, size: size)
@@ -77,14 +100,21 @@ struct GazeMapPanel: View {
             }
             if mode != .heat { Self.draw(trace, in: &context, size: size) }
         }
+        .overlay {
+            if showAreas { AreaOverlay(areas: areas, selection: $selection) }
+        }
         .aspectRatio(aspect, contentMode: .fit).frame(maxHeight: 280)
         .clipShape(RoundedRectangle(cornerRadius: 8))
         .overlay {
             if trace.vertices.isEmpty || (mode == .heat && trace.seconds == 0) {
-                Text("No usable interval on screen").foregroundStyle(.white)
+                Text("No usable interval on screen").foregroundStyle(.white).allowsHitTesting(false)
             }
         }
         .accessibilityLabel("Gaze map, \(eye.rawValue), \(mode.rawValue)")
+        if showAreas, !areas.wrappedValue.isEmpty {
+            AreaResults(
+                areas: areas.wrappedValue, trace: trace, samples: samples, events: events, eye: eye, display: display)
+        }
         if mode != .path {
             HStack {
                 Text("0")

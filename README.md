@@ -28,6 +28,8 @@ Live Camera detects [fixations and saccades](docs/specs/gaze-events.md) with bot
 
 Open **Accuracy → Gaze map** in a new personal evaluation or expand **Recent gaze map** in Live Camera. Use [Heat, Path or Overlay](docs/specs/gaze-maps.md) to inspect time on screen and the order of positions for one eye or both eyes.
 
+Enable [Areas of interest (AOI)](docs/specs/gaze-areas.md) on either map. Draw areas or split the display in two. Compare dwell time, visits, fixations and transitions. Select **Copy JSON** to copy the summary.
+
 Use the [single-camera gaze check](docs/specs/fixations.md#record-and-measure) to record fixation targets, calibrate each eye and measure screen error on a separate day. Keep the head still. Supply measured geometry for angular estimates.
 
 ## What the project must do

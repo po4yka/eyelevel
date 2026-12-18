@@ -87,10 +87,22 @@ struct GazeTrace {
 struct GazeHistory {
     private(set) var samples = [GazeTrace.Sample]()
 
-    mutating func append(_ sample: GazeTrace.Sample) {
-        if let last = samples.last, sample.time <= last.time { samples.removeAll(keepingCapacity: true) }
+    private(set) var fixations = [GazeEvent]()
+
+    mutating func append(_ sample: GazeTrace.Sample, event: GazeEvent? = nil) {
+        if let last = samples.last, sample.time <= last.time {
+            samples.removeAll(keepingCapacity: true)
+            fixations.removeAll(keepingCapacity: true)
+        }
         samples.append(sample)
         let expired = samples.prefix { sample.time - $0.time > 10 }.count
         samples.removeFirst(max(expired, samples.count - 600))
+        if let event, event.kind == .fixation {
+            if fixations.last?.start == event.start { fixations.removeLast() }
+            fixations.append(event)
+        }
+        if let start = samples.first?.time {
+            fixations.removeFirst(fixations.prefix { $0.end <= start }.count)
+        }
     }
 }

@@ -192,3 +192,7 @@ Runtime/GazeHeat.swift docs/specs/gaze-maps.md
 Runtime/GazeTrace.swift docs/specs/gaze-maps.md
 Tests/RuntimeTests/GazeTraceTests.swift docs/specs/gaze-maps.md
 App/Workspace/GazeMap.swift docs/specs/gaze-maps.md
+Runtime/GazeAreas.swift docs/specs/gaze-areas.md
+App/Workspace/AreaEditor.swift docs/specs/gaze-areas.md
+App/Workspace/AreaResults.swift docs/specs/gaze-areas.md
+Tests/RuntimeTests/GazeAreaTests.swift docs/specs/gaze-areas.md

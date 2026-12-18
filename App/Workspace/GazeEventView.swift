@@ -48,7 +48,7 @@ struct GazeEventTimeline: View {
         Section("Gaze map") {
             if let samples = log.trace, !samples.isEmpty {
                 RecordedGazeMap(
-                    samples: samples, aspect: Double(display[0]) / Double(display[1]),
+                    samples: samples, display: display, events: log.items,
                     event: log.items.indices.contains(selection) ? log.items[selection] : nil)
             } else {
                 Text("No frame coordinates. Run a new personal evaluation with eye movements to see the map.")

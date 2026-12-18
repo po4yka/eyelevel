@@ -4,6 +4,8 @@
 
 Show where the user looked on the calibrated display and how the estimated position changed with time. Use the same view for live estimates and a personal evaluation.
 
+Enable [areas of interest](gaze-areas.md) to compare regions in the selected interval.
+
 ## Invariants
 
 - Use the original calibrated coordinates after optional head compensation and before display smoothing. Use the capture clock. Keep the display aspect ratio and the top left origin.

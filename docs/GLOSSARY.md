@@ -45,6 +45,8 @@ Use each term with one meaning only. Add a term here before you use it in a seco
 | Control estimator | The component that supplies the controls and the signals of the source eyes. Its network has one shared backbone and several heads. The same weights run in training and at runtime |
 | Evaluator | The offline instrument that measures the output direction from the image. It is independent of the generator and of the source gaze estimate |
 | Recorder | The project tool that stores frames without loss, with metadata and fixation target events |
+| Area of interest (AOI) | A named region of the display used to measure gaze distribution. |
+| Dwell time | The total observed time assigned to an area of interest. |
 | Gaze path | The sequence of estimated positions on the display, with breaks for gaps in the measurements. |
 | Gaze heat map | A view that uses color to show the time near each display position. |
 | Detected fixation | An interval of low dispersion of the measured screen gaze with both eyes visible. It does not prove that the person looked at a fixation target |
