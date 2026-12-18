@@ -134,6 +134,7 @@ private struct SetupView: View {
                 Button("Refresh cameras", action: model.refreshCameras)
             } else {
                 Picker("Format and device index", selection: $wizard.setup.format) {
+                    if wizard.setup.format.isEmpty { Text("Choose format").tag("") }
                     ForEach(wizard.formats, id: \.self) { Text($0) }
                 }
             }

@@ -35,22 +35,6 @@ struct Reports: View {
             }
             if workspace.destination == .accuracy {
                 accuracy
-            } else if let report = workspace.report {
-                if workspace.destination == .coverage {
-                    Section("Coverage on \(report.day)") {
-                        ProgressView(value: Double(report.coveredCells), total: Double(report.requiredCells)) {
-                            Text("\(report.coveredCells) of \(report.requiredCells) conditions met")
-                        }
-                        if let next = report.next {
-                            Button("Prepare \(next.scenario.title)", action: workspace.prepare)
-                        }
-                        Button("View sessions") { workspace.destination = .sessions }
-                    }
-                }
-                Section("Sessions in report · \(report.sessions.count)") {
-                    if report.sessions.isEmpty { Text("No sessions in this report.") }
-                    SessionRows(report: report)
-                }
             } else {
                 instructions
             }

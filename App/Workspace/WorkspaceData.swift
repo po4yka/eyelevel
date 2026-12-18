@@ -27,6 +27,118 @@ enum Destination: String, CaseIterable, Identifiable {
     }
 }
 
+struct CoverageKey: Hashable {
+    let setup, camera: String?
+    let split: String
+    let scenario: RecordingScenario.Name
+    let lighting: String?
+}
+
+struct CoverageCell: Decodable {
+    enum Status { case missing, partial, complete }
+    let task, pose: String
+    let target: [Double]?
+    let visits, requiredVisits, missingVisits, missingDays, frames, sessions: Int
+    let seconds: Double
+    let days: [String]
+    let quality: [String: Int]?
+
+    var roundsNeeded: Int {
+        status == .complete ? 0 : max(1, missingVisits - max(0, missingDays - 1))
+    }
+
+    var status: Status {
+        if missingVisits == 0 && missingDays == 0 { return .complete }
+        return visits == 0 ? .missing : .partial
+    }
+
+    func matches(_ step: ScenarioStep) -> Bool {
+        guard task == step.task.rawValue, pose == step.pose.rawValue else { return false }
+        if !step.task.showsRing { return target == nil }
+        guard let target, target.count == 2 else { return false }
+        return abs(target[0] - step.target.x) < 1e-9 && abs(target[1] - step.target.y) < 1e-9
+    }
+
+    func validate(goal: CoverageGroup) throws {
+        guard visits >= 0, frames >= visits, seconds >= 0, sessions >= days.count, sessions <= visits,
+            (visits == 0) == days.isEmpty, days.count == Set(days).count,
+            requiredVisits == goal.visits, missingVisits == max(0, goal.visits - visits),
+            missingDays == max(0, goal.days - days.count), quality?.values.contains(where: { $0 < 0 }) != true
+        else { throw CocoaError(.fileReadCorruptFile) }
+    }
+}
+
+struct CoverageGroup: Decodable {
+    let scenario: RecordingScenario.Name
+    let split: String
+    let visits, days, coveredCells, missingCells: Int
+    let lighting: String?
+    let cells: [CoverageCell]
+
+    var targetRounds: Int {
+        min(10, cells.map { $0.roundsNeeded }.max() ?? 0)
+    }
+
+    var firstGap: Int { cells.firstIndex { $0.status != .complete } ?? 0 }
+
+    func validate() throws {
+        let plan = try RecordingScenario.make(name: scenario, seed: 1, split: split, rounds: 1)
+        guard days > 0, visits >= days, cells.count == plan.steps.count,
+            coveredCells == cells.count(where: { $0.status == .complete }),
+            missingCells == cells.count - coveredCells
+        else { throw CocoaError(.fileReadCorruptFile) }
+        var remaining = plan.steps
+        for cell in cells {
+            try cell.validate(goal: self)
+            guard let i = remaining.firstIndex(where: cell.matches) else { throw CocoaError(.fileReadCorruptFile) }
+            remaining.remove(at: i)
+        }
+    }
+
+    func missingPlan(_ action: SessionReport.Suggestion) throws -> SessionPlan {
+        var result = SessionPlan(name: scenario, split: split, seed: action.seed, rounds: action.rounds)
+        guard action.scenario == scenario, action.split == split, action.lighting == lighting,
+            let plan = result.scenario
+        else { throw CocoaError(.fileReadCorruptFile) }
+        var needed = cells.map(\.roundsNeeded)
+        var indices = [Int]()
+        for (index, step) in plan.steps.enumerated() {
+            guard let i = cells.firstIndex(where: { $0.matches(step) }), needed[i] > 0 else { continue }
+            indices.append(index)
+            needed[i] -= 1
+        }
+        guard !indices.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
+        result.sourceSteps = indices
+        return result
+    }
+}
+
+struct CoverageSetup: Decodable {
+    struct Configuration: Decodable {
+        let mode, zoom: String
+        let calibrated, screenMeasured: Bool
+    }
+
+    let setup, camera: String?
+    let configuration: Configuration?
+    let groups: [CoverageGroup]
+
+    private enum CodingKeys: CodingKey { case setup, camera, groups }
+
+    init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        setup = try fields.decodeIfPresent(String.self, forKey: .setup)
+        camera = try fields.decodeIfPresent(String.self, forKey: .camera)
+        groups = try fields.decode([CoverageGroup].self, forKey: .groups)
+        configuration = setup == nil ? nil : try Configuration(from: decoder)
+    }
+
+    func key(_ group: CoverageGroup) -> CoverageKey {
+        CoverageKey(
+            setup: setup, camera: camera, split: group.split, scenario: group.scenario, lighting: group.lighting)
+    }
+}
+
 struct SessionReport: Decodable {
     struct Session: Decodable {
         let session, day, split, scenario: String
@@ -34,17 +146,24 @@ struct SessionReport: Decodable {
         let excluded: [String]
     }
 
-    struct Suggestion: Decodable {
+    struct Suggestion: Decodable, Equatable {
         let scenario: RecordingScenario.Name
         let split: String
         let seed: UInt32
         let rounds, suggestedSeconds: Int
         let canRecordToday: Bool
         let lighting, camera, setup: String?
+        let missingCells: Int
+
+        var key: CoverageKey {
+            CoverageKey(setup: setup, camera: camera, split: split, scenario: scenario, lighting: lighting)
+        }
     }
 
     let requiredCells, coveredCells: Int
     let sessions: [Session]
+    let setups: [CoverageSetup]
+    let actions: [Suggestion]
     let next: Suggestion?
     let day: String
 
@@ -52,10 +171,30 @@ struct SessionReport: Decodable {
         guard requiredCells > 0, (0...requiredCells).contains(coveredCells),
             sessions.allSatisfy({ $0.frames >= 0 }), (next == nil) == (coveredCells == requiredCells)
         else { throw CocoaError(.fileReadCorruptFile) }
-        if let next {
-            _ = try RecordingScenario.make(name: next.scenario, seed: next.seed, split: next.split, rounds: next.rounds)
-            guard (1...86400).contains(next.suggestedSeconds) else { throw CocoaError(.fileReadCorruptFile) }
+        var total = 0
+        var covered = 0
+        var expected = [CoverageKey: CoverageGroup]()
+        for device in setups {
+            guard !device.groups.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
+            for group in device.groups {
+                try group.validate()
+                let key = device.key(group)
+                guard expected[key] == nil else { throw CocoaError(.fileReadCorruptFile) }
+                expected[key] = group
+                total += group.cells.count
+                covered += group.coveredCells
+            }
         }
+        guard requiredCells == total, coveredCells == covered, next == actions.first else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        for action in actions {
+            guard action.missingCells > 0, let group = expected.removeValue(forKey: action.key),
+                group.missingCells == action.missingCells, action.rounds == group.targetRounds,
+                (1...10).contains(action.rounds), (1...86400).contains(action.suggestedSeconds)
+            else { throw CocoaError(.fileReadCorruptFile) }
+        }
+        guard expected.values.allSatisfy({ $0.missingCells == 0 }) else { throw CocoaError(.fileReadCorruptFile) }
     }
 }
 

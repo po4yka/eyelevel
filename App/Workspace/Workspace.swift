@@ -6,6 +6,8 @@ final class Workspace {
     var destination = Destination.overview
     var plan = SessionPlan()
     var report: SessionReport?
+    var coverageID = UUID()
+    var coverageStale = false
     var accuracy: AccuracyReport?
     var failure: String?
     var reading = false
@@ -25,6 +27,8 @@ final class Workspace {
             do {
                 switch try await WorkspaceReport.read(url) {
                 case .coverage(let data):
+                    coverageID = UUID()
+                    coverageStale = false
                     report = data
                     destination = .coverage
                 case .accuracy(let data):

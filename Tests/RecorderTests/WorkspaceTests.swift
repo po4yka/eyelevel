@@ -30,10 +30,24 @@ struct WorkspaceTests {
     }
 
     @Test func coverageImport() async throws {
+        let plan = try RecordingScenario.make(name: .grid, seed: 2, split: "train", rounds: 1)
+        let cells = plan.steps.map { step in
+            let n = step.target.index == 0 ? 1 : 0
+            let days = n == 1 ? #""2026-12-17""# : ""
+            return """
+                {"task":"fixate","pose":"level","target":[\(step.target.x),\(step.target.y)],
+                "visits":\(n),"required_visits":1,"frames":\(n),"seconds":0,"sessions":\(n),"days":[\(days)],
+                "missing_visits":\(1-n),"missing_days":\(1-n)}
+                """
+        }.joined(separator: ",")
+        let action = """
+            {"scenario":"grid","split":"train","seed":2,"rounds":1,"missing_cells":24,"suggested_seconds":173,"can_record_today":true}
+            """
         let json = """
             {"required_cells":25,"covered_cells":1,"day":"2026-12-17",
             "sessions":[{"session":"s","split":"train","day":"2026-12-17","scenario":"grid","frames":30,"excluded":[]}],
-            "next":{"scenario":"grid","split":"train","seed":2,"rounds":1,"suggested_seconds":173,"can_record_today":true}}
+            "setups":[{"groups":[{"split":"train","scenario":"grid","visits":1,"days":1,
+            "covered_cells":1,"missing_cells":24,"cells":[\(cells)]}]}],"actions":[\(action)],"next":\(action)}
             """
         guard case .coverage(let report) = try await read(json) else {
             Issue.record("Expected coverage")
@@ -41,7 +55,14 @@ struct WorkspaceTests {
         }
         #expect(report.sessions.first?.frames == 30)
         #expect(report.next?.seed == 2)
-        for invalid in [json.replacing("25", with: "0"), json.replacing("grid", with: "fine"), "{}"] {
+        let group = report.setups[0].groups[0]
+        let next = try #require(report.next)
+        #expect(group.firstGap == 1)
+        #expect(try group.missingPlan(next).sourceSteps == Array(1...24))
+        for invalid in [
+            json.replacing("25", with: "0"), json.replacing("grid", with: "fine"), "{}",
+            json.replacing("level", with: "right"), json.replacing("24", with: "23"),
+        ] {
             await #expect(throws: (any Error).self) { try await read(invalid) }
         }
     }

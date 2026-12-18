@@ -47,3 +47,19 @@ The coverage fraction counts cells that meet both quotas divided by all required
 #### Scenario: check a repeat
 
 For a [selected plan](scenarios.md), the session check counts each requested visit in its cell. Each cell gives its required visit count. If counts differ, the common count is null. Collection coverage still uses the full collection goals. Test: `test_repeat_coverage`.
+
+## Requirement: inspect coverage in the main window
+
+#### Scenario: compare conditions
+
+Open the full JSON file from `--output` in Coverage. The summary alone has no cells. Check the setup, scenario, split, lighting, quotas, unique planned cells, totals and recommendations before replacing the current snapshot. Keep the last valid snapshot on an error. Tests: `WorkspaceTests.coverageImport`, `CoverageTests.allScenarios`.
+
+Select a setup. Filter the goals by split, lighting and gaps. Compare goals shows the progress of each matching goal. Filters do not change the collection totals. Next recommendation returns to the first action in the report. The session list includes exclusions. Test: manual window check with a full Training report.
+
+#### Scenario: read a condition
+
+For a ring task, select a pose and task when applicable. The grid shows target coordinates in the usable display area. X increases to the right. Y increases downwards. Read the axis values for the exact row and column. For other tasks, use the pose and task table. Each cell shows visits. Symbols distinguish no visits, partial coverage and both quotas met. Select a cell to see frames, duration, sessions, distinct dates and deficits. Show detector counts separately when present. Tests: `CoverageTests.distinctDays` and manual grid check.
+
+#### Scenario: prepare a recording from a gap
+
+Use the action for the selected setup and goal. Check availability on the report date. Prepare the full suggested plan or match incomplete cells to the task, pose and coordinates in the suggested sequence. Reserve visits for later days when the day quota requires them. Preserve original step indices. The [wizard](recording-wizard.md) requires preview and confirmation. A recording does not update the imported report. Tests: `CoverageTests.allScenarios`, `WorkspaceTests.coverageImport`.

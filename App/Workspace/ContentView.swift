@@ -42,6 +42,7 @@ struct ContentView: View {
         }
         .onChange(of: workspace.wizard.stage) {
             if workspace.wizard.stage == .finished, let root = workspace.wizard.setup.root {
+                workspace.coverageStale = true
                 workspace.library.refresh(root)
             }
         }
@@ -99,7 +100,13 @@ struct ContentView: View {
         case .overview: Overview(model: model, workspace: workspace)
         case .record: WizardView(workspace: workspace, model: model, wizard: workspace.wizard)
         case .sessions: LibraryView(workspace: workspace, library: workspace.library, model: model)
-        case .coverage, .accuracy: Reports(workspace: workspace)
+        case .coverage:
+            if let report = workspace.report {
+                CoverageView(workspace: workspace, model: model, report: report).id(workspace.coverageID)
+            } else {
+                Reports(workspace: workspace)
+            }
+        case .accuracy: Reports(workspace: workspace)
         case .player, .detectors: AnalysisTools(workspace: workspace)
         }
     }

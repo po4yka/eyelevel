@@ -12,7 +12,7 @@ Use the [recording wizard](docs/specs/recording-wizard.md) in Record to select a
 
 Use [guided recording scenarios](docs/specs/scenarios.md) to preview a plan, rehearse without a camera, record one camera and check each block.
 
-Check [dataset coverage](docs/specs/coverage.md) to find missing conditions and plan the next single-camera session.
+Check [dataset coverage](docs/specs/coverage.md) to find missing conditions and plan the next single-camera session. Open the full JSON report in Coverage with Command–5. Select a condition to inspect its visits and days. Prepare all steps or only the missing steps.
 
 Use [independent tracker evaluation](docs/specs/tracker-evaluation.md) to mark eye landmarks without detector overlays, measure track loss and evaluate screen gaze across separate days.
 

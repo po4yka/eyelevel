@@ -149,3 +149,7 @@ App/Workspace/LibraryView.swift docs/specs/session-library.md
 App/Workspace/SessionView.swift docs/specs/session-library.md
 Tests/RecorderTests/LibraryTests.swift docs/specs/session-library.md
 Tests/RecorderTests/WizardTests.swift docs/specs/session-library.md
+App/Workspace/CoverageView.swift docs/specs/coverage.md
+App/Workspace/CoverageMap.swift docs/specs/coverage.md
+App/Workspace/WorkspaceData.swift docs/specs/coverage.md
+Tests/RecorderTests/CoverageTests.swift docs/specs/coverage.md
