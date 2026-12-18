@@ -4,6 +4,8 @@
 
 Give the operator one place to prepare a single-camera session, review local reports, inspect a video and control the virtual camera.
 
+Use [gaze calibration](gaze-calibration.md) to prepare Head movement. Live Camera shows whether the selected map compensates for motion. Accuracy shows the [paired comparison](tracker-evaluation.md#requirement-compare-head-motion-compensation-on-independent-frames) for a motion profile.
+
 ## Invariants
 
 - Opening the window, navigating and reading a report cannot start capture, activate the extension or write a recording.

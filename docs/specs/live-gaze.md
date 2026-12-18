@@ -12,7 +12,7 @@ Show the estimated position of each eye on the main display. Use the fixed maps 
 
 ## Non-goals
 
-This view does not correct gaze, measure accuracy or compensate for a change of head position. Use [independent evaluation](tracker-evaluation.md) for accuracy. The midpoint is a display aid. The evaluator still scores the worse eye.
+This view does not correct gaze, measure accuracy or estimate metric 3D head pose. Use [independent evaluation](tracker-evaluation.md) for accuracy. The midpoint is a display aid. The evaluator still scores the worse eye.
 
 ## Requirement: check the setup before tracking
 
@@ -24,7 +24,11 @@ Open Live Camera and select Set up gaze calibration. Choose a trusted Training f
 
 #### Scenario: move the eyes and blink
 
-Apply each affine map to the filtered iris coordinates and a constant of one. Show pixels from the top left of the full display. Draw the right eye as a circle and the left eye as a square. Show the midpoint ring only for two visible eyes. Keep off-screen coordinates in the text. Hide all points during a blink, with zero or multiple faces, or when the estimate expires. Show iris fit, the analysis rate, the capture-to-estimate interval and the counts of paired, processed and skipped inputs. Skipped inputs count replaced frames received by the host. Tests include `LiveGazeTests.screenCoordinates` and `LiveGazeTests.generatedFrames`.
+Apply the selected personal map to each visible eye. Show pixels from the top left of the full display. Draw the right eye as a circle and the left eye as a square. Show the midpoint ring only for two visible eyes. Keep off-screen coordinates in the text. Hide all points during a blink, with zero or multiple faces, or when the estimate expires. Show iris fit, the analysis rate, the capture-to-estimate interval and the counts of paired, processed and skipped inputs. Skipped inputs count replaced frames received by the host. Tests include `LiveGazeTests.screenCoordinates` and `LiveGazeTests.generatedFrames`.
+
+#### Scenario: turn the head during a fixation
+
+Select a [motion profile](gaze-calibration.md#scenario-calibrate-with-head-movement). Check that Live Camera shows Compensated. Apply the stored geometry terms from the current frame. On missing landmarks or a value outside the calibrated range, remove both estimates and show the reason. Resume with the next valid measurement. Never switch to the fixed map during loss. A grid or pilot profile shows Fixed head and uses only the iris coordinates. Tests include `LiveGazeTests.compensateMotion` and `LiveGazeTests.screenCoordinates`.
 
 #### Scenario: stop and restart
 

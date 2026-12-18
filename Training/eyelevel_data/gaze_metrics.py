@@ -1,4 +1,4 @@
-"""Personal fixed-head calibration and held-out screen direction errors."""
+"""Personal screen calibration and held-out screen direction errors."""
 
 from collections import defaultdict
 from dataclasses import dataclass
@@ -41,6 +41,7 @@ class Sample:
     target: Point
     eyes: tuple[Point | None, Point | None]
     pose: str = "unknown"
+    head: tuple[float, ...] | None = None
 
 
 def _design(uv: Array) -> Array:
@@ -115,7 +116,10 @@ def measure(samples: list[Sample], side: int, model: Array, screen: Screen) -> t
     report["coverage"] = len(used) / len(samples) if samples else None
     report["unverified"] = len(samples) - len(used)
     if used:
-        prediction = _design(np.array([s.eyes[side] for s in used])) @ model
+        design = _design(np.array([s.eyes[side] for s in used]))
+        if len(model) == 9:
+            design = np.column_stack((design, np.array([s.head for s in used])))
+        prediction = design @ model
         target = np.array([s.target for s in used])
         delta = (prediction - target) * screen.pixels
         errors[valid, 0] = np.linalg.norm(delta, axis=1)

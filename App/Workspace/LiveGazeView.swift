@@ -11,6 +11,7 @@ struct LiveGazeView: View {
     var body: some View {
         Section("Live gaze") {
             if let run = model.gaze.run {
+                LabeledContent("Head motion", value: run.plan.profile.head == nil ? "Fixed head" : "Compensated")
                 LiveGazeMap(monitor: model.gaze, display: run.plan.display)
                 Text(
                     run.publish
@@ -56,8 +57,12 @@ struct LiveGazeView: View {
             calibration.presented = true
         }.disabled(calibration.busy || model.isChanging || workspace.wizard.busy)
         if personal, let fit {
-            Text("Use the same seat, head position and camera zoom as during calibration. No frames are saved.")
-                .foregroundStyle(.secondary)
+            Text(
+                calibration.saved?.info.head == nil
+                    ? "Keep your head fixed. Use a Head movement recording to enable motion compensation."
+                    : "Head motion compensation is on. Keep the original camera zoom and stay within the calibrated range."
+            )
+            .foregroundStyle(.secondary)
             Toggle("Also publish video to the virtual camera", isOn: $publish)
             if model.isRunning { Text("Stop the stream before you start tracking.") }
             Button("Start tracking", systemImage: "scope") {

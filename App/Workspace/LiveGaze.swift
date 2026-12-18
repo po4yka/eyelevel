@@ -40,7 +40,7 @@ struct LiveGazeReading: Sendable {
         let point: CGPoint?
         let quality: Double?
 
-        init(_ reading: IrisReading, map: GazeProfile.Eye) {
+        init(_ reading: IrisReading, map: GazeProfile.Eye, geometry: [Double]) {
             state = reading.state
             guard reading.state == .visible, let fit = reading.fit else {
                 point = nil
@@ -48,14 +48,19 @@ struct LiveGazeReading: Sendable {
                 return
             }
             let m = map.matrix
-            let x = fit.u * m[0][0] + fit.v * m[1][0] + m[2][0]
-            let y = fit.u * m[0][1] + fit.v * m[1][1] + m[2][1]
+            var x = fit.u * m[0][0] + fit.v * m[1][0] + m[2][0]
+            var y = fit.u * m[0][1] + fit.v * m[1][1] + m[2][1]
+            for (value, row) in zip(geometry, m.dropFirst(3)) {
+                x += value * row[0]
+                y += value * row[1]
+            }
             point = x.isFinite && y.isFinite ? CGPoint(x: x, y: y) : nil
             quality = fit.quality
         }
     }
 
     let right, left: Eye
+    let headIssue: String?
     let phase: BlinkPhase
     let faces: Int
     let timestamp: Double
@@ -73,6 +78,7 @@ struct LiveGazeReading: Sendable {
         if faces == 0 { return "No face" }
         if faces != 1 { return "Multiple faces" }
         if [.closed, .closing, .prolonged].contains(phase) { return "Blink" }
+        if let headIssue { return headIssue }
         guard let paired else {
             return right.point == nil && left.point == nil ? "Eyes unavailable" : "One eye visible"
         }
@@ -81,10 +87,16 @@ struct LiveGazeReading: Sendable {
 
     init(eyes: IrisFrame, profile: GazeProfile, faces: Int, index: Int, timestamp: Double) {
         let blink = [BlinkPhase.closed, .closing, .prolonged].contains(eyes.phase)
+        let geometry = eyes.head ?? []
+        if let bounds = profile.head, !bounds.contains(geometry) {
+            headIssue = geometry.isEmpty ? "Head landmarks unavailable" : "Outside calibrated head range"
+        } else {
+            headIssue = nil
+        }
         let suppressed: IrisReading? =
-            faces != 1 ? IrisReading(state: .missing) : (blink ? IrisReading(state: .blink) : nil)
-        right = Eye(suppressed ?? eyes.right.reading, map: profile.right)
-        left = Eye(suppressed ?? eyes.left.reading, map: profile.left)
+            faces != 1 || headIssue != nil ? IrisReading(state: .missing) : (blink ? IrisReading(state: .blink) : nil)
+        right = Eye(suppressed ?? eyes.right.reading, map: profile.right, geometry: geometry)
+        left = Eye(suppressed ?? eyes.left.reading, map: profile.left, geometry: geometry)
         phase = eyes.phase
         self.faces = faces
         self.index = index
@@ -169,9 +181,10 @@ struct LiveGazeDetector {
         let landmarks = try await DetectorLandmarks.detect(source)
         try Task.checkCancellation()
         let reset = frame.reset || previous.map { frame.time - $0 > 0.1 || frame.time <= $0 } != false
-        let eyes = iris.process(
+        var eyes = iris.process(
             source, eyes: landmarks.eyes, timing: .init(index: processed, time: frame.time, reset: reset),
             camera: plan.lens)
+        eyes.head = landmarks.head
         previous = frame.time
         processed += 1
         return LiveGazeReading(

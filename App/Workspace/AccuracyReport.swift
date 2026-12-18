@@ -157,6 +157,7 @@ struct AccuracyReport: Decodable, Identifiable, Sendable {
     }
 
     let id = UUID()
+    let fixedBaseline: Group?
     let pooled: Group
     let instrument: Bool
     let displayPixels: [Int]?
@@ -168,7 +169,7 @@ struct AccuracyReport: Decodable, Identifiable, Sendable {
         let day, session: String
     }
 
-    enum CodingKeys: CodingKey { case pooled, instrument, displayPixels, geometryMm, sessions, fit }
+    enum CodingKeys: CodingKey { case pooled, fixedBaseline, instrument, displayPixels, geometryMm, sessions, fit }
 
     func validate() throws {
         let invalid = CocoaError(.fileReadCorruptFile)
@@ -179,6 +180,10 @@ struct AccuracyReport: Decodable, Identifiable, Sendable {
         }
         let angular = geometryMm != nil
         guard pooled.valid(angular: angular) else { throw invalid }
+        if let fixedBaseline {
+            guard !instrument, sessions != nil, fixedBaseline.valid(angular: angular), pooled.matches([fixedBaseline])
+            else { throw invalid }
+        }
         guard let sessions else {
             guard displayPixels == nil, fit == nil else { throw invalid }
             return

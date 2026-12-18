@@ -4,7 +4,7 @@
 
 Show the result of one [guided recording](scenarios.md) as soon as verification ends. Identify the steps that need another recording.
 
-Use Continue to gaze calibration on a saved, usable pilot or grid training session or a fine evaluator session. A matching evaluator recording on another day can return to the [saved profile](gaze-calibration.md#scenario-evaluate-another-day).
+Use Continue to gaze calibration on a saved, usable pilot, grid or head training session or a fine evaluator session. A matching evaluator recording on another day can return to the [saved profile](gaze-calibration.md#scenario-evaluate-another-day).
 
 ## Invariants
 

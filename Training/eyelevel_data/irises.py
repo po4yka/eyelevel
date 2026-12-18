@@ -16,6 +16,7 @@ from .auxiliary import auxiliary
 from .blinks import _PHASES
 from .core import Array, Frame, Window
 from .files import child, detector_row, document, local
+from .head_gaze import features
 
 _SIDES = ("right", "left")
 
@@ -155,7 +156,8 @@ def with_irises(frames: Iterable[Frame], rows: Iterable[str]) -> Iterator[Frame]
                 raise ValueError("visible iris during closure")
         except (KeyError, TypeError) as exc:
             raise ValueError("invalid player iris row") from exc
-        yield replace(frame, labels={**frame.labels, "iris_detection": eyes})
+        head = features(pair["head"]) if "head" in pair else None
+        yield replace(frame, labels={**frame.labels, "iris_detection": eyes, "head_geometry": head})
 
 
 def prepare_irises(window: Window) -> IrisSequence:

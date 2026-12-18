@@ -6,6 +6,8 @@ Read local [recorder streams](recorder.md#format) and auxiliary eye crops in Pyt
 
 The [gaze calibration wizard](gaze-calibration.md) consumes single-camera catalogs. Its maps and reports are separate from the dataset and cannot supply training labels.
 
+The [iris reader](irises.md) adds measured image geometry as `head_geometry` on the same frame. A missing measurement stays absent from the fit. Keep the instructed pose in `scenario_step` separate from the measurement. See `test_head_rows`.
+
 ## Invariants
 
 - Use a local directory under `data/`. The reader rejects known sync paths and links out of the input directory. It sends no data and the command prints only counts. The caller must check the volume and any custom sync rules.

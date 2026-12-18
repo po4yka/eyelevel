@@ -7,8 +7,8 @@ struct GazeProfile: Decodable {
         let frames, fixations, positions: Int
         let matrix: [[Double]]
 
-        func valid(_ counts: Coverage) -> Bool {
-            matrix.count == 3 && matrix.allSatisfy { $0.count == 2 && $0.allSatisfy(\.isFinite) }
+        func valid(_ counts: Coverage, rows: Int) -> Bool {
+            matrix.count == rows && matrix.allSatisfy { $0.count == 2 && $0.allSatisfy(\.isFinite) }
                 && positions >= 3 && positions <= fixations && fixations <= frames
                 && frames <= counts.frames && fixations <= counts.eligible && positions <= counts.positions
         }
@@ -16,6 +16,17 @@ struct GazeProfile: Decodable {
     struct Coverage: Decodable {
         let frames, eligible, positions: Int
     }
+    struct Head: Decodable {
+        let low, high: [Double]
+        var valid: Bool {
+            low.count == 6 && high.count == 6 && zip(low, high).allSatisfy { $0.isFinite && $1.isFinite && $0 < $1 }
+        }
+
+        func contains(_ values: [Double]) -> Bool {
+            valid && values.count == 6 && values.indices.allSatisfy { (low[$0]...high[$0]).contains(values[$0]) }
+        }
+    }
+    let head: Head?
     private(set) var fileDigest: String?
     let version: Int
     let session, camera, day: String
@@ -37,12 +48,15 @@ struct GazeProfile: Decodable {
         var info = try decoder.decode(Self.self, from: data)
         info.fileDigest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
         let detail = try SessionDetail.load(fit.id)
-        guard info.version == 1, info.day == fit.day, info.camera == fit.camera,
+        let motion = fit.scenario == "head"
+        let rows = motion ? 9 : 3
+        guard info.version == (motion ? 2 : 1), motion ? info.head?.valid == true : info.head == nil,
+            info.day == fit.day, info.camera == fit.camera,
             UUID(uuidString: info.session) == detail.metadata.sessionID,
             fit.canFit(instrument: info.instrument),
             info.settle >= 0, info.settle < 5, info.timingMarginMs >= 0,
             info.timingMarginMs < (5 - info.settle) * 500,
-            info.left.valid(info.coverage), info.right.valid(info.coverage)
+            info.left.valid(info.coverage, rows: rows), info.right.valid(info.coverage, rows: rows)
         else { throw LocalFailure("Select the profile for this calibration recording.") }
         return info
     }
@@ -54,7 +68,7 @@ extension LibrarySession {
     func canFit(instrument: Bool) -> Bool {
         guard status != .invalid else { return false }
         if instrument { return split == "evaluator" && scenario == "fine" }
-        return split == "train" && ["pilot", "grid", "fixations"].contains(scenario)
+        return split == "train" && ["pilot", "grid", "fixations", "head"].contains(scenario)
     }
 
     func canEvaluate(_ fit: Self) -> Bool {

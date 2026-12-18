@@ -14,7 +14,7 @@ A correct answer does not prove fixation. The baseline assumes a fixed head and 
 
 ## Record and measure
 
-For reproducible fixation sessions, use [guided recording](scenarios.md). Use pilot or grid with a fixed head for calibration. Use a separate evaluator day for the screen check. Timed tasks cannot supply fixation samples. Do not interpret a head motion session as a fixed-head measurement. Tests: `test_guided_fixations`, `test_eyelid_interval`.
+For reproducible fixation sessions, use [guided recording](scenarios.md). Use pilot or grid with a fixed head for the baseline. To compensate for motion, use head and the [personal calibration wizard](gaze-calibration.md). Use a separate evaluator day for the screen check. Timed tasks cannot supply fixation samples. Do not interpret a head motion session as a fixed-head measurement. Tests: `test_guided_fixations`, `test_eyelid_interval`.
 
 Run from the repository root on macOS. Install the current Eyelevel app for camera access. Older recordings without confirmed display times require a new session. Run the [display check](recorder.md#scenario-check-the-display-without-a-camera) before capture. Use a local Debug build for offline analysis. The build needs no system extension activation. If necessary, run `xcodegen generate` and `build-gate -- xcodebuild -project Eyelevel.xcodeproj -scheme Eyelevel -derivedDataPath .build/DerivedData -configuration Debug -jobs 4 CODE_SIGNING_ALLOWED=NO build`. To use another trusted build, pass `--host` with the path to its Eyelevel executable. The executable must support `--check-irises --frames`.
 

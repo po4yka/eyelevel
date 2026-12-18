@@ -20,7 +20,7 @@ struct RecordingResultView: View {
 
     private var supportsCalibration: Bool {
         let plan = report.scenario
-        if plan.split == "train" { return plan.name == .grid || plan.name == .pilot }
+        if plan.split == "train" { return [.grid, .pilot, .head].contains(plan.name) }
         guard plan.split == "evaluator" else { return false }
         if let saved = workspace.calibration.saved {
             return saved.info.camera == report.cameraKey && !report.started.hasPrefix(saved.info.day)

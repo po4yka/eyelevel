@@ -75,7 +75,7 @@ struct GazeWizardView: View {
             Text(
                 model.instrument
                     ? "Use a dedicated fine evaluator session."
-                    : "Use a training grid or pilot with a fixed head. Keep your seat and display position for the independent check."
+                    : "Use Head movement for small turns and shifts. Follow the targets in each of the five head positions. Keep your head still for Grid or Pilot."
             )
             if fits.isEmpty {
                 Text("No suitable recording. Choose a data folder or prepare a new session.").foregroundStyle(
@@ -87,7 +87,10 @@ struct GazeWizardView: View {
                 }.onChange(of: model.fitURL) { model.problem = nil }
             }
             HStack {
-                Button("Prepare recording…") { record(evaluation: false) }
+                if !model.instrument {
+                    Button("Prepare head movement…") { record(evaluation: false, motion: true) }
+                }
+                Button(model.instrument ? "Prepare recording…" : "Prepare grid…") { record(evaluation: false) }
                 Button("Use saved profile…") { if let fit { openProfile(fit) } }.disabled(fit == nil)
             }
         }
@@ -97,6 +100,7 @@ struct GazeWizardView: View {
         Section("Frozen profile · \(saved.info.day)") {
             Text("Fit coverage only. Check accuracy on a different day.").foregroundStyle(.secondary)
             Text("Eligible frames · \(saved.info.coverage.frames) across \(saved.info.coverage.eligible) fixations")
+            LabeledContent("Head motion", value: saved.info.head == nil ? "Fixed head" : "Compensated")
             counts("Right eye", saved.info.right)
             counts("Left eye", saved.info.left)
             if !saved.info.instrument {
@@ -131,10 +135,12 @@ struct GazeWizardView: View {
                         })
                 ).toggleStyle(.checkbox)
             }
-            Button("Prepare evaluator grid…") { record(evaluation: true) }
-                .disabled(GuidedCatalog.today == fit.day)
+            Button(fit.scenario == "head" ? "Prepare head movement check…" : "Prepare evaluator grid…") {
+                record(evaluation: true, motion: fit.scenario == "head")
+            }
+            .disabled(GuidedCatalog.today == fit.day)
             if GuidedCatalog.today == fit.day {
-                Text("Record the evaluator grid after \(fit.day).").foregroundStyle(.secondary)
+                Text("Record the evaluator session after \(fit.day).").foregroundStyle(.secondary)
             }
         }
     }
@@ -212,11 +218,11 @@ struct GazeWizardView: View {
         if panel.runModal() == .OK, let url = panel.url { model.restore(url, fit: fit) }
     }
 
-    private func record(evaluation: Bool) {
+    private func record(evaluation: Bool, motion: Bool = false) {
         workspace.wizard.reset()
         workspace.wizard.setup.root = library.root
         workspace.plan = SessionPlan(
-            name: model.instrument && !evaluation ? .fine : .grid,
+            name: motion ? .head : (model.instrument && !evaluation ? .fine : .grid),
             split: evaluation || model.instrument ? "evaluator" : "train")
         model.presented = false
         workspace.destination = .record

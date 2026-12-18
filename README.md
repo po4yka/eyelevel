@@ -20,7 +20,7 @@ Use [independent tracker evaluation](docs/specs/tracker-evaluation.md) to mark e
 
 In **Accuracy → Calibrate gaze**, use the [gaze calibration wizard](docs/specs/gaze-calibration.md) to fit both eyes, save the profile and evaluate it on another day. Select the trusted Training folder after setup with `uv sync --locked --project Training`.
 
-Open **Live Camera → Live gaze** to [track gaze](docs/specs/live-gaze.md) with a personal profile. Keep the same camera, zoom, display and head position. Select **Start tracking** for a local view. Enable video publication only if you also want the virtual camera. The host keeps the gaze marks private.
+Open **Live Camera → Live gaze** to [track gaze](docs/specs/live-gaze.md) with a personal profile. Keep the same camera, zoom and display. For small turns and shifts, select **Accuracy → Calibrate gaze → Prepare head movement** and record all five positions. Fit and save this profile. Check it against the fixed-head map on another day. Pilot and Grid profiles require a fixed head. Select **Start tracking** for a local view. Enable video publication only if you also want the virtual camera. The host keeps the gaze marks private.
 
 Use the [single-camera gaze check](docs/specs/fixations.md#record-and-measure) to record fixation targets, calibrate each eye and measure screen error on a separate day. Keep the head still. Supply measured geometry for angular estimates.
 

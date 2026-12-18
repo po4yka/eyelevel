@@ -100,10 +100,12 @@ actor PlayerEngine {
             frame.alignment = result.alignment
             frame.tracking = result.report
         } else if mode == .vision || mode.normalizes || mode == .blinks || mode == .irises {
-            frame.eyes = try await DetectorLandmarks.detect(source).eyes
+            let landmarks = try await DetectorLandmarks.detect(source)
+            frame.eyes = landmarks.eyes
             try Task.checkCancellation()
             (frame.irises, frame.blink) = detect(
                 mode, source: source, eyes: frame.eyes, index: index, timeline: timeline)
+            frame.irises?.head = landmarks.head
             if mode.normalizes {
                 try normalize(&frame, mode: mode, settings: settings, timeline: timeline)
             }

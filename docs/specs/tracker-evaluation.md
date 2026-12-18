@@ -15,7 +15,7 @@ The [gaze calibration wizard](gaze-calibration.md) can save a fixed map before t
 
 ## Non-goals
 
-This check does not certify the direction of generated video. It cannot measure a personal 3D eye origin or compensate for head motion. A manual mark has operator error. A correct arrow answer cannot prove continuous fixation.
+This check does not certify the direction of generated video. It cannot measure a personal 3D eye origin. Angular estimates assume the supplied viewing geometry even when the head moves. A manual mark has operator error. A correct arrow answer cannot prove continuous fixation.
 
 ## Operation
 
@@ -36,7 +36,7 @@ The reviewer writes `eye-references.jsonl` beside the catalog. Use a separate di
 
 ### Held-out direction
 
-Use a fixed-head training session as TRAIN. Use evaluator sessions on other days as EVAL1 and EVAL2. Supply one or more evaluation catalogs. Use the same camera, format, arrangement and seat. Select `--settle` and `--timing-margin-ms` before the run. For the second command reserve a separate fine evaluator session as FINE. Use the [six measured geometry values](fixations.md#record-and-measure) for angular estimates.
+Use a fixed-head or head movement training session as TRAIN. Use evaluator sessions on other days as EVAL1 and EVAL2. Supply one or more evaluation catalogs. Use the same camera, format, arrangement and seat. Select `--settle` and `--timing-margin-ms` before the run. For the second command reserve a separate fine evaluator session as FINE. Use the [six measured geometry values](fixations.md#record-and-measure) for angular estimates.
 
 ```sh
 uv run --locked python -m eyelevel_data.tracker_eval gaze "$TRAIN" "$EVAL1" "$EVAL2" --output ../data/gaze.json
@@ -82,3 +82,9 @@ Select a point or choose a target from the list. Sort measured errors from high 
 Use the same metric and eye for the session and pose bars. Use one scale in each comparison. Select a session bar to change the map. Inspect the session bias and within-fixation jitter for each eye. For an instrument check, inspect the component diagnostics for the selected eye at the target, session and pooled levels. Show the frame-weighted pooled result directly from the report. Do not average group percentiles.
 
 Reject invalid coordinates, geometry, percentile order, overlapping fit and evaluation days or inconsistent group counts. Do not use a missing eye as evidence of a small error. Tests: `AccuracyTests.corruptReport`, `test_multi_day`, `test_instrument_components` and manual session comparison.
+
+## Requirement: compare head motion compensation on independent frames
+
+### Scenario: evaluate a head movement profile
+
+Fit a [motion profile](gaze-calibration.md#scenario-calibrate-with-head-movement) and select an evaluator head session on another day. Open Accuracy. The report uses `head_geometry_iris_uv` and shows pooled errors for the motion map and the level-only map in `fixed_baseline`. Use the same visible eyes on the same frames for both. Include missing and out-of-range geometry in the eligible denominator. Inspect the compensated results by instructed pose. Reject a baseline with inconsistent counts. Tests include `test_compensated_profile` and `AccuracyTests.sameFrameBaseline`.

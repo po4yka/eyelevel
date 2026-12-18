@@ -25,7 +25,16 @@ struct AccuracyView: View {
                     Text("Sessions · \(report.sessions?.count ?? 0)")
                 }
             }
+            if report.fixedBaseline != nil { Text("Head motion compensation").bold() }
             AccuracySummary(group: report.pooled)
+            if let baseline = report.fixedBaseline {
+                Text("Fixed head · same evaluation frames").bold()
+                AccuracySummary(group: baseline)
+                Text(
+                    "The fixed map uses only the level block. Both results exclude frames outside the calibrated head range from error statistics. They count as missing in coverage."
+                )
+                .foregroundStyle(.secondary)
+            }
             Text("All sessions · Median / P95 by frame. The paired result uses the larger error on paired frames.")
                 .foregroundStyle(.secondary).font(.callout)
             if report.geometryMm == nil {

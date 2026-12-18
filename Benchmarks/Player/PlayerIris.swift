@@ -87,6 +87,7 @@ struct IrisFrame: Encodable, Sendable {
     let right: IrisMark
     let left: IrisMark
     let phase: BlinkPhase
+    var head: [Double]?
 }
 
 struct PlayerIris {

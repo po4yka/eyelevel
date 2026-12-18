@@ -3,12 +3,12 @@
 import argparse
 from collections import defaultdict
 
-from . import gaze, gaze_profile
+from . import gaze, gaze_profile, head_gaze
 from .core import Array, Dataset, Source
 from .files import Record
 from .fixations import check_setup
 from .gaze_capture import check_session
-from .gaze_metrics import Geometry, Sample, Screen, calibrate, score_models
+from .gaze_metrics import Geometry, Sample, Screen, score_models
 
 type Models = tuple[Array, Array]
 
@@ -104,14 +104,19 @@ def run(args: argparse.Namespace) -> Record:
     screen = Screen((display["widthPixels"], display["heightPixels"]), geometry)
     layout = []
     if args.profile:
-        models, calibration = gaze_profile.load(args.profile, fit, args, layout)
+        profile = gaze_profile.load(args.profile, fit, args, layout)
     else:
         training, calibration = gaze.analyze(fit, args, layout)
-        models = calibrate(training, 0), calibrate(training, 1)
+        profile = gaze_profile.build(gaze_profile.binding(fit, args), training, calibration, layout)
+    models = gaze_profile.models(profile)
+    calibration = profile["coverage"]
+    motion = profile["version"] == 2
     sessions = []
     all_samples = []
     for source in held:
         samples, coverage = gaze.analyze(source, args, layout)
+        if motion:
+            samples = head_gaze.restrict(samples, profile["head"])
         sessions.append(
             {
                 **describe(source),
@@ -121,7 +126,16 @@ def run(args: argparse.Namespace) -> Record:
         )
         all_samples.extend(samples)
     return {
-        "method": "fixed_head_affine_iris_uv",
+        "method": "head_geometry_iris_uv" if motion else "fixed_head_affine_iris_uv",
+        **(
+            {
+                "fixed_baseline": score_models(
+                    gaze_profile.models(profile, "baseline"), all_samples, screen
+                )
+            }
+            if motion
+            else {}
+        ),
         "instrument": args.instrument,
         "camera": fit.stream.camera,
         "geometry_mm": args.geometry_mm,

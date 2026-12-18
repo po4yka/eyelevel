@@ -17,6 +17,49 @@ struct LiveGazeTests {
         return try JSONDecoder().decode(GazeProfile.self, from: Data(json.utf8))
     }
 
+    @Test func headGeometry() throws {
+        let eyes = [100, 200].map { x in
+            [CGPoint(x: x - 20, y: 100), CGPoint(x: x, y: 94), CGPoint(x: x + 20, y: 100), CGPoint(x: x, y: 106)]
+        }
+        let nose = [CGPoint(x: 150, y: 140), CGPoint(x: 160, y: 140), CGPoint(x: 170, y: 140)]
+        let size = CGSize(width: 400, height: 300)
+        let head = try #require(DetectorLandmarks.geometry(eyes: eyes, nose: nose, size: size))
+        #expect(head == [0.1, 0.4, 0.375, 1.0 / 3, log(0.25), 0])
+        let shift = CGAffineTransform(translationX: 16, y: 12)
+        let moved = try #require(
+            DetectorLandmarks.geometry(
+                eyes: eyes.map { $0.map { $0.applying(shift) } }, nose: nose.map { $0.applying(shift) }, size: size))
+        #expect(moved.prefix(2) == head.prefix(2))
+        #expect(moved[2] > head[2] && moved[3] > head[3])
+        #expect(DetectorLandmarks.geometry(eyes: eyes, nose: [], size: size) == nil)
+        #expect(DetectorLandmarks.geometry(eyes: [], nose: nose, size: size) == nil)
+    }
+
+    @Test func compensateMotion() throws {
+        let eye = """
+            {"frames":45,"fixations":45,"positions":9,
+            "matrix":[[2,0],[0,2],[0.5,0.5],[2,0],[0,2],[1,0],[0,1],[1,0],[0,1]]}
+            """
+        let json = """
+            {"version":2,"session":"\(session)","camera":"test","day":"2026-12-18",
+            "instrument":false,"settle":0.3,"timingMarginMs":0,
+            "head":{"low":[-1,-1,-1,-1,-1,-1],"high":[1,1,1,1,1,1]},
+            "right":\(eye),"left":\(eye),"coverage":{"frames":45,"eligible":45,"positions":9}}
+            """
+        let map = try JSONDecoder().decode(GazeProfile.self, from: Data(json.utf8))
+        func sample(_ head: [Double]?) -> LiveGazeReading {
+            let iris = IrisFit(x: 39.5, y: 35.5, radius: 12, quality: 0.8)
+            let mark = IrisMark(IrisReading(state: .visible, fit: iris), geometry: nil, warp: nil)
+            let eyes = IrisFrame(right: mark, left: mark, phase: .open, head: head)
+            return LiveGazeReading(eyes: eyes, profile: map, faces: 1, index: 1, timestamp: 3)
+        }
+        #expect(sample([0.125, -0.0625, 0, 0, 0, 0]).paired == CGPoint(x: 0.5, y: 0.5))
+        #expect(sample([0, 0, 0.125, 0.125, 0.125, -0.25]).paired == CGPoint(x: 0.5, y: 0.5))
+        #expect(sample(nil).right.point == nil)
+        #expect(sample([0, 0, 0, 0, 0, 1.1]).paired == nil)
+        #expect(sample([0, 0, 0, 0, 0, 0]).paired == CGPoint(x: 0.25, y: 0.625))
+    }
+
     @Test func screenCoordinates() throws {
         let map = try profile()
         func mark(_ x: Double) -> IrisMark {

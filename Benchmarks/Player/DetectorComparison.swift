@@ -54,6 +54,28 @@ struct DetectorLandmarks {
     var faces = 0
     var eyes = [[CGPoint]]()
     var pupils = [CGPoint]()
+    var head: [Double]?
+
+    /// Nose displacement in the eye basis, image translation, relative scale and roll.
+    static func geometry(eyes: [[CGPoint]], nose: [CGPoint], size: CGSize) -> [Double]? {
+        guard let anchors = try? EyeAnchors(contours: eyes), nose.count >= 3,
+            size.width > 0, size.height > 0, anchors.span >= 12,
+            (nose + eyes.flatMap { $0 }).allSatisfy({
+                (0..<size.width).contains($0.x) && (0..<size.height).contains($0.y)
+            })
+        else { return nil }
+        let center = (anchors.first + anchors.second) / 2
+        let axis = (anchors.second - anchors.first) / anchors.span
+        let base = nose.reduce(ImagePoint.zero) { $0 + ImagePoint($1.x, $1.y) } / Double(nose.count)
+        let offset = (base - center) / anchors.span
+        let horizontal = simd_dot(offset, axis)
+        let vertical = simd_dot(offset, ImagePoint(-axis.y, axis.x))
+        guard abs(horizontal) < 1, (0...1.5).contains(vertical), axis.x > 0.4 else { return nil }
+        return [
+            horizontal, vertical, center.x / size.width, center.y / size.height,
+            log(anchors.span / size.width), atan2(axis.y, axis.x),
+        ]
+    }
 
     static func detect(_ image: CGImage) async throws -> Self {
         let faces = try await DetectFaceLandmarksRequest(.revision3).perform(on: image)
@@ -63,6 +85,9 @@ struct DetectorLandmarks {
         result.eyes = [marks.leftEye, marks.rightEye].map {
             $0.pointsInImageCoordinates(size, origin: .upperLeft)
         }
+        result.head = geometry(
+            eyes: result.eyes,
+            nose: marks.nose.pointsInImageCoordinates(size, origin: .upperLeft), size: size)
         result.pupils = [marks.leftPupil, marks.rightPupil].compactMap {
             let points = $0.pointsInImageCoordinates(size, origin: .upperLeft)
             guard points.count == 1 else {

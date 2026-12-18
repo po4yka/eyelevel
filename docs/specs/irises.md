@@ -27,6 +27,8 @@ Select **Iris detector** in the [player](player.md) or under Detectors in the [m
 
 Run the host executable with `--check-irises [--sample] [--frames] <path> ...`. Supply movie files or recorder stream directories. The default scan covers all frames. The sample uses five evenly spaced groups of up to twelve consecutive frames. Overlapping groups share frames. Each file has a separate summary. Use `--frames` to write one JSON object per selected frame instead. Keep this output in a local ignored directory.
 
+When one face has usable eye corners and a nose contour, the player includes `irises.head`. Its six values are the horizontal and vertical displacement of the nose contour mean from the eye midpoint in the eye basis divided by the eye span, the midpoint coordinates divided by image width and height, the natural logarithm of span divided by image width, and clockwise roll in radians. Use the same unmirrored image and observation as the iris fit. Omit the vector on loss. Tests include `LiveGazeTests.headGeometry` and `test_head_rows`.
+
 Each row contains version 2, the session, camera, index, presentation time (pts divided by scale) and irises. Each eye has a reading and, when available, the source center, radius and projected center in the [normalized binocular crop](normalization.md). The projection uses the estimated lens and current anchors. The reading has a state, raw fit, filtered fit and optional displacement in eye widths since the previous frame.
 
 From Training, run the following command with a trusted local build of Eyelevel.

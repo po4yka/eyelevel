@@ -4,7 +4,7 @@
 
 Prepare and start a [guided session](scenarios.md) with one camera in the [main window](workspace.md). Inspect the image before the operator commits to a recording.
 
-The [gaze calibration wizard](gaze-calibration.md) can prepare a training grid, a fine instrument session or an evaluator grid. Check the settings and start preview explicitly.
+The [gaze calibration wizard](gaze-calibration.md) can prepare a grid or head movement session for training or evaluation, or a fine instrument session. Check the settings and start preview explicitly.
 
 ## Invariants
 

@@ -2,7 +2,7 @@
 
 ## Intent
 
-Fit one fixed-head screen map per eye from a single-camera recording. Save the maps before the operator selects independent evaluation days. Show the result in [Accuracy](tracker-evaluation.md#requirement-inspect-screen-gaze-in-accuracy).
+Fit one personal screen map per eye from a single-camera recording. Save the maps before the operator selects independent evaluation days. Show the result in [Accuracy](tracker-evaluation.md#requirement-inspect-screen-gaze-in-accuracy).
 
 ## Invariants
 
@@ -13,7 +13,7 @@ Fit one fixed-head screen map per eye from a single-camera recording. Save the m
 
 ## Non-goals
 
-The maps estimate screen positions from the normalized iris coordinates. They do not change the live stream, estimate a 3D eye origin or calibrate the camera lens.
+The maps estimate screen positions from normalized iris coordinates and optional image geometry. They do not change the live stream, estimate a 3D eye origin or calibrate the camera lens.
 
 Select Open Live Camera to use a personal profile for [live gaze](live-gaze.md). The host checks the selected bytes with the local `verify-map` command before capture. This check does not fit a map or run an evaluation.
 
@@ -21,7 +21,7 @@ Select Open Live Camera to use a personal profile for [live gaze](live-gaze.md).
 
 ### Scenario: select or record one session
 
-Open Accuracy and select Calibrate gaze, or start the host with `--calibrate-gaze`. Choose the local data folder. For Personal gaze, select a fixed-head training grid, pilot or uncategorized fixation recording. For Instrument check, use a dedicated fine evaluator recording. Omit invalid rows, validation sessions and the final test. Use Prepare recording to open the [recording wizard](recording-wizard.md) with the correct scenario and split. Check the camera, format, lighting, seat and display before preview. Continue from the [recording report](recording-report.md) after verification. Tests: `GazeCalibrationTests.independentDays`, `GazeCalibrationTests.refreshSelection` and manual recording handoff.
+Open Accuracy and select Calibrate gaze, or start the host with `--calibrate-gaze`. Choose the local data folder. For Personal gaze, select a head training session for motion compensation. Select a grid, pilot or uncategorized fixation recording for a fixed head. For Instrument check, use a dedicated fine evaluator recording. Omit invalid rows, validation sessions and the final test. Use Prepare recording to open the [recording wizard](recording-wizard.md) with the correct scenario and split. Check the camera, format, lighting, seat and display before preview. Continue from the [recording report](recording-report.md) after verification. Tests: `GazeCalibrationTests.independentDays`, `GazeCalibrationTests.refreshSelection` and manual recording handoff.
 
 ## Requirement: save and reuse a fixed map
 
@@ -31,9 +31,15 @@ Run `uv sync --locked --project Training` from the checkout before first use. Se
 
 The version 1 profile contains both affine matrices, the session, camera, day, purpose, timing parameters, image layout, coverage and the SHA-256 of the recording index. An additional SHA-256 covers the profile fields in sorted compact JSON. It detects accidental changes and does not authenticate the author. Tests: `test_frozen_profile`, `test_invalid_profile_source` and `GazeCalibrationTests.offlineArguments`.
 
+### Scenario: calibrate with head movement
+
+Select Prepare head movement. Record a complete [head scenario](scenarios.md) in the training split. Look at each target with the instructed head position. Continue from the recording report. Fit and save the profile. Repeat any block that lacks visible fixations across both axes. Repeat the session if horizontal and vertical movements cannot be distinguished in the measured nose offsets.
+
+The version 2 profile includes the version 1 identity and integrity fields. Each eye uses a matrix with nine rows and two columns. Multiply the row vector of iris u, iris v, one and the six [head measurements](irises.md) by this matrix. Fit one median vector per fixation. Use the instructed pose only to check support and select level fixations for a separate three-row baseline. Apply ridge regularization only to the standardized motion terms. Fold the center and scale into the stored coefficients. Store padded per-feature limits from the training fixation medians in `head.low` and `head.high`. See the [design decision](../decisions/0004-head-motion-screen-map.md). Tests include `test_compensated_profile`, `test_head_support` and `GazeCalibrationTests.independentDays`.
+
 ### Scenario: evaluate another day
 
-Keep the calibration recording and profile together in the local collection. To resume after a restart, select the same recording and purpose and use Use saved profile. Select one or more evaluator sessions on other days with the same camera. Use Prepare evaluator grid to collect a new session on another day. Check the setup again. For angular estimates, supply all [six measurements](fixations.md#record-and-measure) in millimeters. Without them the report gives screen errors in pixels.
+Keep the calibration recording and profile together in the local collection. To resume after a restart, select the same recording and purpose and use Use saved profile. Select one or more evaluator sessions on other days with the same camera. Use Prepare head movement check for a motion profile or Prepare evaluator grid for a fixed profile. Check the setup again. For angular estimates, supply all [six measurements](fixations.md#record-and-measure) in millimeters. Without them the report gives screen errors in pixels.
 
 Select Evaluate and open report. Verify the profile digest and binding before processing evaluation frames. Reject a changed timing policy, incompatible setup or repeated session. Use the saved maps without running the detector on the fit day again. Show the new report only after validation. On failure or cancellation, keep the previous report. Tests: `WizardTests.sessionHandoff`, `GazeCalibrationTests.measuredGeometry`, `test_profile_cli`, `test_frozen_profile` and manual cancellation and report checks.
 

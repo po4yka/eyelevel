@@ -16,7 +16,7 @@ struct GazeCalibrationTests {
         #expect(!fit.canFit(instrument: true))
         #expect(row("evaluator", 2, "fine").canFit(instrument: true))
         #expect(!row("evaluator", 2, "fine").canFit(instrument: false))
-        #expect(!row("train", 2, "head").canFit(instrument: false))
+        #expect(row("train", 2, "head").canFit(instrument: false))
         #expect(!row("test", 2).canEvaluate(fit))
         #expect(!row("validation", 2).canEvaluate(fit))
         #expect(!row("evaluator", 1).canEvaluate(fit))

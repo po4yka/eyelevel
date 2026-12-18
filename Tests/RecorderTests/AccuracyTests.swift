@@ -72,6 +72,21 @@ struct AccuracyTests {
         #expect(session.overall.value(.binocular, .coverage, p95: false) == 200.0 / 3)
     }
 
+    @Test func sameFrameBaseline() async throws {
+        var object = try #require(JSONSerialization.jsonObject(with: Data(report.utf8)) as? [String: Any])
+        object["instrument"] = false
+        var baseline = try #require(object["pooled"] as? [String: Any])
+        object["fixed_baseline"] = baseline
+        let input = try JSONSerialization.data(withJSONObject: object)
+        let decoded = try await read(#require(String(data: input, encoding: .utf8)))
+        #expect(decoded.fixedBaseline?.binocular.frames == 2)
+        baseline["eligible_frames"] = 4
+        object["fixed_baseline"] = baseline
+        let changed = try JSONSerialization.data(withJSONObject: object)
+        let invalid = try #require(String(data: changed, encoding: .utf8))
+        await #expect(throws: (any Error).self) { try await read(invalid) }
+    }
+
     @Test func corruptReport() async {
         for (before, after) in [
             ("2000,1000", "0,1000"), ("0.25,0.75", "0.25,2"), ("100,-100", "100"),
