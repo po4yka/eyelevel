@@ -70,7 +70,12 @@ final class LiveGazeMonitor {
         }
     }
 
+    @ObservationIgnored private var history = GazeHistory()
+    private(set) var trail = [GazeTrace.Sample]()
+
     private func clear() {
+        history = GazeHistory()
+        trail = []
         detector = nil
         activity = .init(phase: .unavailable)
         original = nil
@@ -88,6 +93,11 @@ final class LiveGazeMonitor {
                 lastSaccade = result.event
             }
             activity = result
+        }
+        history.append(
+            .init(time: sample.timestamp, reset: sample.reset, right: sample.right.point, left: sample.left.point))
+        if history.samples.count == 1 || sample.timestamp - (trail.last?.time ?? 0) >= 0.16 {
+            trail = history.samples
         }
         original = sample
         var active = filter ?? GazeStabilizer(width: screen.widthPixels, height: screen.heightPixels, mode: mode)

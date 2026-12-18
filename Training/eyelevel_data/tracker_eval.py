@@ -80,7 +80,10 @@ def main() -> None:
         command.add_argument("--output", type=Path, help="New JSON file under local data/")
     try:
         args = parser.parse_args()
-        result = json.dumps(dispatch(args), indent=2, allow_nan=False)
+        compact = args.command == "gaze" and (args.events or args.stabilize)
+        result = json.dumps(dispatch(args), indent=None if compact else 2, allow_nan=False)
+        if compact and len(result) + 1 > 32 * 1024 * 1024:
+            raise ValueError("report exceeds 32 MiB, select fewer evaluation sessions")
         if output := getattr(args, "output", None):
             save(output, result)
         else:

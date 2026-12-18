@@ -45,6 +45,8 @@ Use each term with one meaning only. Add a term here before you use it in a seco
 | Control estimator | The component that supplies the controls and the signals of the source eyes. Its network has one shared backbone and several heads. The same weights run in training and at runtime |
 | Evaluator | The offline instrument that measures the output direction from the image. It is independent of the generator and of the source gaze estimate |
 | Recorder | The project tool that stores frames without loss, with metadata and fixation target events |
+| Gaze path | The sequence of estimated positions on the display, with breaks for gaps in the measurements. |
+| Gaze heat map | A view that uses color to show the time near each display position. |
 | Detected fixation | An interval of low dispersion of the measured screen gaze with both eyes visible. It does not prove that the person looked at a fixation target |
 | Detected saccade | A brief, rapid change of measured screen gaze in the same direction for both eyes, confirmed after the movement slows |
 | Fixation target | A symbol that the recorder shows at a known screen position, or a physical target at a measured position. The user looks at it, so that the frame can get a gaze label |

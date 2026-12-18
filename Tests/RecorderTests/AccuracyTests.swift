@@ -83,6 +83,22 @@ struct AccuracyTests {
                 with: """
                     "gaze_events":{"frames":5,"paired":4,"duration":0.14,"items":[\(event)]},"overall":
                     """)
+        let points = ["0", "0.03", "0.07", "0.1"].map {
+            #"{"time":\#($0),"reset":false,"right":[0.1,0.3],"left":[0.5,0.4]}"#
+        }
+        let trace = (points + [#"{"time":0.14,"reset":true}"#]).joined(separator: ",")
+        let mapped = data.replacing(#""items":"#, with: #""trace":[\#(trace)],"items":"#)
+        let result = try await read(mapped)
+        #expect(result.sessions?.first?.gazeEvents?.trace?.count == 5)
+        for invalid in [
+            mapped.replacing(trace, with: points[0]),
+            mapped.replacing(#""time":0.07"#, with: #""time":0.03"#),
+            mapped.replacing(#""time":0.1,"#, with: #""time":0.11,"#),
+            mapped.replacing(#""time":0.14"#, with: #""time":0.15"#),
+            mapped.replacing(#""left":[0.5,0.4]"#, with: #""left":null"#),
+        ] {
+            await #expect(throws: (any Error).self) { try await read(invalid) }
+        }
         let decoded = try await read(data)
         #expect(decoded.sessions?.first?.gazeEvents?.items.first?.kind == .fixation)
         for invalid in [

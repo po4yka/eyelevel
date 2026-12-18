@@ -188,3 +188,7 @@ App/GazeReplay.swift docs/specs/gaze-events.md
 Tests/RuntimeTests/GazeEventTests.swift docs/specs/gaze-events.md
 Training/eyelevel_data/gaze_events.py docs/specs/gaze-events.md
 Training/tests/test_gaze_events.py docs/specs/gaze-events.md
+Runtime/GazeHeat.swift docs/specs/gaze-maps.md
+Runtime/GazeTrace.swift docs/specs/gaze-maps.md
+Tests/RuntimeTests/GazeTraceTests.swift docs/specs/gaze-maps.md
+App/Workspace/GazeMap.swift docs/specs/gaze-maps.md

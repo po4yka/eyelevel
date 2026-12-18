@@ -12,6 +12,7 @@ class Events:
         self.frames = 0
         self.paired = 0
         self.items: list[Record] = []
+        self.trace: list[Record] = []
 
     def timestamp(self, index: int, time: Fraction) -> float:
         if self.start is None:
@@ -22,6 +23,18 @@ class Events:
         self.frames += 1
         self.duration = elapsed
         return elapsed
+
+    def sample(self, packet: Record, activity: Record) -> None:
+        right, left = packet["right"], packet["left"]
+        self.observe(activity, right is not None and left is not None)
+        self.trace.append(
+            {
+                "time": packet["time"],
+                "reset": packet["reset"],
+                "right": right["point"] if right else None,
+                "left": left["point"] if left else None,
+            }
+        )
 
     def observe(self, activity: Record, paired: bool) -> None:
         phase = activity["phase"]
@@ -59,4 +72,5 @@ class Events:
             "paired": self.paired,
             "duration": self.duration,
             "items": self.items,
+            "trace": self.trace,
         }

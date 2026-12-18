@@ -29,6 +29,8 @@ Select a [smoothing mode](live-gaze.md#requirement-stabilize-the-calibrated-scre
 
 In Accuracy, select a session to inspect [detected fixations and saccades](gaze-events.md). Use the timeline or the previous and next buttons. The target map below it uses the same session.
 
+Use the [gaze map](gaze-maps.md) above the timeline to inspect the full session, a moving window or the selected event.
+
 #### Scenario: inspect a recording
 
 Open the player with Shift–Command–P or from Player. Choose a stream. Select Compare detectors in Detectors. Check that the [player comparison](player.md#requirement-compare-eye-detectors-on-one-source-frame) opens. Select another mode in Detectors. The same player must show that mode with the same input. Use the Window menu to return to the main window. Tests: manual player handoff and [player checks](player.md). Use the player inspector to review the selected frame and scan results.

@@ -33,3 +33,5 @@ Scale the motion thresholds by the display diagonal. Start a candidate when both
 In Accuracy select a session. The upper row shows fixations and the lower row shows saccades. Select a row near an event or step through the events. Show the inclusive frame indices and seconds from the first frame. Gaps include unavailable and unclassified samples. Show an empty state if no event was confirmed.
 
 The session field `gaze_events` contains the frame count, paired count, capture span and an ordered array of events. A transition can share a boundary sample with a fixation. Replace updates to a continuing fixation with its latest observation, including at the end of the recording. Reject inconsistent times, overlapping intervals or impossible frame counts. Tests include `test_event_stream`, `test_reject_inconsistent_activity`, `AccuracyTests.detectedMovements` and the manual Accuracy timeline check.
+
+Use the [gaze map](gaze-maps.md) to see the measured path during a selected event. The path also includes unclassified measurements in the full session.

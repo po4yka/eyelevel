@@ -6,6 +6,8 @@ Show the estimated position of each eye on the main display. Use the fixed maps 
 
 The [eye movement detector](gaze-events.md) uses the two original screen measurements. Show the current phase, counts for this run and the last confirmed saccade. A change of smoothing mode must not process a frame twice.
 
+Expand [Recent gaze map](gaze-maps.md) to inspect the recent path and time on screen. Stop tracking to clear the history.
+
 ## Invariants
 
 - Start capture only after the operator selects Start tracking. Keep the profile fixed until stop. Never save frames, gaze points or a new profile.

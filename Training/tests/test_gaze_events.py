@@ -78,3 +78,20 @@ def test_reject_inconsistent_activity():
         )
     with pytest.raises(ValueError, match="personal map"):
         direction_eval.run(argparse.Namespace(events=True, instrument=True))
+
+
+def test_trace_before_display_filter():
+    events = Events()
+    eye = {"point": [1.2, 0.3], "quality": 0.85}
+    for i, left in enumerate([eye, None]):
+        time = events.timestamp(i, Fraction(40 + i, 25))
+        events.sample(
+            {"time": time, "reset": i == 0, "right": eye, "left": left},
+            {"phase": "acquiring" if left else "unavailable"},
+        )
+    report = events.report()
+    assert report["paired"] == 1
+    assert report["trace"] == [
+        {"time": 0, "reset": True, "right": [1.2, 0.3], "left": [1.2, 0.3]},
+        {"time": 0.04, "reset": False, "right": [1.2, 0.3], "left": None},
+    ]

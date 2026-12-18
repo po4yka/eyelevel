@@ -61,7 +61,7 @@ struct AccuracyView: View {
             }.onChange(of: sessionIndex) { selected = nil }
         }
         if let events = session.gazeEvents {
-            GazeEventTimeline(log: events).id(session.session)
+            GazeEventTimeline(log: events, display: display).id(session.session)
         }
         Section("Target map") {
             Picker("Eye", selection: $eye) {

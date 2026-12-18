@@ -26,6 +26,8 @@ In **Live Camera → Gaze smoothing**, select Balanced for general use, Steady f
 
 Live Camera detects [fixations and saccades](docs/specs/gaze-events.md) with both eyes visible. Run a personal evaluation in **Accuracy** to review the event timeline. Select a bar to inspect times, frames and positions.
 
+Open **Accuracy → Gaze map** in a new personal evaluation or expand **Recent gaze map** in Live Camera. Use [Heat, Path or Overlay](docs/specs/gaze-maps.md) to inspect time on screen and the order of positions for one eye or both eyes.
+
 Use the [single-camera gaze check](docs/specs/fixations.md#record-and-measure) to record fixation targets, calibrate each eye and measure screen error on a separate day. Keep the head still. Supply measured geometry for angular estimates.
 
 ## What the project must do

@@ -100,3 +100,5 @@ Keep the original scores, target map and head comparison. Add `stabilization.mod
 The host command `--stabilize-gaze <mode> <width> <height>` reads one JSON object per line from standard input. Supply display pixels, capture time in seconds as `time`, a Boolean `reset` and optional `right` and `left` objects. Each eye contains a normalized screen `point` pair and iris fit `quality`. Read one output object with the available eye positions before sending another frame. This path uses no camera or video output.
 
 Each output also includes `activity` from the [eye movement detector](gaze-events.md). Add `--events` to a personal `tracker_eval gaze` run to include the timeline without a smoothing comparison. Both smoothing modes include it automatically. Instrument evaluation rejects `--events`.
+
+Personal replay with events or smoothing writes the [frame coordinates](gaze-maps.md) to the local report. The command rejects reports larger than the 32 MiB input limit of Accuracy. Select fewer evaluation sessions if necessary.

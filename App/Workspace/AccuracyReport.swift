@@ -1,11 +1,7 @@
 import Foundation
 
 struct AccuracyReport: Decodable, Identifiable, Sendable {
-    enum Eye: String, CaseIterable {
-        case binocular = "Both eyes"
-        case right = "Right eye"
-        case left = "Left eye"
-    }
+    typealias Eye = GazeTrace.Eye
 
     enum Metric: String, CaseIterable {
         case direction = "Direction"
@@ -226,17 +222,24 @@ extension AccuracyReport {
         let frames, paired: Int
         let duration: Double
         let items: [GazeEvent]
+        let trace: [GazeTrace.Sample]?
 
         var valid: Bool {
             guard frames >= 0, (0...frames).contains(paired), duration.isFinite, duration >= 0,
                 items.count <= paired, frames > 1 ? duration > 0 : duration == 0
             else { return false }
+            if let trace, !GazeTrace.valid(trace, frames: frames, paired: paired, duration: duration) { return false }
             var previous: GazeEvent?
             var used = 0
             for event in items {
                 guard event.valid, event.last < frames, event.end <= duration,
                     event.start >= (previous?.end ?? 0), event.first >= (previous?.last ?? 0)
                 else { return false }
+                if let trace {
+                    guard trace[event.first].time == event.start, trace[event.last].time == event.end,
+                        trace[event.first...event.last].allSatisfy({ $0.right != nil && $0.left != nil })
+                    else { return false }
+                }
                 let count = event.last - event.first + 1
                 guard event.kind == .fixation ? count >= 4 : event.last < frames - 1,
                     count <= paired, used <= paired - count + (previous?.last == event.first ? 1 : 0)

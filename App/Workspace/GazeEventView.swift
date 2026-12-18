@@ -41,9 +41,19 @@ struct LiveGazeActivity: View {
 
 struct GazeEventTimeline: View {
     let log: AccuracyReport.EventLog
+    let display: [Int]
     @State private var selection = 0
 
     var body: some View {
+        Section("Gaze map") {
+            if let samples = log.trace, !samples.isEmpty {
+                RecordedGazeMap(
+                    samples: samples, aspect: Double(display[0]) / Double(display[1]),
+                    event: log.items.indices.contains(selection) ? log.items[selection] : nil)
+            } else {
+                Text("No frame coordinates. Run a new personal evaluation with eye movements to see the map.")
+            }
+        }
         Section("Detected eye movements") {
             let fixations = log.items.filter { $0.kind == .fixation }.count
             HStack {

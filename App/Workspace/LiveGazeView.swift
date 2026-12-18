@@ -106,6 +106,10 @@ private struct LiveGazeMap: View {
             Toggle("Show original midpoint · cross", isOn: $compare)
         }
         LiveGazeActivity(monitor: monitor)
+        DisclosureGroup("Recent gaze map · up to 10 s") {
+            GazeMapPanel(
+                samples: monitor.trail[...], aspect: Double(display.widthPixels) / Double(display.heightPixels))
+        }
         LabeledContent(display.displayName, value: sample?.state ?? "Waiting for a fresh estimate")
         Canvas { context, size in
             background(&context, size: size)

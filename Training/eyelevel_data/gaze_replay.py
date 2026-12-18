@@ -73,7 +73,7 @@ def replay(
                 if not isinstance(output, dict):
                     raise ValueError("invalid gaze replay result")
                 eyes = point(output, "right", a), point(output, "left", b)
-                events.observe(output["activity"], a is not None and b is not None)
+                events.sample(packet, output["activity"])
                 yield replace(frame, labels={**frame.labels, "stabilized": eyes})
             proc.stdin.close()
             if proc.stdout.read(1) or proc.wait() != 0:
