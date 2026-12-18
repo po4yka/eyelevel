@@ -5,22 +5,38 @@ struct PreviewView: View {
     @State private var confirm = false
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 16) {
-                if let frame = wizard.frame {
-                    checks(frame)
-                    HStack(spacing: 16) {
-                        picture(frame)
-                        VStack(spacing: 12) {
-                            eye("Right eye", frame.right)
-                            eye("Left eye", frame.left)
-                        }.frame(width: 210)
-                    }
-                } else {
-                    ProgressView("Checking storage, camera and image…").padding()
+        TimelineView(.periodic(from: .now, by: 0.2)) { _ in
+            let now = hostSeconds()
+            VStack(spacing: 0) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        if let frame = wizard.frame {
+                            if frame.fresh(at: now) {
+                                status(frame)
+                                PositionView(
+                                    frame: frame, setup: wizard.setup, reference: wizard.reference,
+                                    pin: wizard.pinPosition, reset: wizard.clearPosition)
+                                HStack(alignment: .top) {
+                                    eye("Right eye", frame.right)
+                                    eye("Left eye", frame.left)
+                                }
+                                checks(frame)
+                            } else {
+                                Label(
+                                    "Preview paused. Wait for a fresh frame or restart preview.",
+                                    systemImage: "pause.circle")
+                            }
+                        } else {
+                            ProgressView("Checking storage, camera and image…").padding()
+                        }
+                    }.padding().frame(maxWidth: 1000)
                 }
-            }.padding().frame(maxWidth: 1000)
+                footer(ready: wizard.frame?.canStart(at: now) == true)
+            }
         }
+    }
+
+    @ViewBuilder private func footer(ready: Bool) -> some View {
         Divider()
         VStack(alignment: .leading, spacing: 8) {
             if confirm {
@@ -49,21 +65,6 @@ struct PreviewView: View {
         }.padding()
     }
 
-    private var ready: Bool { wizard.frame != nil && wizard.frame?.blocker == nil }
-
-    private func picture(_ frame: PreviewFrame) -> some View {
-        Image(decorative: frame.image, scale: 1).resizable().scaledToFit()
-            .overlay {
-                Canvas { context, size in
-                    let transform = CGAffineTransform(
-                        scaleX: size.width / CGFloat(frame.image.width), y: size.height / CGFloat(frame.image.height))
-                    for eye in [frame.right, frame.left].compactMap({ $0 }) {
-                        context.stroke(Path(eye.box.applying(transform)), with: .color(.cyan), lineWidth: 2)
-                    }
-                }
-            }.clipShape(RoundedRectangle(cornerRadius: 12)).frame(maxHeight: 300)
-    }
-
     private func eye(_ label: String, _ eye: PreviewEye?) -> some View {
         VStack(alignment: .leading) {
             Text(label).bold()
@@ -79,20 +80,21 @@ struct PreviewView: View {
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func checks(_ frame: PreviewFrame) -> some View {
+    private func status(_ frame: PreviewFrame) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Label(
-                frame.blocker ?? (frame.needsReview ? "Review eye quality before recording" : "Ready to record"),
+                frame.blocker ?? (frame.needsReview ? "Review eye quality before recording" : "Camera checks passed"),
                 systemImage: frame.blocker == nil && !frame.needsReview
                     ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"
             ).bold().foregroundStyle(
                 frame.blocker != nil ? Color.red : frame.needsReview ? Color.orange : Color.primary)
-            Text(frame.head?.description ?? "Head pose unavailable")
-            if let advice = frame.head?.advice(for: .level, relativeTo: nil) {
-                Text(advice + " Confirm camera placement for an angled view.").foregroundStyle(.orange)
-            }
+            if frame.uneven { Text("Uneven lighting. Check both eyes against the planned lighting.") }
+        }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func checks(_ frame: PreviewFrame) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
             if let exposure = frame.exposure { Text(exposure).font(.caption) }
-            if frame.uneven { Text("Uneven lighting. Balance the light on both sides of your face.") }
             Text(
                 "Faces: \(frame.faces) · \(frame.cadence.fps.map { String(format: "%.1f fps", $0) } ?? "Checking rate") · Drops or gaps: \(frame.cadence.drops)"
             )

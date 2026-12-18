@@ -18,7 +18,7 @@ In **Source**, select **Export video…** to [save a local MP4](docs/specs/gaze-
 
 To [record audio](docs/specs/recording-audio.md), select **System audio** or **Default microphone** or both in **Record**. In **Player → Source → Export video…**, adjust each level or mute a source. You can save an MP4 with audio before gaze calibration.
 
-Use the [recording wizard](docs/specs/recording-wizard.md) in Record to select a camera, check both eyes and start a session. Only the preview and the recording use the camera in this workflow. Use the [automatic report](docs/specs/recording-report.md) to review the video and repeat missing steps.
+Use the [recording wizard](docs/specs/recording-wizard.md) in Record to select a camera, check both eyes and start a session. In preview, follow the arrow toward the dashed outline. Select Remember position to reuse your own framing for the same setup until you quit. Check the physical distance manually. Only the preview and the recording use the camera in this workflow. Use the [automatic report](docs/specs/recording-report.md) to review the video and repeat missing steps.
 
 For a series of recordings, open **Record → Recording planner**. Choose a local folder named data. Select a camera and add the starter program or a custom [collection profile](docs/specs/recording-program.md). In Plan, select a scenario and set a date with Plan for. Select Schedule scenario or Schedule profile. Select a day to see its tasks. Use Coverage to open a scenario from the matrix. Use Continue program on Overview and check the physical setup. During capture, press P for a rest. Wait for verification. Resume in a new session. Space pauses the instructions only.
 

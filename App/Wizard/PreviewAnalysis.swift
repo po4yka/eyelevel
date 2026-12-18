@@ -31,6 +31,8 @@ struct PreviewEye: Sendable {
 struct PreviewFrame: Sendable {
     let image: CGImage
     let faces: Int
+    var faceBox: CGRect?
+    var hold = 0.0
     var head: HeadReading?
     var right: PreviewEye?
     var left: PreviewEye?
@@ -61,7 +63,7 @@ struct PreviewFrame: Sendable {
     }
 
     func canStart(at now: Double) -> Bool {
-        (0..<1).contains(now - time) && blocker == nil
+        fresh(at: now) && blocker == nil
     }
 
     var uneven: Bool {
@@ -134,6 +136,7 @@ extension PreviewAnalysis {
             $0?.pointsInImageCoordinates(size, origin: .upperLeft)
         }
         if faces.count == 1, let face = faces.first {
+            value.faceBox = face.boundingBox.toImageCoordinates(size, origin: .upperLeft)
             value.head = HeadReading(
                 yaw: face.yaw.converted(to: .degrees).value,
                 pitch: face.pitch.converted(to: .degrees).value,

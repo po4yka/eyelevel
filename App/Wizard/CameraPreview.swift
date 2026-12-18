@@ -65,6 +65,7 @@ enum CameraPreview {
         guard capture.usesHostClock else { throw LocalFailure("Select a camera that uses the host clock.") }
         let context = CIContext()
         var analysis = PreviewAnalysis()
+        var hold = PositionHold()
         while !Task.isCancelled {
             switch capture.status {
             case .failed(let reason): throw LocalFailure(reason)
@@ -80,10 +81,13 @@ enum CameraPreview {
             let image = try render(sample.buffer, size: mode.size, context: context)
             let faces = try await DetectFaceLandmarksRequest(.revision3).perform(on: image)
             try Task.checkCancellation()
-            let result = analysis.inspect(
+            var result = analysis.inspect(
                 PreviewFrame(
                     image: image, faces: faces.count, cadence: sample.cadence, effects: effects, time: sample.time),
                 faces: faces)
+            result.hold = hold.update(
+                result.faceBox != nil && result.canStart(at: hostSeconds()) ? result.faceBox : nil, head: result.head,
+                at: result.time)
             await publish(result)
             try await Task.sleep(for: .milliseconds(50))
         }

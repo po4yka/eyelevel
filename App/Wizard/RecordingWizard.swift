@@ -17,6 +17,18 @@ final class RecordingWizard {
         if draft == .empty { draft = .scenario }
     }
     private(set) var frame: PreviewFrame?
+    private var framing: (PositionGuide.Setup, PositionGuide.Reference)?
+    var reference: PositionGuide.Reference? {
+        framing?.0 == PositionGuide.Setup(setup) ? framing?.1 : nil
+    }
+
+    func pinPosition() {
+        guard stage == .preview, let sample = frame?.positionReference(at: hostSeconds()) else { return }
+        framing = (PositionGuide.Setup(setup), sample)
+    }
+
+    func clearPosition() { framing = nil }
+
     private(set) var folder: URL?
     private(set) var saved = false
     private(set) var report: RecordingReport?
