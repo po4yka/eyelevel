@@ -231,3 +231,7 @@ Tests/RecorderTests/CollectionProgramTests.swift docs/specs/recording-program.md
 App/Workspace/DashboardData.swift docs/specs/workspace.md
 App/Workspace/DashboardViews.swift docs/specs/workspace.md
 Tests/RecorderTests/DashboardTests.swift docs/specs/workspace.md
+Recorder/QualityPrompt.swift docs/specs/scenarios.md
+Recorder/QualityChannel.swift docs/specs/recording-wizard.md
+Tests/RecorderTests/LiveQualityTests.swift docs/specs/scenarios.md
+Tests/RecorderTests/LiveQualityTests.swift docs/specs/recording-wizard.md

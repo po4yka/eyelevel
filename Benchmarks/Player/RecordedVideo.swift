@@ -87,7 +87,7 @@ final class RecordedVideo {
         return try Self.image(entry, from: screenFile)
     }
 
-    private static func image(_ frame: StoredFrame, from file: FileHandle) throws -> CIImage {
+    static func image(_ frame: StoredFrame, from file: FileHandle) throws -> CIImage {
         let planes = try FrameStreamReader.verifiedPlanes(frame, from: file)
         let size = frame.planes[0]
         var result: CVPixelBuffer?

@@ -37,6 +37,7 @@ private final class FixationController: NSObject, NSApplicationDelegate {
     private let view = FixationView()
     private let renderer: TargetRenderer
     private var gate = PresentationGate()
+    private var quality = QualityPrompt()
     private var closing = false
     private var stoppedEarly = false
     private var pauseRequest: Double?
@@ -196,12 +197,8 @@ private final class FixationController: NSObject, NSApplicationDelegate {
             }
         case .advance:
             lastKeyWindow = now
-            if let step = session.prompt {
-                if let plan = session.scenario, view.guide.isHidden {
-                    view.prompt(step, plan: plan, recording: run != nil)
-                }
-                return
-            }
+            updateQuality(now)
+            if session.prompt != nil { return }
             submit(session.tick(at: now))
         }
     }
@@ -212,6 +209,7 @@ private final class FixationController: NSObject, NSApplicationDelegate {
             session.pauseAfterStep()
         } else {
             view.guide.isHidden = true
+            quality.resume()
             session.resume(at: hostSeconds())
         }
     }
@@ -294,6 +292,23 @@ private final class KeyWindow: NSWindow {
 }
 
 extension FixationController {
+    private func updateQuality(_ now: Double) {
+        guard let plan = session.scenario else { return }
+        let entering = session.prompt != nil && view.guide.isHidden
+        guard quality.due(at: now, entering: entering) else { return }
+        let state = run?.liveQuality
+        if let state,
+            quality.requestBreak(
+                state, plan: plan, now: now, start: interval.start,
+                prompting: session.prompt != nil)
+        {
+            session.pauseAfterStep()
+        }
+        guard let step = session.prompt else { return }
+        let panel = state.map { quality.panel($0, window: interval, now: now, plan: plan, step: step) }
+        if entering || panel != nil { view.prompt(step, plan: plan, recording: run != nil, panel: panel) }
+    }
+
     private func pauseCapture() {
         guard !closing, !session.isFinished, run != nil, pauseRequest == nil else { return }
         pauseRequest = hostSeconds()

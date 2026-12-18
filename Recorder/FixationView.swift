@@ -23,7 +23,7 @@ final class FixationView: NSView {
         addSubview(guide)
     }
 
-    func prompt(_ step: ScenarioStep, plan: RecordingScenario, recording: Bool) {
+    func prompt(_ step: ScenarioStep, plan: RecordingScenario, recording: Bool, panel: QualityPrompt.Panel? = nil) {
         let mode =
             recording
             ? (onPause == nil
@@ -41,6 +41,7 @@ final class FixationView: NSView {
             \(mode)
 
             """
+        if recording, let panel { addQuality(panel) }
         let width = min(800, bounds.width - 32)
         guide.preferredMaxLayoutWidth = width
         let height =
@@ -48,6 +49,32 @@ final class FixationView: NSView {
         guide.frame = NSRect(
             x: bounds.midX - width / 2, y: bounds.midY - height / 2, width: width, height: ceil(height))
         guide.isHidden = false
+    }
+
+    private func addQuality(_ panel: QualityPrompt.Panel) {
+        let style = NSMutableParagraphStyle()
+        style.alignment = .center
+        let content = NSMutableAttributedString(
+            string: guide.stringValue,
+            attributes: [
+                .font: NSFont.systemFont(ofSize: bounds.height < 560 ? 18 : 22, weight: .medium),
+                .foregroundColor: NSColor.white, .paragraphStyle: style,
+            ])
+        content.append(
+            NSAttributedString(
+                string: "\n" + panel.title + "\n",
+                attributes: [
+                    .font: NSFont.systemFont(ofSize: 18, weight: .semibold),
+                    .foregroundColor: panel.warning ? NSColor.systemYellow : NSColor.white, .paragraphStyle: style,
+                ]))
+        content.append(
+            NSAttributedString(
+                string: panel.details + "\n",
+                attributes: [
+                    .font: NSFont.monospacedDigitSystemFont(ofSize: 15, weight: .regular),
+                    .foregroundColor: NSColor.white, .paragraphStyle: style,
+                ]))
+        guide.attributedStringValue = content
     }
 
     var onKey: ((Orientation?, Double) -> Void)?

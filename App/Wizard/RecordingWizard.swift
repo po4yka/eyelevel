@@ -217,9 +217,7 @@ final class RecordingWizard {
             }
             let process = Process()
             process.executableURL = executable
-            var environment = ProcessInfo.processInfo.environment
-            environment["EYELEVEL_REST_SECONDS"] = String(budget)
-            process.environment = environment
+            let host = try QualityChannel.attach(to: process, split: configuration.plan.split, budget: budget)
             process.arguments = configuration.launch(folder: destination, day: day)
             let output = Pipe()
             process.standardOutput = output
@@ -228,11 +226,15 @@ final class RecordingWizard {
             saved = false
             report = nil
             try process.run()
+            let monitor = Task.detached(priority: .utility) {
+                await host?.serve(folder: destination)
+            }
             let result = await Task.detached {
                 let data = try? output.fileHandleForReading.readToEnd()
                 process.waitUntilExit()
                 return (process.terminationStatus, String(data: data ?? Data(), encoding: .utf8) ?? "")
             }.value
+            monitor.cancel()
             await complete(configuration, destination: destination, result: result, budget: budget)
         } catch {
             stage = .setup

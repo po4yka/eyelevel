@@ -63,6 +63,10 @@ Select Remember position when the camera checks pass, the face is inside the fra
 
 Manual camera test with explicit permission: leave Record or select Stop preview. Check that capture stops and no session appears. Repeat and select Review recording. Check the split, time limit and destination. Cancel returns to preview. Only Start recording authorizes the separate recorder process. Keep the camera reserved until the child exits. Press Escape in the target window to finish early. Inspect the [automatic report](recording-report.md). Review the video or prepare a repeat. Use [coverage](coverage.md) to check the full collection. Test of the storage path without a camera: `WizardTests.sessionHandoff`. The [session library](session-library.md) refreshes after the recorder exits.
 
+#### Scenario: inspect samples during recording
+
+During a [guided recording](recorder.md#requirement-monitor-a-guided-recording-in-real-time), run the image check in the wizard process only. Check one stored frame at a time in a background task. Open the named stream under the private session folder without following links. Verify the plane checksum before image analysis. Check for a dark or bright scene, a missing or extra face, missing eye regions, low contrast, blur and uneven lighting. Use the preview landmark revision. Return only the frame index and the result. Keep unavailable checks separate from flagged samples. Do not display images, write image estimates to the catalog or use estimates as labels. Never start image checks for the final test. Tests: `LiveQualityTests.analyzeImmutableSampleWithoutCamera`, `LiveQualityTests.visionOnGeneratedFrame` and `LiveQualityTests.channelIsolation`.
+
 #### Scenario: change the file after preview
 
 `CameraProfileTests.cameraModeBinding` replaces the selected lens profile with a different valid profile for the same camera. Keep the SHA-256 digest of the bytes used in preview. Check it before creating the session folder. Pass it to the recording process with `--camera-profile-sha256`. Check it before camera access and again on the bytes that the recorder uses. Require a new preview on a mismatch.

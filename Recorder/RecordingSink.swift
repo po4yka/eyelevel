@@ -12,6 +12,7 @@ final class RecordingSink: @unchecked Sendable {
     private let limit: Int
     private let directory: URL
     let writer: FrameStreamWriter
+    let monitor: LiveRecordingQuality?
     private weak var capture: CameraCapture?
     private(set) var appendSeconds: [Double] = []
     /// The arrival of the first and the last stored frame. The rates of the report use this span, not the time to start and stop the camera.
@@ -46,9 +47,13 @@ final class RecordingSink: @unchecked Sendable {
 
     private let window: RecordingWindow
 
-    init(directory: URL, window: RecordingWindow, sessionID: UUID = UUID(), limit: Int = RecordingSink.storageLimit)
+    init(
+        directory: URL, window: RecordingWindow, sessionID: UUID = UUID(), limit: Int = RecordingSink.storageLimit,
+        monitor: LiveRecordingQuality? = nil
+    )
         throws
     {
+        self.monitor = monitor
         self.limit = min(limit, Self.storageLimit)
         try RecordingSpace.check(directory, required: RecordingSpace.reserve)
         self.directory = directory
@@ -116,13 +121,20 @@ final class RecordingSink: @unchecked Sendable {
                 throw RecorderError.incomplete("The planes do not match the capture dimensions.")
             }
             return { [self] in
-                if writer.frames > 0 && writer.frames.isMultiple(of: 30) {
-                    try RecordingSpace.check(directory, required: RecordingSpace.reserve)
+                var free: Int64?
+                if writer.frames.isMultiple(of: 30) && (writer.frames > 0 || monitor != nil) {
+                    let bytes = try RecordingSpace.available(directory)
+                    try RecordingSpace.validate(available: bytes, required: RecordingSpace.reserve)
+                    free = bytes
                 }
-                try writer.append(input)
+                let frame = try writer.append(input)
                 lock.withLock { lastPresentation = time.seconds }
                 if writer.frames == 30 || writer.frames.isMultiple(of: 1800) {
                     try writer.checkpoint(in: directory)
+                }
+                if let monitor {
+                    let fraction = lock.withLock { Double(reserved) / Double(limit) }
+                    monitor.store(frame, directory: directory, quality: writer.quality, queue: fraction, free: free)
                 }
                 arrivals = (arrivals?.first ?? arrival, arrival)
                 let duration = hostSeconds() - arrival
@@ -146,7 +158,12 @@ final class RecordingSink: @unchecked Sendable {
     }
 
     func enqueueDrop(time: CMTime, reason: String) {
-        submit { { [self] in try writer.appendDrop(time: time, reason: reason) } }
+        submit {
+            { [self] in
+                try writer.appendDrop(time: time, reason: reason)
+                monitor?.drop()
+            }
+        }
     }
 
     private func drop(_ sampleBuffer: CMSampleBuffer) {

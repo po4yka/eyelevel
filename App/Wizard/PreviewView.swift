@@ -48,6 +48,12 @@ struct PreviewView: View {
                 Text(
                     wizard.setup.sources.isEmpty
                         ? "No audio" : wizard.setup.sources.map(\.title).joined(separator: " + "))
+                Text(
+                    wizard.setup.plan.split == "train"
+                        ? "Live quality checks appear between steps. A warning can pause tasks while capture continues."
+                        : "Press Space to review recording quality after a step. Capture continues."
+                )
+                .font(.caption)
                 Text("\(wizard.setup.root?.path ?? "")/gaze").foregroundStyle(.secondary)
             }
             HStack {

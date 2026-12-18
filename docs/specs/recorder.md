@@ -153,6 +153,18 @@ Escape and Quit shorten the same recording interval for camera, display and [aud
 - Then each symbol is visible at its position with the gap on the side of its orientation, each arrow key gives an answer, and the report has the counts of the targets and of the answers
 - Test: the run on the machine, on a command of the user. It is not run yet
 
+### Requirement: monitor a guided recording in real time
+
+#### Scenario: check storage and continuity
+
+For a scenario, publish a numerical snapshot after a successful write. Count stored frames and explicit drops separately. Use the writer continuity checks for irregular presentation intervals and changes to layout or effects. Use the latest 31 presentation timestamps for the rolling rate. Show no rate before the window is full. Report arrival-to-storage time and the reserved fraction of the shared queue at the latest frame write. Check free space on the recording volume at the first frame and then at the usual reserve checks. Display the results in the [scenario prompt](scenarios.md#scenario-review-live-quality). Do not show a camera image. Tests: `LiveQualityTests.compareWithVerification` and `LiveQualityTests.livePanelLayout`.
+
+Warn about discontinuity, a second without a recent stored frame, less than twice the disk reserve, queue use at or above three quarters, a write delay of at least a quarter second or a rolling rate outside the preview tolerance. The warnings are advisory. Keep all failure rules, the deadline, end record and bit-exact verification unchanged. Tests: `LiveQualityTests.storageAndFreshness`, `RecordingReliabilityTests.overflowStopsCapture` and `RecordingReliabilityTests.failedWorkerCannotSeal`.
+
+#### Scenario: offer a written frame to the wizard
+
+Only the [wizard host](recording-wizard.md#scenario-inspect-samples-during-recording) can check an image during a guided recording. The recorder sends a small frame description after storage. Do not retain pixels for the check. Use one private nonblocking local channel per recording. Allow one outstanding request. Send at most two requests per second. Skip the request if half the queue is reserved or the latest write took at least a quarter second. A missing or late result cannot block storage. Expire a request after two seconds. Ignore replies for another index. Do not offer frames in the final test split. Tests: `LiveQualityTests.skipAnalysisUnderLoad`, `LiveQualityTests.compareWithVerification`, `LiveQualityTests.ignoreForeignAndDuplicateReplies` and `LiveQualityTests.channelIsolation`.
+
 ### Requirement: the host records the selected camera on a command
 
 The launch argument `--record <directory> <seconds>` starts the host without a window, or with the target window when `--targets` or `--scenario` is given. Use the [capture selection options](virtual-camera.md#requirement-select-a-camera-and-capture-mode) to select a camera and format. The recorder writes the selected camera to `<directory>/<start time>/<camera name>/`, then prints the count of frames and of dropped frames, the raw size and the stored size, the time to store one frame, and the result of the bit-exact test on the new stream. The launch argument `--verify <stream directory>` checks integrity and capture continuity. When the session of the stream has a target log, the test reads it too. The process ends with status 0 only when each frame passes, the stream structure has no fault, the target log agrees with the end record, and the continuity check passes. A frame without an image buffer goes to the index as a dropped frame.

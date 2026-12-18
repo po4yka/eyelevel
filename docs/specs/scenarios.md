@@ -59,6 +59,12 @@ The host returns version 1, name, split, seed, rounds and all steps in order. Ea
 
 The full-screen window shows the block number, instruction, pose and input method. Press Space to start a block. Press Space during a step to pause after that step. Press Space to resume. The prompt disappears before the usual pause. A loss of focus interrupts the current step. Resume from the next prompt when focus returns. The camera and deadline continue through the prompts. In a wizard recording, press P for a [capture pause](recording-program.md#requirement-take-a-break). Escape stops the session. Tests: `blockPause`, `guideLayout` and the manual rehearsal command above.
 
+#### Scenario: review live quality
+
+During a recording, show [live quality](recorder.md#requirement-monitor-a-guided-recording-in-real-time) with the instructions. Show the next step, elapsed time and remaining capture time. Refresh the numbers four times per second. Keep the panel hidden during a step and during display confirmation. Space requests the next prompt. Capture and the deadline continue. Rehearsal has no quality panel. Tests: `LiveQualityTests.livePanelLayout` and `RecordingScenarioTests.guideLayout`.
+
+For training only, request a prompt after the current step for a technical warning or three consecutive recent samples with the same serious face, eye visibility, exposure or contrast problem. Do not trigger an image pause for eyelid or occlusion tasks. Do not repeatedly pause for the same acknowledged problem. Space resumes tasks. Never change a target, answer or timestamp to show the warning. Keep automatic pauses off for validation, evaluator and final test sessions. Tests: `LiveQualityTests.warnOnlyBetweenSteps` and `LiveQualityTests.preservePlannedActions`. Manual check with camera permission: cover the lens during a training grid step. Check that the current target remains visible until its answer or timeout. Uncover the lens, check the next prompt and resume. Verify the stream and target log.
+
 #### Scenario: separate timed tasks from answers
 
 The recorder shows a ring for the eyelid tasks and a neutral surface for the other timed tasks. For a neutral surface the target only identifies the step. The interval starts at the confirmed Metal presentation. Arrow keys have no effect. A completed interval ends with `completed`. Reject an early completion or an answer during a timed step. Tests: `timedInstructions`, `scenarioLog`, `test_eyelid_interval`, `test_neutral_task`.

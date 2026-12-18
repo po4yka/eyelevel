@@ -40,7 +40,7 @@ final class FrameStreamWriter {
     private let directory: URL
     private var first: StoredFrame?
     private var lastTime: CMTime?
-    private var quality = RecordingQuality()
+    private(set) var quality = RecordingQuality()
     private let data: FileHandle
     private let index: FileHandle
     private let encoder = JSONEncoder()
@@ -61,7 +61,7 @@ final class FrameStreamWriter {
         try append(RecordingFrame(buffer, time: time, arrival: hostSeconds, effects: effects))
     }
 
-    func append(_ input: RecordingFrame) throws {
+    @discardableResult func append(_ input: RecordingFrame) throws -> StoredFrame {
         var planes: [StoredPlane] = []
         var hash = SHA256()
         for plane in input.rows {
@@ -86,6 +86,7 @@ final class FrameStreamWriter {
         lastTime = input.time
         quality.observe(frame)
         frames += 1
+        return frame
     }
 
     /// The recorder reports each dropped frame.

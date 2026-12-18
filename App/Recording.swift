@@ -77,7 +77,8 @@ enum Recording {
             else { throw CaptureError.cameraNotFound }
             let camera = try request.camera(in: request.devices())
             let session = try createSession(in: directory)
-            let run = try RecordingRun(camera: camera, mode: request.mode, session: session, limits: limits)
+            let run = try RecordingRun(
+                camera: camera, mode: request.mode, session: session, limits: limits, scenario: scenario)
             if let targets = limits.targets {
                 FixationRecording.run(run, session: session, targets: targets, scenario: scenario)
             }
@@ -187,6 +188,7 @@ final class RecordingRun: @unchecked Sendable {
     private let capture: CameraCapture
     let window: RecordingWindow
 
+    var liveQuality: LiveQualityState? { sink.monitor?.snapshot() }
     var lastFrameTime: Double? { sink.latestFrameTime }
 
     func pause(at time: Double) {
@@ -197,7 +199,9 @@ final class RecordingRun: @unchecked Sendable {
     var sessionID: UUID { sink.writer.sessionID }
     var usesHostClock: Bool { capture.usesHostClock }
 
-    init(camera: CameraChoice, mode: CaptureMode, session: URL, limits: RecordingLimits) throws {
+    init(camera: CameraChoice, mode: CaptureMode, session: URL, limits: RecordingLimits, scenario: RecordingScenario?)
+        throws
+    {
         let seconds = limits.seconds
         var context = RecordingContext(
             selector: camera.id, configuration: "", hostClock: false,
@@ -208,7 +212,8 @@ final class RecordingRun: @unchecked Sendable {
         stream = session.appendingPathComponent(
             String(camera.name.map { $0.isLetter || $0.isNumber || $0 == " " ? $0 : "-" }))
         window = RecordingWindow(start: hostSeconds(), seconds: seconds)
-        let sink = try RecordingSink(directory: stream, window: window)
+        let monitor = scenario.map { LiveRecordingQuality(split: $0.split, channel: QualityChannel.inherited()) }
+        let sink = try RecordingSink(directory: stream, window: window, monitor: monitor)
         let sources = SoundSource.selected(CommandLine.arguments)
         let display = CommandLine.arguments.contains("--record-screen")
         audio = sources.isEmpty ? nil : try AudioRecorder(sources, directory: stream, sink: sink, window: window)
