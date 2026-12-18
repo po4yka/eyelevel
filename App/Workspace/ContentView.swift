@@ -47,6 +47,12 @@ struct ContentView: View {
             }
         }
         .task {
+            if let flag = CommandLine.arguments.firstIndex(of: "--accuracy-report"),
+                let path = CommandLine.arguments.dropFirst(flag + 1).first, !path.hasPrefix("-")
+            {
+                workspace.destination = .accuracy
+                workspace.openReport(URL(fileURLWithPath: path))
+            }
             workspace.library.restore()
             model.registerShortcut()
             model.refreshCameras()

@@ -21,6 +21,11 @@ final class Workspace {
         panel.allowedContentTypes = [.json]
         panel.message = "Choose a full coverage report or a tracker gaze report."
         guard !reading, panel.runModal() == .OK, let url = panel.url else { return }
+        openReport(url)
+    }
+
+    func openReport(_ url: URL) {
+        guard !reading else { return }
         reading = true
         Task {
             defer { reading = false }

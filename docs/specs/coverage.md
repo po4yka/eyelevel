@@ -10,6 +10,8 @@ uv run --locked python -m eyelevel_data.coverage ../data/gaze --goal train:pilot
 uv run --locked python -m eyelevel_data.coverage --goal train:grid:3:2 --lighting day --lighting lamp --output ../data/grid.json
 ```
 
+Use the same local report selector for coverage and [screen gaze](tracker-evaluation.md#requirement-inspect-screen-gaze-in-accuracy). A gaze report opens in Accuracy and keeps the current coverage snapshot.
+
 ## Invariants
 
 - Set the goals before the scan. Use the same plan for each setup. Keep camera keys, modes, profiles, screen corners and display configurations separate.

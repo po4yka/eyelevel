@@ -27,11 +27,19 @@ struct Reports: View {
 
     var body: some View {
         Form {
-            Section {
+            HStack {
                 Button(workspace.reading ? "Reading…" : "Open report…", action: workspace.loadReport)
                     .disabled(workspace.reading)
-                Text("Reports stay in memory until you quit. Open a new report after recording.").foregroundStyle(
-                    .secondary)
+                if let report = workspace.accuracy, workspace.destination == .accuracy {
+                    Text(report.instrument ? "Instrument check" : "Held-out gaze").bold()
+                    Spacer()
+                    let metric: AccuracyReport.Metric = report.geometryMm == nil ? .screen : .direction
+                    let value = report.pooled.value(.binocular, metric, p95: false)
+                    Text("Paired median · " + metric.format(value)).monospacedDigit()
+                } else {
+                    Text("Reports stay in memory until you quit. Open a new report after recording.").foregroundStyle(
+                        .secondary)
+                }
             }
             if workspace.destination == .accuracy {
                 accuracy
@@ -43,14 +51,12 @@ struct Reports: View {
 
     @ViewBuilder private var accuracy: some View {
         if let report = workspace.accuracy {
-            Section(report.instrument ? "Instrument check" : "Held-out gaze") {
-                LabeledContent("Eligible frames", value: String(report.pooled.eligibleFrames))
-                scores("Both eyes", report.pooled.binocular)
-                scores("Right eye", report.pooled.right)
-                scores("Left eye", report.pooled.left)
-            }
+            AccuracyView(report: report).id(report.id)
         } else {
             Section("Independent evaluation") {
+                Text(
+                    "Inspect screen error, direction and missing measurements by target, eye and head pose. Supply measured geometry with --geometry-mm WIDTH HEIGHT DISTANCE X Y IPD for degrees."
+                )
                 Text(
                     "Open the JSON output of tracker_eval gaze. For a new report, set FIT and HELD to catalogs from different days and run in Training."
                 )
@@ -60,19 +66,6 @@ struct Reports: View {
                 )
             }
         }
-    }
-
-    private func scores(_ title: String, _ score: AccuracyReport.Result) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            LabeledContent(title, value: "\(score.frames) frames").bold()
-            LabeledContent("Screen error · median / p95", value: format(score.screenPx, unit: "px"))
-            LabeledContent("Direction error · median / p95", value: format(score.directionDeg, unit: "°"))
-        }.monospacedDigit()
-    }
-
-    private func format(_ stats: AccuracyReport.Stats?, unit: String) -> String {
-        guard let stats else { return "Not measured" }
-        return String(format: "%.2f / %.2f %@", stats.median, stats.p95, unit)
     }
 
     @ViewBuilder private var instructions: some View {

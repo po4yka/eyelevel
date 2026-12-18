@@ -39,7 +39,7 @@ Use Open report to select a full [coverage report](coverage.md) from the output 
 
 #### Scenario: inspect independent accuracy
 
-Open a [tracker gaze report](tracker-evaluation.md). Check eligible frames and the median and p95 errors for both eyes and each eye. A missing angular estimate shows as Not measured. Reports must be local JSON files of at most 32 MiB. Test: `WorkspaceTests.missingAngles`.
+Use Command–8 and Open report, or start the host with `--accuracy-report <path>`. Choose the JSON file from `tracker_eval gaze`. Check the [target map and error summaries](tracker-evaluation.md#requirement-inspect-screen-gaze-in-accuracy). A pooled summary alone shows the frame counts and errors without a map. A missing angular estimate shows as Not measured. Reports must be local JSON files of at most 32 MiB. Keep the current report on a read error. A new report resets the session and target selection. Tests: `WorkspaceTests.missingAngles`, `AccuracyTests.corruptReport` and manual report replacement.
 
 #### Scenario: return to camera setup
 

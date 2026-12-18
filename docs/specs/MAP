@@ -161,3 +161,6 @@ App/DetectorPanel.swift docs/specs/player.md
 Benchmarks/Player/DetectorComparison.swift docs/specs/player.md
 Benchmarks/Player/DetectorScan.swift docs/specs/player.md
 Tests/BenchmarksTests/DetectorComparisonTests.swift docs/specs/player.md
+App/Workspace/Accuracy docs/specs/tracker-evaluation.md
+Tests/RecorderTests/AccuracyTests.swift docs/specs/tracker-evaluation.md
+Tests/RecorderTests/AccuracyTests.swift docs/specs/workspace.md

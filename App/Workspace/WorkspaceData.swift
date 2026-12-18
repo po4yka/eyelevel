@@ -198,22 +198,6 @@ struct SessionReport: Decodable {
     }
 }
 
-struct AccuracyReport: Decodable {
-    struct Stats: Decodable {
-        let median, p95: Double
-    }
-    struct Result: Decodable {
-        let frames: Int
-        let screenPx, directionDeg: Stats?
-    }
-    struct Pooled: Decodable {
-        let eligibleFrames: Int
-        let binocular, right, left: Result
-    }
-    let pooled: Pooled
-    let instrument: Bool
-}
-
 enum WorkspaceReport: Sendable {
     case coverage(SessionReport)
     case accuracy(AccuracyReport)
@@ -234,12 +218,7 @@ enum WorkspaceReport: Sendable {
                 return Self.coverage(report)
             }
             let report = try decoder.decode(AccuracyReport.self, from: data)
-            let scores = report.pooled
-            guard scores.eligibleFrames >= 0,
-                [scores.left, scores.right, scores.binocular].allSatisfy({
-                    (0...scores.eligibleFrames).contains($0.frames)
-                })
-            else { throw CocoaError(.fileReadCorruptFile) }
+            try report.validate()
             return Self.accuracy(report)
         }.value
     }

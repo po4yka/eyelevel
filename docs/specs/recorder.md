@@ -4,7 +4,7 @@ This spec describes the current behavior of the recorder: the storage of camera 
 
 ## Intent
 
-Use the [recording wizard](recording-wizard.md) to preview and then launch the recording command. Preview frames never enter the recorder.
+Use the [recording wizard](recording-wizard.md) to preview and then launch the recording command. Preview frames never enter the recorder. To inspect gaze after recording on separate days, open the [target map](tracker-evaluation.md#requirement-inspect-screen-gaze-in-accuracy).
 
 The recordings for training need the exact pixels of the capture buffer and their metadata. The recorder stores each frame of one camera as it arrives, reports each frame that the capture session dropped, and can prove later that the stored data decodes to the captured data.
 

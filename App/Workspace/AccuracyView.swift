@@ -1,0 +1,195 @@
+import SwiftUI
+
+struct AccuracyView: View {
+    let report: AccuracyReport
+    @State private var sessionIndex = 0
+    @State private var eye = AccuracyReport.Eye.binocular
+    @State private var metric: AccuracyReport.Metric
+    @State private var p95 = false
+    @State private var selected: Int?
+
+    init(report: AccuracyReport) {
+        self.report = report
+        _metric = State(initialValue: report.geometryMm == nil ? .screen : .direction)
+    }
+
+    var body: some View {
+        if let sessions = report.sessions, let display = report.displayPixels {
+            analysis(sessions, display: display)
+        }
+        Section("All sessions · Median / P95") {
+            if let fit = report.fit {
+                HStack {
+                    Text("Fit · \(fit.day)").help(fit.session)
+                    Spacer()
+                    Text("Sessions · \(report.sessions?.count ?? 0)")
+                }
+            }
+            AccuracySummary(group: report.pooled)
+            Text("All sessions · Median / P95 by frame. The paired result uses the larger error on paired frames.")
+                .foregroundStyle(.secondary).font(.callout)
+            if report.geometryMm == nil {
+                Label(
+                    "Direction not measured. Supply measured display and eye geometry for degrees.",
+                    systemImage: "ruler")
+            }
+        }
+        if report.instrument {
+            Section("Pooled instrument diagnostics") { components(report.pooled) }
+        }
+    }
+
+    @ViewBuilder private func analysis(_ sessions: [AccuracyReport.Session], display: [Int]) -> some View {
+        let session = sessions[sessionIndex]
+        Section("Target map") {
+            Picker("Session", selection: $sessionIndex) {
+                ForEach(sessions.indices, id: \.self) { i in
+                    Text("\(i+1) · \(sessions[i].day) · \(sessions[i].scenario) · \(sessions[i].session)")
+                }
+            }.onChange(of: sessionIndex) { selected = nil }
+            Picker("Eye", selection: $eye) {
+                ForEach(AccuracyReport.Eye.allCases, id: \.self) { Text($0.rawValue) }
+            }.pickerStyle(.segmented)
+            HStack {
+                Picker("Metric", selection: $metric) {
+                    ForEach(AccuracyReport.Metric.allCases, id: \.self) { item in
+                        if report.geometryMm != nil || item == .screen || item == .coverage {
+                            Text(item.rawValue).tag(item)
+                        }
+                    }
+                }
+                Picker("Statistic", selection: $p95) {
+                    Text("Median").tag(false)
+                    Text("P95").tag(true)
+                }.labelsHidden().pickerStyle(.segmented).fixedSize().disabled(metric == .coverage)
+            }
+            if session.targets.isEmpty {
+                Text("No eligible fixation frames in this session.")
+            } else {
+                AccuracyMap(session: session, display: display, eye: eye, metric: metric, p95: p95, selected: $selected)
+            }
+        }
+        Section("Session · \(session.day)") {
+            AccuracySummary(group: session.overall)
+            components(session.overall)
+        }
+        comparisons(sessions)
+    }
+
+    @ViewBuilder private func comparisons(_ sessions: [AccuracyReport.Session]) -> some View {
+        let session = sessions[sessionIndex]
+        if sessions.count > 1 {
+            Section("Sessions · " + comparisonTitle) {
+                let peak = scale(sessions.map(\.overall))
+                ForEach(sessions.indices, id: \.self) { index in
+                    Button {
+                        sessionIndex = index
+                        selected = nil
+                    } label: {
+                        bar("\(index + 1) · \(sessions[index].day)", sessions[index].overall, peak: peak)
+                    }.buttonStyle(.plain).help("Show this session on the map")
+                }
+            }
+        }
+        if !session.poses.isEmpty {
+            Section("Instructed head pose · " + comparisonTitle) {
+                let peak = scale(Array(session.poses.values))
+                ForEach(session.poses.keys.sorted(), id: \.self) { key in
+                    if let group = session.poses[key] {
+                        bar(key, group, peak: peak)
+                    }
+                }
+            }
+        }
+    }
+
+    private var comparisonTitle: String {
+        let statistic = metric == .coverage ? "" : (p95 ? " · P95" : " · Median")
+        return eye.rawValue + " · " + metric.rawValue + statistic
+    }
+
+    private func scale(_ groups: [AccuracyReport.Group]) -> Double {
+        metric == .coverage ? 100 : groups.compactMap { $0.value(eye, metric, p95: p95) }.max() ?? 0
+    }
+
+    private func bar(_ title: String, _ group: AccuracyReport.Group, peak: Double) -> some View {
+        let value = group.value(eye, metric, p95: p95)
+        return VStack(alignment: .leading, spacing: 5) {
+            HStack {
+                Text(title)
+                Spacer()
+                Text("\(group.score(eye).frames) / \(group.eligibleFrames) frames").foregroundStyle(.secondary)
+                Text(metric.format(value)).monospacedDigit().bold()
+            }
+            if let value {
+                ProgressView(value: peak > 0 ? value / peak : 0).progressViewStyle(.linear)
+                    .accessibilityLabel(title).accessibilityValue(metric.format(value))
+            }
+        }.contentShape(Rectangle())
+    }
+
+    @ViewBuilder private func components(_ group: AccuracyReport.Group) -> some View {
+        let score = group.score(eye)
+        Text("\(eye.rawValue) · Median / P95").font(.headline)
+        if let bias = score.biasPx {
+            LabeledContent("Mean bias · X / Y", value: String(format: "%+.1f / %+.1f px", bias[0], bias[1]))
+        }
+        if let jitter = score.jitterPx {
+            jitterRow(jitter, metric: .screen)
+        }
+        if report.geometryMm != nil {
+            LabeledContent("Horizontal", value: AccuracyReport.Metric.direction.range(score.horizontalDeg))
+            LabeledContent("Vertical", value: AccuracyReport.Metric.direction.range(score.verticalDeg))
+            if eye != .binocular {
+                LabeledContent("Up", value: AccuracyReport.Metric.direction.range(score.verticalUpDeg))
+                LabeledContent("Down", value: AccuracyReport.Metric.direction.range(score.verticalDownDeg))
+            }
+            if let jitter = score.jitterDeg { jitterRow(jitter, metric: .direction) }
+        }
+        if report.instrument, let diagnostic = score.diagnostic {
+            Text("Half-budget diagnostics for this group").font(.headline)
+            ForEach(diagnostic.keys.sorted(), id: \.self) { key in
+                LabeledContent(key.replacing("_", with: " ").capitalized, value: diagnostic[key] ?? "")
+            }
+        }
+    }
+
+    private func jitterRow(_ jitter: AccuracyReport.Jitter, metric: AccuracyReport.Metric) -> some View {
+        VStack(alignment: .leading) {
+            Text("Within-fixation jitter · \(jitter.fixations) fixations").bold()
+            LabeledContent("Horizontal", value: metric.range(jitter.horizontal))
+            LabeledContent("Vertical", value: metric.range(jitter.vertical))
+        }
+    }
+}
+
+struct AccuracySummary: View {
+    let group: AccuracyReport.Group
+
+    var body: some View {
+        Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 8) {
+            GridRow {
+                Text("Eye")
+                Text("Frames")
+                Text("Screen · px")
+                Text("Direction · °")
+            }.font(.caption).foregroundStyle(.secondary)
+            ForEach(AccuracyReport.Eye.allCases, id: \.self) { eye in
+                let result = group.score(eye)
+                GridRow {
+                    Text(eye.rawValue).bold()
+                    Text("\(result.frames) / \(group.eligibleFrames)")
+                    Text(AccuracyReport.Metric.screen.range(result.screenPx))
+                    Text(AccuracyReport.Metric.direction.range(result.directionDeg))
+                }
+            }
+        }.monospacedDigit().help("Available / eligible frames. Errors show median / P95.")
+    }
+}
+
+extension AccuracyReport.Metric {
+    func range(_ stats: AccuracyReport.Stats?) -> String {
+        guard let stats else { return "Not measured" }
+        return String(format: "%.2f / %.2f", stats.median, stats.p95) + unit
+    }
+}

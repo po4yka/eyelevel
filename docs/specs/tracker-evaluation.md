@@ -64,3 +64,19 @@ Fit one affine map per eye before evaluation. Reject a shared fit day, duplicate
 Use the [fixation intervals](fixations.md). Report both eyes and the larger paired error, per session, position and instructed head pose. Include per-fixation paired results and a frame-weighted pooled report. Report signed pixel bias as estimate minus target. Report the population standard deviation within each fixation with at least two observations. Keep missing eyes and entire missed groups visible. Head poses are instructions. Use those groups to inspect sensitivity to head motion.
 
 Instrument mode compares each measured component with the half-budget rule in [REQUIREMENTS section 4.2](../REQUIREMENTS.md#42-rules). A result within budget is a diagnostic for that group only. Inspect each target and the unverified counts. Without measured geometry, angular components remain unmeasured. Tests: `test_instrument_components`, `test_multi_day`.
+
+## Requirement: inspect screen gaze in Accuracy
+
+### Scenario: find a large error or a missing measurement
+
+Open the gaze report in [Accuracy](workspace.md#scenario-inspect-independent-accuracy). Select one evaluation session. Use the display aspect ratio and the reported target positions. The origin is the upper left corner. Do not apply the display inset again. Select both eyes or one eye. With measured geometry, start with direction error in degrees and offer the horizontal and vertical components. Without geometry, start with screen error in pixels and omit the angular controls.
+
+Switch between median and P95. Color only the sampled positions from zero to the largest reported value for the selection. Mark missing measurements with a cross. The scale does not give a pass limit. For coverage, divide available frames by eligible frames and use the full percentage scale. A target with eligible frames and no estimate has zero coverage and no numeric error.
+
+Select a point or choose a target from the list. Sort measured errors from high to low and coverage from low to high. Show the reported median and P95 for each eye and the larger paired error. For one eye, add the signed mean pixel bias to the target to show the mean estimate. Show the paired fixations at that target with their indices, instructed poses and available counts. Tests: `AccuracyTests.mapAndMissingTargets`, `AccuracyTests.noGeometry` and manual map selection.
+
+### Scenario: compare sessions and poses
+
+Use the same metric and eye for the session and pose bars. Use one scale in each comparison. Select a session bar to change the map. Inspect the session bias and within-fixation jitter for each eye. For an instrument check, inspect the component diagnostics for the selected eye at the target, session and pooled levels. Show the frame-weighted pooled result directly from the report. Do not average group percentiles.
+
+Reject invalid coordinates, geometry, percentile order, overlapping fit and evaluation days or inconsistent group counts. Do not use a missing eye as evidence of a small error. Tests: `AccuracyTests.corruptReport`, `test_multi_day`, `test_instrument_components` and manual session comparison.
