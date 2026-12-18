@@ -21,12 +21,12 @@ struct WizardView: View {
             case .recording:
                 ProgressView(
                     wizard.setup.recordScreen
-                        ? "Recording and verifying camera and display… Press Esc in the target window to finish."
-                        : "Recording and verifying… Press Esc in the target window to finish."
+                        ? "Recording and verifying camera and display… Press P to pause capture or Esc to finish."
+                        : "Recording and verifying… Press P to pause capture or Esc to finish."
                 ).frame(maxHeight: .infinity)
             case .finished:
                 if let report = wizard.report, let folder = wizard.folder {
-                    RecordingResultView(report: report, folder: folder, workspace: workspace)
+                    RecordingResultView(report: report, folder: folder, workspace: workspace, model: model)
                 } else {
                     result
                 }
@@ -85,12 +85,21 @@ private struct SetupView: View {
                     Text("This creates a new session. Check the camera and conditions again.")
                 }
             }
+            if wizard.setup.collectionID != nil {
+                Text("Collection · \(wizard.setup.position) · \(wizard.setup.lighting) · \(wizard.setup.distance) mm")
+            }
+            if wizard.setup.requiredLens != nil {
+                Text("Select the original lens profile under Calibration and geometry to resume.")
+            }
             camera
             audio
             storage
             Section("Session conditions") {
-                TextField("Lighting", text: $wizard.setup.lighting, prompt: Text("Optional"))
-                TextField("Distance in mm", text: $wizard.setup.distance, prompt: Text("Measured, optional"))
+                Group {
+                    TextField("Camera position", text: $wizard.setup.position, prompt: Text("Front, above, left…"))
+                    TextField("Lighting", text: $wizard.setup.lighting, prompt: Text("Optional"))
+                    TextField("Distance in mm", text: $wizard.setup.distance, prompt: Text("Measured, optional"))
+                }.disabled(wizard.setup.collectionID != nil)
                 calibration
             }
             if model.isRunning || model.isChanging { Text("Stop the live stream before preview.") }
@@ -105,16 +114,32 @@ private struct SetupView: View {
         }.padding()
     }
 
+    @ViewBuilder private var restSettings: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { _ in
+            let budget = wizard.restBudget(minutes: wizard.setup.breakMinutes, now: hostSeconds())
+            if budget < wizard.setup.breakMinutes * 60 {
+                Text("Time until the next rest: \(budget) seconds").foregroundStyle(.orange)
+            }
+        }
+        Text(
+            "Rest for one minute between sessions to reset the reminder. Time in recent sessions counts toward the limit."
+        ).font(.caption)
+        Stepper(
+            "Pause capture for rest after \(wizard.setup.breakMinutes) min", value: $wizard.setup.breakMinutes,
+            in: 1...60)
+    }
+
     private var storage: some View {
         Section("Local storage") {
             Toggle("Record the entire main display with the camera", isOn: $wizard.setup.recordScreen)
             if wizard.setup.recordScreen {
                 Text(
-                    "Includes windows and notifications from startup through breaks. Close private content before you start."
+                    "Includes windows and notifications during Space prompts. P ends capture. Close private content before you start."
                 )
             }
-            Button("Choose data folder…") { select(folder: true) }
+            Button("Choose data folder…") { select(folder: true) }.disabled(wizard.setup.collectionID != nil)
             space
+            restSettings
             TextField("Time limit in seconds", text: $wizard.setup.seconds)
             if !wizard.setup.validDuration {
                 Label(
@@ -139,7 +164,9 @@ private struct SetupView: View {
             Toggle("System audio", isOn: $wizard.setup.systemAudio)
             Toggle("Default microphone", isOn: $wizard.setup.microphone)
             if !wizard.setup.sources.isEmpty {
-                Text("Audio includes breaks. Get consent from everyone whose voice you record.")
+                Text(
+                    "Audio continues during Space prompts and stops with P. Get consent from everyone whose voice you record."
+                )
             }
         }
     }
@@ -165,7 +192,9 @@ private struct SetupView: View {
                     Text("Selected camera unavailable").tag(wizard.setup.cameraID)
                 }
                 ForEach(model.cameras) { Text($0.name).tag($0.id) }
-            }.onChange(of: wizard.setup.cameraID) { wizard.setup.format = wizard.defaultFormat }
+            }.disabled(wizard.setup.collectionID != nil && !wizard.setup.cameraID.isEmpty).onChange(
+                of: wizard.setup.cameraID
+            ) { wizard.setup.format = wizard.defaultFormat }
             if wizard.formats.isEmpty {
                 Text("Select a camera with a supported HD or Full HD format.")
                 Button("Refresh cameras", action: model.refreshCameras)

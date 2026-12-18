@@ -71,6 +71,10 @@ def validate_metadata(raw: bytes, end: Record, first: Record) -> Record:
         raise ValueError("inconsistent camera metadata")
     if ("plannedTargets" in value) != (end["targetsSHA256"] != "none"):
         raise ValueError("inconsistent target plan")
+    if "position" in value:
+        position = value["position"]
+        if not isinstance(position, str) or not position.strip() or len(position.encode()) > 128:
+            raise ValueError("invalid camera position")
     if "screenCornersMM" in value:
         screen_point(value["screenCornersMM"], 0, 0)
     if "profile" in value:

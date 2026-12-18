@@ -31,6 +31,7 @@ struct PreviewEye: Sendable {
 struct PreviewFrame: Sendable {
     let image: CGImage
     let faces: Int
+    var head: HeadReading?
     var right: PreviewEye?
     var left: PreviewEye?
     let cadence: PreviewCadence
@@ -93,5 +94,60 @@ struct PreviewAnalysis {
         frame.right = PreviewEye(eyes[0], patch: a, reading: pair.right, image: image)
         frame.left = PreviewEye(eyes[1], patch: b, reading: pair.left, image: image)
         return frame
+    }
+}
+
+struct HeadReading: Sendable {
+    let yaw, pitch, roll: Double
+
+    init?(yaw: Double, pitch: Double, roll: Double) {
+        guard [yaw, pitch, roll].allSatisfy({ $0.isFinite && abs($0) <= 180 }) else { return nil }
+        self.yaw = yaw
+        self.pitch = pitch
+        self.roll = roll
+    }
+
+    var description: String {
+        String(format: "Yaw %.1f° · Pitch %.1f° · Roll %.1f°", yaw, pitch, roll)
+    }
+
+    /// Compare the movement axis with the instruction. The sign depends on the camera orientation.
+    func advice(for pose: ScenarioStep.Pose, relativeTo reference: Self?) -> String? {
+        let horizontal = abs(yaw - (reference?.yaw ?? 0))
+        let vertical = abs(pitch - (reference?.pitch ?? 0))
+        switch pose {
+        case .natural: return nil
+        case .level:
+            return max(horizontal, vertical, abs(roll - (reference?.roll ?? 0))) > 15
+                ? "Check the neutral head position." : nil
+        case .left, .right: return horizontal < 5 || horizontal < vertical ? "Check the horizontal turn." : nil
+        case .up, .down: return vertical < 5 || vertical < horizontal ? "Check the vertical tilt." : nil
+        }
+    }
+}
+
+extension PreviewAnalysis {
+    mutating func inspect(_ frame: PreviewFrame, faces: [FaceObservation]) -> PreviewFrame {
+        var value = frame
+        let size = CGSize(width: frame.image.width, height: frame.image.height)
+        let eyes = [faces.first?.landmarks?.rightEye, faces.first?.landmarks?.leftEye].compactMap {
+            $0?.pointsInImageCoordinates(size, origin: .upperLeft)
+        }
+        if faces.count == 1, let face = faces.first {
+            value.head = HeadReading(
+                yaw: face.yaw.converted(to: .degrees).value,
+                pitch: face.pitch.converted(to: .degrees).value,
+                roll: face.roll.converted(to: .degrees).value)
+        }
+        return analyze(value, contours: eyes)
+    }
+}
+
+extension PreviewFrame {
+    var exposure: String? {
+        guard let a = left?.quality.signal, let b = right?.quality.signal else { return nil }
+        return String(
+            format: "Eye brightness %.0f / %.0f of 255 · Detail %.1f / %.1f · Clipped dark %.1f%% · Bright %.1f%%",
+            a.mean, b.mean, a.detail, b.detail, max(a.dark, b.dark) * 100, max(a.bright, b.bright) * 100)
     }
 }

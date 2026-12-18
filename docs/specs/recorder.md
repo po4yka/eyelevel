@@ -254,7 +254,9 @@ Use `--measure <seconds> --source replay --stream <stream directory> --output lo
 
 In `RecordingIntegrityTests.boundCameraMetadata`, check that the camera key is the lowercase SHA-256 of the UTF-8 device selector. Keep the selector out of the metadata. Check the effect state, layout and session. Reject a change or removal of the camera file. In `test_moved_camera_and_catalog_tamper`, move the stream and retain the key.
 
-The host accepts optional `--lighting <description>`, `--distance-mm <positive eye-to-screen distance>` and `--zoom-setting <setting>`. Treat these as user observations. The default zoom is unknown. For a measured lens, follow [camera calibration](camera-calibration.md). The profile text is part of the recording. Check the device and zoom before capture, the active format at startup and the delivered frame layout and effects before completion. With targets, the native host accepts `--screen-corners-mm` as one comma-separated list of nine values in the order in [fixations](fixations.md).
+The host accepts optional `--camera-position <description>`, `--lighting <description>`, `--distance-mm <positive eye-to-screen distance>` and `--zoom-setting <setting>`. Treat these as user observations. The default zoom is unknown. For a measured lens, follow [camera calibration](camera-calibration.md). The profile text is part of the recording. Check the device and zoom before capture, the active format at startup and the delivered frame layout and effects before completion. With targets, the native host accepts `--screen-corners-mm` as one comma-separated list of nine values in the order in [fixations](fixations.md).
+
+The [recording program](recording-program.md) passes its profile UUID with `--collection-id`. Store it as `collectionID` with the operator label `position` in camera.json. A capture pause also stores `remainingSeconds` in the camera metadata and report. Include these fields in the existing metadata and index checks. Test: `CollectionProgramTests.resumeAfterRestart`.
 
 #### Scenario: finish a guided recording
 

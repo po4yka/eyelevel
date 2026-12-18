@@ -26,6 +26,9 @@ struct RecordingContext {
     let seconds: Double
     var plannedTargets: Int?
     var screenCornersMM: [Double]?
+    var remainingSeconds: Int?
+    var position: String?
+    var collectionID: UUID?
     var lighting: String?
     var distanceMM: Double?
     var zoom = "unknown"
@@ -52,6 +55,13 @@ struct RecordingContext {
                 !value.hasPrefix("--"), !value.isEmpty, value.utf8.count <= 128
             else { throw RecorderError.file("invalid \(flag)") }
             return value
+        }
+        position = try option("--camera-position")
+        if let key = try option("--collection-id") {
+            guard let id = UUID(uuidString: key), plannedTargets != nil else {
+                throw RecorderError.file("Invalid collection identifier.")
+            }
+            collectionID = id
         }
         lighting = try option("--lighting")
         zoom = try option("--zoom-setting") ?? zoom
@@ -92,6 +102,9 @@ struct CameraMetadata: Codable, Sendable {
     let plannedTargets: Int?
     let planVersion: Int?
     let screenCornersMM: [Double]?
+    let remainingSeconds: Int?
+    let position: String?
+    let collectionID: UUID?
     let lighting: String?
     let distanceMM: Double?
     let profile: String?
@@ -118,6 +131,9 @@ struct CameraMetadata: Codable, Sendable {
         plannedTargets = context.plannedTargets
         planVersion = plannedTargets == nil ? nil : 1
         screenCornersMM = context.screenCornersMM
+        remainingSeconds = context.remainingSeconds
+        position = context.position
+        collectionID = context.collectionID
         lighting = context.lighting
         distanceMM = context.distanceMM
         profile = context.profile
@@ -156,6 +172,7 @@ struct CameraMetadata: Codable, Sendable {
         guard version == 1, sessionID == session, mode.cameraKey.count == 64, !mode.configuration.isEmpty,
             let first, first.planes[0].width == mode.width, first.planes[0].height == mode.height,
             first.pixelFormat == mode.pixelFormat, first.effects == mode.effects,
+            (0...86400).contains(remainingSeconds ?? 0), Double(remainingSeconds ?? 0) <= requestedSeconds,
             targets == (plannedTargets != nil), (distanceMM ?? 1) > 0
         else { throw RecorderError.file("inconsistent camera metadata") }
         if audio != nil && !hostClock { throw RecorderError.file("Audio requires host timestamps.") }

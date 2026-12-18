@@ -94,6 +94,21 @@ final class RecordingWindow: @unchecked Sendable {
     private var cutoff: Double
     var deadline: Double { lock.withLock { cutoff } }
 
+    enum PauseAction { case wait, close, fail }
+
+    func pauseAction(request: Double, now: Double, lastFrame: Double?, onset: Double?) -> PauseAction {
+        if let lastFrame, lastFrame >= (onset ?? start) { return .close }
+        return now - request > 1 || !contains(now) ? .fail : .wait
+    }
+
+    func pause(at time: Double) -> Int {
+        lock.withLock {
+            let remaining = max(0, cutoff - max(time, start))
+            cutoff = min(cutoff, time)
+            return Int(remaining.rounded(.down))
+        }
+    }
+
     func stop(at time: Double) {
         lock.withLock { cutoff = min(cutoff, time) }
     }

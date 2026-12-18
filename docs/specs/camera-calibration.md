@@ -2,6 +2,8 @@
 
 ## Intent
 
+The optional camera position label in [recording metadata](recorder.md) describes the placement. A label cannot supply a lens profile or measured screen corners. Check both after a move.
+
 Measure one lens in the pixel grid of one [recorded camera mode](recorder.md#format). Use the same profile in the player and in Training. Keep recordings, marks and profiles under local `data/`.
 
 The [display recording](screen-recording.md) in camera metadata is separate from the lens profile. Use only camera frames for lens measurements.

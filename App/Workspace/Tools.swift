@@ -6,6 +6,7 @@ struct RecordPlan: View {
 
     var body: some View {
         Form {
+            CollectionLauncher(workspace: workspace, model: model)
             options
             if !workspace.wizard.hasConfiguration, let next = workspace.recommendation,
                 next.scenario == workspace.plan.name
@@ -68,7 +69,10 @@ struct RecordPlan: View {
 
     @ViewBuilder private var options: some View {
         Section("Single-camera session") {
-            if let steps = workspace.plan.sourceSteps {
+            if workspace.wizard.setup.collectionID != nil {
+                Text("Collection · \(workspace.plan.name.title) · \(workspace.plan.split)")
+                Text("Discard this draft to change the scenario. Saved progress stays in the library.")
+            } else if let steps = workspace.plan.sourceSteps {
                 LabeledContent(
                     "Repeat",
                     value: "\(steps.count) selected steps · \(workspace.plan.name.title) · \(workspace.plan.split)")

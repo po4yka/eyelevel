@@ -1,0 +1,176 @@
+import CoreMedia
+import Foundation
+import Testing
+
+struct CollectionProgramTests {
+    private let selector = "program camera"
+
+    private func localRoot() throws -> URL {
+        let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
+            .appendingPathComponent(UUID().uuidString).appendingPathComponent("data")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        return root
+    }
+
+    @Test func persistAndValidateProgram() throws {
+        let root = try localRoot()
+        defer { try? FileManager.default.removeItem(at: root.deletingLastPathComponent()) }
+        var program = CollectionProgram(profiles: CollectionProfile.starter(camera: CameraModeKey.key(selector)))
+        try program.save(root, replacing: .init())
+        let loaded = try CollectionProgram.load(root)
+        #expect(loaded == program)
+        let tasks = try loaded.tasks([])
+        #expect(tasks.count == 32 && tasks.allSatisfy { $0.completed == 0 })
+        #expect(tasks[1].poses.count == 5 && tasks[1].remaining.count == 45)
+        #expect(throws: RecorderError.self) { try program.save(root, replacing: .init()) }
+        program.profiles[0].split = "test"
+        #expect(throws: RecorderError.self) { try program.save(root, replacing: loaded) }
+        #expect(try CollectionProgram.load(root) == loaded)
+        let path = root.appendingPathComponent("collection.json")
+        try FileManager.default.removeItem(at: path)
+        try FileManager.default.createSymbolicLink(at: path, withDestinationURL: root)
+        #expect(throws: (any Error).self) { try CollectionProgram.load(root) }
+    }
+
+    @Test @MainActor func resumeAfterRestart() throws {
+        let root = try localRoot()
+        defer { try? FileManager.default.removeItem(at: root.deletingLastPathComponent()) }
+        let profile = CollectionProfile(camera: CameraModeKey.key(selector), scenarios: [.pilot, .head])
+        try CollectionProgram(profiles: [profile]).save(root, replacing: .init())
+        try segment(root, profile: profile, index: 0)
+        try segment(root, profile: profile, index: 2)
+        let saved = try CollectionProgram.load(root)
+        let rows = try LibrarySession.scan(root)
+        #expect(rows.count == 2)
+        let tasks = try saved.tasks(rows + rows)
+        #expect(tasks[0].remaining == [1, 3, 4, 5, 6, 7, 8])
+        #expect(tasks[1].completed == 0)
+        let wizard = RecordingWizard()
+        wizard.prepareCollection(tasks[0], root: root, cameraID: "", minutes: 5)
+        #expect(!wizard.hasDraft)
+        wizard.setup.prepareRepeat(tasks[0].remaining, remaining: tasks[0].remainingSeconds)
+        #expect(wizard.setup.seconds == "45" && wizard.setup.sources.isEmpty && !wizard.setup.recordScreen)
+        var rejected = rows
+        rejected[0].status = .invalid
+        #expect(try saved.tasks(rejected)[0].completed == 1)
+        var changed = saved
+        changed.profiles[0].position = "above"
+        #expect(try changed.tasks(rows)[0].completed == 0)
+        changed.profiles[0] = profile
+        changed.profiles[0].lighting = "lamp"
+        #expect(try changed.tasks(rows)[0].completed == 0)
+    }
+
+    @Test func missingFaceDoesNotChangeCoverage() async throws {
+        let root = try localRoot()
+        defer { try? FileManager.default.removeItem(at: root.deletingLastPathComponent()) }
+        let profile = CollectionProfile(camera: CameraModeKey.key(selector), scenarios: [.pilot])
+        try segment(root, profile: profile, index: 2)
+        let row = try #require(try LibrarySession.scan(root).first)
+        let detail = try SessionDetail.load(row.id)
+        let report = try #require(detail.report)
+        let samples = try await ConditionSample.inspect(report, stream: detail.stream)
+        #expect(samples.count == 1 && samples.first?.id == 2)
+        #expect(samples.first?.head == nil && samples.first?.issue != nil)
+        let program = CollectionProgram(profiles: [profile])
+        #expect(try program.tasks(LibrarySession.scan(root))[0].completed == 1)
+    }
+
+    @Test func separateSetupsAndRespectSplit() throws {
+        let root = try localRoot()
+        defer { try? FileManager.default.removeItem(at: root.deletingLastPathComponent()) }
+        let profile = CollectionProfile(camera: CameraModeKey.key(selector), scenarios: [.pilot, .head])
+        try segment(root, profile: profile, index: 0)
+        try segment(root, profile: profile, index: 3, mode: "other format")
+        let tasks = try CollectionProgram(profiles: [profile]).tasks(LibrarySession.scan(root))
+        #expect(tasks[0].setupCount == 2 && tasks[0].completed == 1)
+        #expect(tasks[0].counts(pose: "level")?.done == 1)
+        #expect(tasks[0].counts(pose: "left") == nil)
+        #expect(tasks[1].counts(pose: "left")?.total == 9)
+        #expect(CollectionProgram.next(in: tasks, split: "validation") == nil)
+        #expect(CollectionProgram.next(in: tasks, split: "train")?.id == tasks[0].id)
+    }
+
+    private func segment(_ root: URL, profile: CollectionProfile, index: Int, mode: String = "hd") throws {
+        var setup = RecordingSetup(
+            plan: SessionPlan(name: .pilot, sourceSteps: [index]), cameraID: selector,
+            format: "1280x720:1", root: root, customSeconds: "60")
+        setup.lighting = profile.lighting
+        setup.position = profile.position
+        setup.distance = String(profile.distance)
+        setup.collectionID = profile.id
+        let folder = try setup.prepareFolder()
+        let plan = try #require(setup.plan.scenario)
+        let session = folder.appendingPathComponent("time")
+        let stream = session.appendingPathComponent("camera")
+        let writer = try FrameStreamWriter(directory: stream)
+        let buffer = try LocalBuffers(size: .hd).take()
+        try SyntheticSource.paint(buffer, token: 12)
+        for tick in 30...45 {
+            try writer.append(
+                buffer, time: CMTime(value: Int64(tick), timescale: 30),
+                hostSeconds: Double(tick) / 30, effects: [:])
+        }
+        let header = TargetSession(
+            sessionID: writer.sessionID, scenario: plan, displayName: "Test", widthPoints: 100,
+            heightPoints: 100, topInsetPoints: 0, widthPixels: 200, heightPixels: 200, widthMillimeters: 100,
+            heightMillimeters: 100, symbolPoints: 28, captureTimestampsOnHostClock: true)
+        let log = try TargetLog(directory: session, session: header)
+        let target = plan.steps[0].target
+        try log.append(TargetEvent(kind: .shown, hostSeconds: 1, target: target).testPresentation())
+        try log.append(
+            TargetEvent(kind: .answered, hostSeconds: 1.45, target: target, answer: target.orientation)
+                .testPresentation())
+        var context = RecordingContext(
+            selector: selector, configuration: mode, hostClock: true,
+            started: Date().formatted(Date.ISO8601FormatStyle(timeZone: .current)), seconds: 60, plannedTargets: 1)
+        try context.configure(setup.launch(folder: folder, day: GuidedCatalog.today))
+        context.remainingSeconds = 45
+        try writer.close(targetsSHA256: log.close(), context: context)
+        let report = try RecordingReport.verify(stream, plan: plan, folder: folder)
+        try GuidedCatalog.finish(report, stream: stream, scenario: plan, day: GuidedCatalog.today)
+    }
+
+    @Test @MainActor func clockAndRest() {
+        let window = RecordingWindow(start: 20, seconds: 90)
+        #expect(window.pause(at: 35.2) == 74)
+        #expect(!window.contains(35.2) && !window.contains(90))
+        window.stop(at: 108)
+        #expect(window.deadline == 35.2)
+        let wizard = RecordingWizard()
+        wizard.noteCapture(seconds: 47, minutes: 1, budget: 60, now: 100)
+        #expect(wizard.restBudget(minutes: 1, now: 110) == 13)
+        wizard.noteCapture(seconds: 13, minutes: 1, budget: 13, now: 123)
+        #expect(wizard.restBudget(minutes: 1, now: 180) == 0)
+        #expect(wizard.restBudget(minutes: 1, now: 183) == 60)
+    }
+
+    @Test func waitForFrameBeforePause() {
+        let window = RecordingWindow(start: 10, seconds: 30)
+        #expect(window.pauseAction(request: 12, now: 12.01, lastFrame: nil, onset: nil) == .wait)
+        #expect(window.pauseAction(request: 12, now: 12.01, lastFrame: 11.99, onset: 12) == .wait)
+        #expect(window.pauseAction(request: 12, now: 12.05, lastFrame: 12, onset: 12) == .close)
+        #expect(window.pauseAction(request: 12, now: 13.1, lastFrame: 11.99, onset: 12) == .fail)
+    }
+
+    @Test func restSuggestionUsesAnswersOnly() {
+        let outcomes: [RecordingReport.Outcome] = [.correct, .wrong, .timeout, .correct, .wrong, .missing, .completed]
+        let visits = outcomes.enumerated().map { index, value in
+            RecordingReport.Visit(sourceIndex: index, outcome: value, correctAnswer: value == .correct)
+        }
+        #expect(RecordingReport.restSuggested(visits))
+        #expect(!RecordingReport.restSuggested(Array(visits.dropFirst())))
+        #expect(!RecordingReport.restSuggested(visits + Array(repeating: visits[0], count: 5)))
+    }
+
+    @Test func headAxesAndMissingReadings() throws {
+        let level = try #require(HeadReading(yaw: 22, pitch: 10, roll: 3))
+        let turn = try #require(HeadReading(yaw: 40, pitch: 10, roll: 4))
+        let tilt = try #require(HeadReading(yaw: 20, pitch: -6, roll: 4))
+        #expect(level.advice(for: .level, relativeTo: level) == nil)
+        #expect(turn.advice(for: .left, relativeTo: level) == nil)
+        #expect(turn.advice(for: .down, relativeTo: level) != nil)
+        #expect(tilt.advice(for: .down, relativeTo: level) == nil)
+        #expect(HeadReading(yaw: .nan, pitch: 10, roll: 0) == nil)
+    }
+}

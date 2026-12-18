@@ -18,6 +18,8 @@ final class RecordingSink: @unchecked Sendable {
     private(set) var arrivals: (first: Double, last: Double)?
     /// The first error. The recording does not continue after it.
     private let lock = NSLock()
+    private var lastPresentation: Double?
+    var latestFrameTime: Double? { lock.withLock { lastPresentation } }
     private var storageError: Error?
     var error: Error? { lock.withLock { storageError } }
 
@@ -118,6 +120,7 @@ final class RecordingSink: @unchecked Sendable {
                     try RecordingSpace.check(directory, required: RecordingSpace.reserve)
                 }
                 try writer.append(input)
+                lock.withLock { lastPresentation = time.seconds }
                 if writer.frames == 30 || writer.frames.isMultiple(of: 1800) {
                     try writer.checkpoint(in: directory)
                 }

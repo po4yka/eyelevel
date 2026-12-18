@@ -17,6 +17,7 @@ struct LibrarySession: Identifiable {
     let problem: String?
     var verificationFailure: String?
     var hasScreen = false
+    var contribution: CollectionContribution?
 
     struct Filter {
         var text = ""
@@ -73,6 +74,7 @@ struct LibrarySession: Identifiable {
 struct SessionDetail {
     let folder, stream: URL
     let metadata: CameraMetadata
+    let display: TargetSession
     let plan: RecordingScenario?
     let report: RecordingReport?
     let split: String
@@ -92,7 +94,8 @@ struct SessionDetail {
             id: folder, started: metadata.started, split: split,
             scenario: plan?.name.rawValue ?? "fixations", camera: metadata.mode.cameraKey,
             lighting: metadata.lighting ?? "", status: status, frames: report?.frames,
-            missing: report?.missing.count, bytes: bytes, problem: issue, hasScreen: metadata.screen != nil)
+            missing: report?.missing.count, bytes: bytes, problem: issue, hasScreen: metadata.screen != nil,
+            contribution: CollectionContribution(self))
     }
 
     static func load(_ folder: URL) throws -> Self {
@@ -126,7 +129,8 @@ struct SessionDetail {
         try entry.check(metadata, header: header)
         let result = snapshot(folder, session: session, header: header, entry: entry)
         return Self(
-            folder: folder, stream: stream, metadata: metadata, plan: header.scenario, report: result.0,
+            folder: folder, stream: stream, metadata: metadata, display: header, plan: header.scenario,
+            report: result.0,
             split: entry.split, bytes: frames, issue: result.1)
     }
 

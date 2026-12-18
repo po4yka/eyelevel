@@ -6,7 +6,7 @@ Record system audio and the default microphone on the camera clock. Keep the two
 
 ## Invariants
 
-- Start with both sources off. Preview stores no sound. Record only the selected sources, including startup and breaks. A microphone can also pick up sound from speakers.
+- Start with both sources off. Preview stores no sound. Record only the selected sources, including startup and Space prompts. A [capture pause](recording-program.md#requirement-take-a-break) closes the audio tracks. A microphone can also pick up sound from speakers.
 - Keep all samples and exports in local [data storage](../DATA_AND_TRAINING.md#1-privacy-rules). Do not send audio to training, the virtual camera or a service.
 - Use the camera host clock. Never align samples by callback order or by the nominal camera rate. Reserve space on the bounded recording queue before copying each block.
 - Bind each file to the camera index through the audio list in camera.json. Each source can occur only once.

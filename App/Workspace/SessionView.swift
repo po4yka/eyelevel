@@ -28,7 +28,7 @@ struct SessionView: View {
             Divider()
             if let detail {
                 if showingReport, let report = detail.report {
-                    RecordingSummary(report: report, saved: true)
+                    RecordingSummary(report: report, saved: true, stream: detail.stream)
                 } else {
                     information(detail)
                 }
@@ -60,6 +60,7 @@ struct SessionView: View {
                 LabeledContent("Session", value: meta.sessionID.uuidString)
                 LabeledContent(
                     "Frame data", value: ByteCountFormatter.string(fromByteCount: item.bytes, countStyle: .file))
+                if let left = item.metadata.remainingSeconds { LabeledContent("Paused", value: "\(left) seconds left") }
                 if let plan = item.plan {
                     LabeledContent(
                         "Plan", value: "\(plan.steps.count) steps · seed \(plan.seed) · \(plan.rounds) rounds")
@@ -84,6 +85,7 @@ struct SessionView: View {
             LabeledContent("Camera key", value: meta.mode.cameraKey).lineLimit(1).truncationMode(.middle)
             LabeledContent("Format", value: "\(meta.mode.width) × \(meta.mode.height) · \(meta.mode.configuration)")
             LabeledContent("Rate", value: meta.presentationFPS.map { String(format: "%.2f fps", $0) } ?? "Not measured")
+            LabeledContent("Camera position", value: meta.position ?? "Unknown")
             LabeledContent("Lighting", value: meta.lighting ?? "Unknown")
             LabeledContent("Distance", value: meta.distanceMM.map { "\($0) mm" } ?? "Unknown")
             LabeledContent("Lens profile", value: meta.profile == nil ? "Absent" : "Included")
@@ -109,8 +111,10 @@ struct SessionView: View {
                 Button("Repeat plan") { repeatPlan(plan, item: item, steps: plan.sourceSteps) }
                     .disabled(workspace.wizard.busy || verifying)
                 if problem == nil, let missed = item.report?.missing, !missed.isEmpty {
-                    Button("Repeat missing") { repeatPlan(plan, item: item, steps: missed) }
-                        .buttonStyle(.borderedProminent).disabled(workspace.wizard.busy || verifying)
+                    Button(item.metadata.remainingSeconds == nil ? "Repeat missing" : "Resume capture…") {
+                        repeatPlan(plan, item: item, steps: missed)
+                    }
+                    .buttonStyle(.borderedProminent).disabled(workspace.wizard.busy || verifying)
                 }
             }
         }.padding()
@@ -147,6 +151,11 @@ struct SessionView: View {
         let camera = model.cameras.first { CameraModeKey.key($0.id) == item.metadata.mode.cameraKey }
         wizard.configure(selection, cameraID: camera?.id ?? "", next: nil)
         wizard.setup.root = workspace.library.root
+        if steps != nil, steps == item.report?.missing {
+            wizard.setup.customSeconds = item.metadata.remainingSeconds.map { String($0) }
+        }
+        wizard.setup.position = item.metadata.position ?? ""
+        wizard.setup.collectionID = camera == nil ? nil : item.metadata.collectionID
         wizard.setup.lighting = item.metadata.lighting ?? ""
         wizard.setup.distance = item.metadata.distanceMM.map { String($0) } ?? ""
         wizard.problem =

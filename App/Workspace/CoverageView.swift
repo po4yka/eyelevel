@@ -95,6 +95,7 @@ struct CoverageView: View {
                 }
             }
             if let key = device.setup, let config = device.configuration {
+                if let position = config.position { LabeledContent("Camera position", value: position) }
                 Text(
                     "Setup \(key.prefix(10)) · Zoom \(config.zoom) · Lens profile \(config.calibrated ? "present" : "absent") · Screen \(config.screenMeasured ? "measured" : "unmeasured")"
                 )
@@ -233,6 +234,7 @@ struct CoverageView: View {
             guard workspace.allowNewPlan() else { return }
             wizard.configure(plan, cameraID: item.camera == nil ? model.cameraID : camera?.id ?? "", next: item)
             if let config = device.configuration, camera != nil {
+                wizard.setup.position = config.position ?? ""
                 let format = config.mode.split(separator: ",").first.map(String.init) ?? ""
                 let selector = format.replacingOccurrences(of: "active ", with: "")
                 wizard.setup.format = wizard.formats.contains(selector) ? selector : ""

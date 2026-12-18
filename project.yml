@@ -27,7 +27,7 @@ targets:
   RenderTests:
     type: bundle.unit-test
     platform: macOS
-    sources: [App/Workspace/Exports, App/Wizard/PreviewAnalysis.swift, App/Wizard/CameraPreview.swift, App/Wizard/RecordingSetup.swift, App/Wizard/RecordingWizard.swift, App/Workspace/WorkspaceData.swift, App/Workspace/AccuracyReport.swift, App/Workspace/GazeCalibration.swift, App/Workspace/LiveGaze.swift, App/Workspace/LiveGazeMonitor.swift, App/Timings.swift, App/PowerEvents.swift, App/Passthrough.swift, App/ProxyStage.swift, App/ProxyContract.swift, Avatar, Benchmarks, Capture, Recorder, Render, Runtime, Shared, Tests/AvatarTests, Tests/BenchmarksTests, Tests/RecorderTests, Tests/RenderTests, Tests/RuntimeTests]
+    sources: [App/Workspace/Exports, App/Wizard/PreviewAnalysis.swift, App/Wizard/CameraPreview.swift, App/Wizard/ConditionReview.swift, App/Wizard/RecordingSetup.swift, App/Wizard/RecordingWizard.swift, App/Workspace/WorkspaceData.swift, App/Workspace/AccuracyReport.swift, App/Workspace/GazeCalibration.swift, App/Workspace/LiveGaze.swift, App/Workspace/LiveGazeMonitor.swift, App/Timings.swift, App/PowerEvents.swift, App/Passthrough.swift, App/ProxyStage.swift, App/ProxyContract.swift, Avatar, Benchmarks, Capture, Recorder, Render, Runtime, Shared, Tests/AvatarTests, Tests/BenchmarksTests, Tests/RecorderTests, Tests/RenderTests, Tests/RuntimeTests]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.po4yka.eyelevel.render-tests

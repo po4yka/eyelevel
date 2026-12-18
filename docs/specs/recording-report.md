@@ -26,7 +26,7 @@ Write recording-report.json once beside the wizard catalog. For a direct recordi
 
 #### Scenario: inspect an incomplete session
 
-Show the duration between frame timestamps, frame count, rate, gaps, drops, changes and display delay. Show missing steps first. Include the task, pose, applicable screen position, outcome and frame counts. Use the default [coverage](coverage.md) rules. Count from confirmed onset up to but excluding the stop decision. A correct answer can have no frames after the settling interval. A timed task needs frames near both ends. Tests: `RecordingReportTests.fixationBoundaries`, `RecordingReportTests.timedEdges`.
+After a capture pause, show the remaining seconds and offer Resume capture for unfinished steps. Select optional sources again. Show the duration between frame timestamps, frame count, rate, gaps, drops, changes and display delay. Show missing steps first. Include the task, pose, applicable screen position, outcome and frame counts. Use the default [coverage](coverage.md) rules. Count from confirmed onset up to but excluding the stop decision. A correct answer can have no frames after the settling interval. A timed task needs frames near both ends. Tests: `RecordingReportTests.fixationBoundaries`, `RecordingReportTests.timedEdges`.
 
 ## Requirement: act on the result
 

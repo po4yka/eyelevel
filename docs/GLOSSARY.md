@@ -4,6 +4,9 @@ Use each term with one meaning only. Add a term here before you use it in a seco
 
 | Term | Meaning |
 |---|---|
+| Recording program | A local list of collection profiles and the recording scenarios for each profile |
+| Collection profile | The camera key, camera position, lighting, distance, split, seed and scenarios that the operator selects for a series of sessions |
+| Capture pause | A stop that closes and verifies a session. The next session continues the unfinished steps with a new clock interval |
 | Recording scenario | An ordered set of instructions for one camera session. A block contains steps with the same instruction and head pose |
 | Gaze target | The 3D point, in camera coordinates, that the output eyes must look at. The default gaze target is the camera target |
 | Camera target | The gaze target at the camera lens center, with the target offset applied to the direction |

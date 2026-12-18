@@ -41,13 +41,13 @@ Use the time estimate from Coverage for its full plan. When the plan changes, ca
 
 #### Scenario: replace or discard a draft
 
-Keep the draft in memory until the operator quits, finishes the recording or discards the draft. Ask before replacing it from Sessions, Coverage or gaze calibration. Keep draft is the default. Discard draft restores the default plan. New session keeps the base plan without repeat indices. Both actions keep the local data folder and clear the other camera setup fields. Start each new recording plan and repeat with display, system audio and microphone off. Tests: `RecordingDraftTests.discardRestoresInitialPlan`, `RecordingDraftTests.backPreservesDraft`, `RecordingDraftTests.repeatKeepsSubsetAndRequiresConsent` and a manual check of both confirmation choices.
+Keep the draft in memory until the operator quits, finishes the recording or discards the draft. Ask before replacing it from Sessions, Coverage, the [recording program](recording-program.md) or gaze calibration. Store the program and its progress separately from this draft. Keep draft is the default. Discard draft restores the default plan. New session keeps the base plan without repeat indices. Both actions keep the local data folder and clear the other camera setup fields. Start each new recording plan and repeat with display, system audio and microphone off. Tests: `RecordingDraftTests.discardRestoresInitialPlan`, `RecordingDraftTests.backPreservesDraft`, `RecordingDraftTests.repeatKeepsSubsetAndRequiresConsent` and a manual check of both confirmation choices.
 
 ## Requirement: check the image before recording
 
 #### Scenario: inspect the camera
 
-Select Start camera preview. Inspect the unmirrored frame and both eye crops. Check the face count, eye widths in pixels, iris states, light, detail, active effects, presentation rate and gaps. A slow analysis step skips old samples. Calculate cadence from all camera timestamps. A drop or a broken interval resets the rate window. Tests: `WizardTests.newestFrameAndCadence`, `WizardTests.diagnostics`.
+Select Start camera preview. Check the estimated yaw, pitch and roll. Review eye brightness, dark and bright pixel fractions, detail and the difference between eyes. Treat the estimates as guidance. Inspect the unmirrored frame and both eye crops. Check the face count, eye widths in pixels, iris states, light, detail, active effects, presentation rate and gaps. A slow analysis step skips old samples. Calculate cadence from all camera timestamps. A drop or a broken interval resets the rate window. Tests: `WizardTests.newestFrameAndCadence`, `WizardTests.diagnostics`.
 
 The initial heuristics require one face, two measurable eye regions with usable contrast and exposure, no Center Stage and a stable rate. Require 31 consecutive timestamps within the recorder gap limit and a mean rate within 1 fps of 30 fps. Reject a sample one second old or older. Warn about weak iris evidence, possible blur and an eye brightness difference above 42 luma levels. These warnings permit capture. Test: `WizardTests.diagnostics`.
 

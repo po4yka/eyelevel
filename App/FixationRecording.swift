@@ -39,6 +39,9 @@ private final class FixationController: NSObject, NSApplicationDelegate {
     private var gate = PresentationGate()
     private var closing = false
     private var stoppedEarly = false
+    private var pauseRequest: Double?
+    private var lastOnset: Double?
+    private var restDeadline: Double?
     private var warming: Double?
     private let window: NSWindow
     private var activity: NSObjectProtocol?
@@ -90,6 +93,14 @@ private final class FixationController: NSObject, NSApplicationDelegate {
         window.level = .screenSaver
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         window.contentView = view
+        if let run, session.scenario != nil, CommandLine.arguments.contains("--session-day") {
+            view.onPause = { [weak self] in self?.pauseCapture() }
+            if let value = ProcessInfo.processInfo.environment["EYELEVEL_REST_SECONDS"],
+                let seconds = Int(value), (1...3600).contains(seconds)
+            {
+                restDeadline = run.window.start + Double(seconds)
+            }
+        }
         view.onSpace = { [weak self] in self?.space() }
         view.onKey = { [weak self] in self?.key($0, at: $1) }
     }
@@ -154,10 +165,17 @@ private final class FixationController: NSObject, NSApplicationDelegate {
             end(failure: "The fixation window changed.")
         }
         let now = hostSeconds()
+        if let restDeadline, now >= restDeadline, !closing, !session.isFinished {
+            pauseCapture()
+        }
         if let started = warming ?? gate.pending?.requested {
             if now - started > TargetTiming.limit { end(failure: "No display confirmation.") }
             if !window.isKeyWindow { gate.interrupt() }
             if !interval.contains(now) { closing = true }
+            return
+        }
+        if let requested = pauseRequest, !closing, let run {
+            finishPause(run, requested: requested, now: now)
             return
         }
         if closing || session.isFinished {
@@ -189,7 +207,7 @@ private final class FixationController: NSObject, NSApplicationDelegate {
     }
 
     private func space() {
-        guard !closing, warming == nil, window.isKeyWindow, session.scenario != nil else { return }
+        guard !closing, pauseRequest == nil, warming == nil, window.isKeyWindow, session.scenario != nil else { return }
         if view.guide.isHidden {
             session.pauseAfterStep()
         } else {
@@ -203,7 +221,7 @@ private final class FixationController: NSObject, NSApplicationDelegate {
             requestEnd()
             return
         }
-        guard !closing, warming == nil, window.isKeyWindow else { return }
+        guard !closing, pauseRequest == nil, warming == nil, window.isKeyWindow else { return }
         if gate.pending != nil {
             gate.key(orientation, at: time)
             return
@@ -228,6 +246,7 @@ private final class FixationController: NSObject, NSApplicationDelegate {
         let now = hostSeconds()
         do {
             let event = try gate.confirm(submission, at: time, received: now)
+            if event.kind == .shown { lastOnset = time }
             session.presented(event, at: time)
             try log?.append(event)
         } catch { end(failure: error.localizedDescription) }
@@ -272,4 +291,24 @@ private final class FixationController: NSObject, NSApplicationDelegate {
 /// A window without a title bar does not accept keys by default.
 private final class KeyWindow: NSWindow {
     override var canBecomeKey: Bool { true }
+}
+
+extension FixationController {
+    private func pauseCapture() {
+        guard !closing, !session.isFinished, run != nil, pauseRequest == nil else { return }
+        pauseRequest = hostSeconds()
+    }
+
+    private func finishPause(_ run: RecordingRun, requested: Double, now: Double) {
+        // Do not close the segment between a target onset and its first camera frame.
+        switch interval.pauseAction(request: requested, now: now, lastFrame: run.lastFrameTime, onset: lastOnset) {
+        case .wait: return
+        case .close:
+            run.pause(at: now)
+            requestEnd()
+        case .fail:
+            end(failure: "Cannot pause without a frame for the current target.")
+        }
+    }
+
 }

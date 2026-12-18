@@ -80,14 +80,10 @@ enum CameraPreview {
             let image = try render(sample.buffer, size: mode.size, context: context)
             let faces = try await DetectFaceLandmarksRequest(.revision3).perform(on: image)
             try Task.checkCancellation()
-            let size = CGSize(width: image.width, height: image.height)
-            let eyes = [faces.first?.landmarks?.rightEye, faces.first?.landmarks?.leftEye].compactMap {
-                $0?.pointsInImageCoordinates(size, origin: .upperLeft)
-            }
-            let result = analysis.analyze(
+            let result = analysis.inspect(
                 PreviewFrame(
                     image: image, faces: faces.count, cadence: sample.cadence, effects: effects, time: sample.time),
-                contours: eyes)
+                faces: faces)
             await publish(result)
             try await Task.sleep(for: .milliseconds(50))
         }

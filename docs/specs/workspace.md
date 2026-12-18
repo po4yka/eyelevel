@@ -45,7 +45,7 @@ Open the player with Shift–Command–P or from Player. Choose a stream. Select
 
 #### Scenario: rehearse a plan
 
-Choose a scenario in Record. Select a permitted split, seed and number of rounds. Rehearse in a separate process without a camera. Escape ends the rehearsal. Continue to the [recording wizard](recording-wizard.md) to check the camera and start capture. Tests: `WorkspaceTests.planHandoff` and manual rehearsal.
+For multiple sessions, open [Program and coverage](recording-program.md) in Record. For a single session, choose a scenario in Record. Select a permitted split, seed and number of rounds. Rehearse in a separate process without a camera. Escape ends the rehearsal. Continue to the [recording wizard](recording-wizard.md) to check the camera and start capture. Tests: `WorkspaceTests.planHandoff` and manual rehearsal.
 
 ## Requirement: review local reports
 

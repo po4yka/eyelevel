@@ -4,10 +4,12 @@ struct RecordingResultView: View {
     let report: RecordingReport
     let folder: URL
     let workspace: Workspace
+    let model: AppModel
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        RecordingSummary(report: report, saved: workspace.wizard.saved)
+        RecordingSummary(
+            report: report, saved: workspace.wizard.saved, stream: folder.appendingPathComponent(report.stream))
         if workspace.wizard.saved && report.usable && supportsCalibration {
             Button("Continue to gaze calibration…") {
                 workspace.calibration.resume(report, folder: folder)
@@ -15,6 +17,7 @@ struct RecordingResultView: View {
             }.padding(.bottom, 8)
         }
         Divider()
+        RestPanel(workspace: workspace, model: model, report: report)
         actions
     }
 
@@ -42,8 +45,13 @@ struct RecordingResultView: View {
             Spacer()
             Button("New session") { workspace.wizard.newSession() }
             if !report.missing.isEmpty {
-                Button(report.usable ? "Repeat missing" : "Repeat session", action: workspace.wizard.repeatMissing)
-                    .buttonStyle(.borderedProminent)
+                Button(
+                    report.remainingSeconds != nil && workspace.wizard.saved
+                        ? "Resume capture…" : report.usable ? "Repeat missing" : "Repeat session",
+                    action: workspace.wizard.repeatMissing
+                )
+                .disabled(workspace.wizard.eyesTired)
+                .buttonStyle(.borderedProminent)
             }
         }.padding()
     }
@@ -52,6 +60,7 @@ struct RecordingResultView: View {
 struct RecordingSummary: View {
     let report: RecordingReport
     let saved: Bool
+    let stream: URL
 
     var body: some View {
         Form {
@@ -70,6 +79,9 @@ struct RecordingSummary: View {
                 if !report.usable { Text("Capture failed verification. Repeat all steps in this session.") }
             }
             ReportExport(label: "Export recording report…") { ReportBook.recording(report) }
+            if saved && report.usable && report.scenario.split != "test" {
+                ConditionReview(report: report, stream: stream)
+            }
             outcomes
             capture
             details

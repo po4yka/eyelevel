@@ -240,3 +240,21 @@ def test_quality_is_independent(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
     assert matrix([observed], Goal("train", "pilot"), None)["covered_cells"] == 4
     final = replace(source, stream=replace(source.stream, split="test"))
     assert not scan(final, Policy(host=tmp_path)).quality
+
+
+def test_collection_positions_and_lights(tmp_path: Path):
+    source = check_session(guided(tmp_path, "head", selection=[0, 9, 18, 27]))
+    scans = []
+    for position in ("front", "above"):
+        for lighting in ("day", "lamp"):
+            metadata = {**(source.metadata or {}), "position": position, "lighting": lighting}
+            scans.append(scan(replace(source, metadata=metadata), Policy()))
+    result = plan(scans, [Goal("train", "head")], ["day", "lamp"], [])
+    assert {setup["position"] for setup in result["setups"]} == {"front", "above"}
+    assert result["required_cells"] == 180
+    assert result["covered_cells"] == 16
+    for setup in result["setups"]:
+        assert {group["lighting"] for group in setup["groups"]} == {"day", "lamp"}
+        for group in setup["groups"]:
+            assert group["covered_cells"] == 4
+            assert all(c["visits"] <= 1 for c in group["cells"])

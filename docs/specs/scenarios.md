@@ -57,7 +57,7 @@ The host returns version 1, name, split, seed, rounds and all steps in order. Ea
 
 #### Scenario: rest or stop
 
-The full-screen window shows the block number, instruction, pose and input method. Press Space to start a block. Press Space during a step to pause after that step. Press Space to resume. The prompt disappears before the usual pause. A loss of focus interrupts the current step. Resume from the next prompt when focus returns. The camera and deadline continue through the prompts. Escape stops the session. Tests: `blockPause`, `guideLayout` and the manual rehearsal command above.
+The full-screen window shows the block number, instruction, pose and input method. Press Space to start a block. Press Space during a step to pause after that step. Press Space to resume. The prompt disappears before the usual pause. A loss of focus interrupts the current step. Resume from the next prompt when focus returns. The camera and deadline continue through the prompts. In a wizard recording, press P for a [capture pause](recording-program.md#requirement-take-a-break). Escape stops the session. Tests: `blockPause`, `guideLayout` and the manual rehearsal command above.
 
 #### Scenario: separate timed tasks from answers
 

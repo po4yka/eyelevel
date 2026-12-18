@@ -187,6 +187,12 @@ final class RecordingRun: @unchecked Sendable {
     private let capture: CameraCapture
     let window: RecordingWindow
 
+    var lastFrameTime: Double? { sink.latestFrameTime }
+
+    func pause(at time: Double) {
+        context.remainingSeconds = window.pause(at: time)
+    }
+
     var failure: String? { sink.failure(capture.status) ?? screen?.failure }
     var sessionID: UUID { sink.writer.sessionID }
     var usesHostClock: Bool { capture.usesHostClock }

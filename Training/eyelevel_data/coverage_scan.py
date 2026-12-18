@@ -110,6 +110,7 @@ def setup(source: Source) -> Record:
         mode,
         metadata.get("profile"),
         metadata.get("screenCornersMM"),
+        metadata.get("position"),
         geometry,
     ]
     key = hashlib.sha256(json.dumps(signature, sort_keys=True).encode()).hexdigest()
@@ -119,6 +120,7 @@ def setup(source: Source) -> Record:
         "mode": mode.get("configuration"),
         "zoom": mode.get("zoom"),
         "calibrated": "profile" in metadata,
+        "position": metadata.get("position"),
         "screen_measured": "screenCornersMM" in metadata,
     }
 

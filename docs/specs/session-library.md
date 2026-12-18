@@ -41,7 +41,7 @@ Open a row to see the session ID, camera settings, lighting, distance, calibrati
 
 Open video sends the stream to the local player. Verify reads the current files with the [recorder](recorder.md) and checks the session identity. Cancel stops the check between records. Keep a failed check visible during refresh of the current library. A successful check clears the failure. Tests: `WizardTests.sessionHandoff` and manual player and cancellation checks.
 
-Before either repeat, confirm replacement of an existing [recording draft](recording-wizard.md#requirement-keep-one-recording-draft-in-memory). Repeat plan uses the recorded plan. Repeat missing uses the original indices of missed steps. Return to camera setup with the matching camera if available. Review the format, lighting and distance. Select calibration data again. Require a new preview and confirmation. Tests: `RecordingReportTests.repeatSelection` and manual wizard handoff.
+Before either repeat, confirm replacement of an existing [recording draft](recording-wizard.md#requirement-keep-one-recording-draft-in-memory). For a paused session, show the remaining time and Resume capture. The [recording program](recording-program.md) combines original indices across matching sessions. Repeat plan uses the recorded plan. Repeat missing uses the original indices of missed steps. Return to camera setup with the matching camera if available. Review the format, lighting and distance. Select calibration data again. Require a new preview and confirmation. Tests: `RecordingReportTests.repeatSelection` and manual wizard handoff.
 
 #### Scenario: check a modified report
 

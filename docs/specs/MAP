@@ -222,3 +222,7 @@ Recorder/AudioRecorder.swift docs/specs/recording-audio.md
 Benchmarks/Player/VideoSound.swift docs/specs/recording-audio.md
 Tests/BenchmarksTests/VideoSoundTests.swift docs/specs/recording-audio.md
 App/Info.plist docs/specs/recording-audio.md
+Recorder/CollectionProgram.swift docs/specs/recording-program.md
+App/Workspace/CollectionView.swift docs/specs/recording-program.md
+App/Wizard/ConditionReview.swift docs/specs/recording-program.md
+Tests/RecorderTests/CollectionProgramTests.swift docs/specs/recording-program.md

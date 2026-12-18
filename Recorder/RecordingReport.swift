@@ -31,12 +31,17 @@ struct RecordingReport: Codable, Equatable {
     let longestInterval: Double
     let presentationP95MS: Double?
     let visits: [Visit]
+    var remainingSeconds: Int?
 
     var intact: Bool { frames > 0 && failed == 0 }
     var continuous: Bool { frames > 1 && dropped == 0 && gaps == 0 && changes == 0 }
     var usable: Bool { intact && continuous }
     var missing: [Int] {
         visits.compactMap { usable && $0.outcome.accepted ? nil : $0.sourceIndex }
+    }
+    static func restSuggested(_ visits: [Visit]) -> Bool {
+        let responses = visits.filter { [.correct, .wrong, .timeout].contains($0.outcome) }.suffix(5)
+        return responses.count == 5 && responses.count(where: { $0.outcome != .correct }) >= 3
     }
     var correct: Int { visits.count(where: \.correctAnswer) }
     var fixations: Int { usable ? visits.count { $0.outcome == .correct } : 0 }
@@ -94,7 +99,8 @@ struct RecordingReport: Codable, Equatable {
             cameraKey: metadata.mode.cameraKey, scenario: plan, duration: report.quality.span,
             frames: report.frames, failed: report.failed, dropped: report.dropped, gaps: report.quality.gaps,
             changes: report.quality.changes, longestInterval: report.quality.longest,
-            presentationP95MS: FrameStatistics.percentile(delays, 0.95), visits: scan.finish())
+            presentationP95MS: FrameStatistics.percentile(delays, 0.95), visits: scan.finish(),
+            remainingSeconds: metadata.remainingSeconds)
         return (result, report)
     }
 
@@ -120,7 +126,8 @@ struct RecordingReport: Codable, Equatable {
         let metadata = try JSONDecoder().decode(
             CameraMetadata.self,
             from: CameraMetadata.readFile(stream.appendingPathComponent(CameraMetadata.file)))
-        guard report.sessionID == metadata.sessionID, report.started == metadata.started,
+        guard report.remainingSeconds == metadata.remainingSeconds, report.sessionID == metadata.sessionID,
+            report.started == metadata.started,
             metadata.mode.cameraKey == report.cameraKey
         else {
             throw RecorderError.file("Report session mismatch.")

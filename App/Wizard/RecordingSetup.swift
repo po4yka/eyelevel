@@ -21,16 +21,20 @@ struct RecordingSetup {
         guard let value = Int(seconds), (1...86400).contains(value), let scenario = plan.scenario else { return false }
         return Double(value) > scenario.minimumSeconds
     }
+    var breakMinutes = 10
     var recordScreen = false
     var systemAudio = false
     var microphone = false
     var sources: [SoundSource] {
         SoundSource.allCases.filter { $0 == .system ? systemAudio : microphone }
     }
+    var position = ""
+    var collectionID: UUID?
     var lighting = ""
     var distance = ""
     var zoom = ""
     var corners = ""
+    var requiredLens: String?
     var profile: URL?
     var profileDigest: String?
 
@@ -41,10 +45,10 @@ struct RecordingSetup {
         return (configuration, settings)
     }
 
-    mutating func prepareRepeat(_ indices: [Int]) {
+    mutating func prepareRepeat(_ indices: [Int], remaining: Int? = nil) {
         plan.sourceSteps = indices
         reportSeconds = nil
-        customSeconds = nil
+        customSeconds = remaining.map { String($0) }
         recordScreen = false
         systemAudio = false
         microphone = false
@@ -54,12 +58,14 @@ struct RecordingSetup {
     var metadata: [String] {
         var result = [String]()
         for (option, input) in [
-            ("--lighting", lighting), ("--distance-mm", distance), ("--zoom-setting", zoom),
+            ("--camera-position", position), ("--lighting", lighting), ("--distance-mm", distance),
+            ("--zoom-setting", zoom),
             ("--screen-corners-mm", corners),
         ] {
             let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
             if !text.isEmpty { result += [option, text] }
         }
+        if let collectionID { result += ["--collection-id", collectionID.uuidString] }
         if let profile { result += ["--camera-profile", profile.path] }
         if let profileDigest { result += ["--camera-profile-sha256", profileDigest] }
         return result
@@ -77,6 +83,9 @@ struct RecordingSetup {
     }
 
     func validate() throws -> RecordingContext {
+        guard (1...60).contains(breakMinutes) else {
+            throw LocalFailure("Choose a break interval from 1 to 60 minutes.")
+        }
         guard let root, root.lastPathComponent == "data" else { throw LocalFailure("Choose a local data folder.") }
         guard validDuration, let scenario = plan.scenario, let duration = Int(seconds), let bytes else {
             throw LocalFailure("Allow time for all steps and breaks. Use a whole number of seconds up to 86400.")
@@ -97,6 +106,10 @@ struct RecordingSetup {
             selector: cameraID, configuration: "", hostClock: false, started: "",
             seconds: Double(duration), plannedTargets: scenario.steps.count)
         try context.configure(metadata)
+        if let requiredLens, context.profile.map(LensProfile.digest) != requiredLens {
+            throw LocalFailure(
+                "Choose the same lens profile as the previous segment, or start a new collection profile.")
+        }
         return context
     }
 

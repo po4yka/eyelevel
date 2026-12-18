@@ -27,7 +27,7 @@ struct PreviewView: View {
                 Text(wizard.setup.recordScreen ? "Record your face and the entire main display?" : "Record your face?")
                     .bold()
                 Text(
-                    "\(wizard.setup.plan.name.title) · \(wizard.setup.plan.split) · up to \(wizard.setup.seconds) s. Recording continues during breaks. Press Esc to finish."
+                    "\(wizard.setup.plan.name.title) · \(wizard.setup.plan.split) · up to \(wizard.setup.seconds) s. Space keeps recording. P stops all capture for a rest. Esc finishes."
                 )
                 Text(
                     wizard.setup.sources.isEmpty
@@ -87,6 +87,11 @@ struct PreviewView: View {
                     ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"
             ).bold().foregroundStyle(
                 frame.blocker != nil ? Color.red : frame.needsReview ? Color.orange : Color.primary)
+            Text(frame.head?.description ?? "Head pose unavailable")
+            if let advice = frame.head?.advice(for: .level, relativeTo: nil) {
+                Text(advice + " Confirm camera placement for an angled view.").foregroundStyle(.orange)
+            }
+            if let exposure = frame.exposure { Text(exposure).font(.caption) }
             if frame.uneven { Text("Uneven lighting. Balance the light on both sides of your face.") }
             Text(
                 "Faces: \(frame.faces) · \(frame.cadence.fps.map { String(format: "%.1f fps", $0) } ?? "Checking rate") · Drops or gaps: \(frame.cadence.drops)"

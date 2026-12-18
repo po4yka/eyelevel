@@ -16,7 +16,7 @@ Select [Export selected goal](report-export.md) for the current setup and goal.
 
 ## Invariants
 
-- Set the goals before the scan. Use the same plan for each setup. Keep camera keys, modes, profiles, screen corners and display configurations separate.
+- Set the goals before the scan. Use the same plan for each setup. Keep camera keys, position labels, modes, profiles, screen corners and display configurations separate. Test: `test_collection_positions_and_lights`. The [recording program](recording-program.md) also separates planned distances and shows progress for each requested pose.
 - Keep each session and each day in one split. Read local data only. Never run a detector on the final test for this report.
 - Keep instructions, correct answers and detector observations separate. Detector results cannot add or remove a required condition or a visit.
 

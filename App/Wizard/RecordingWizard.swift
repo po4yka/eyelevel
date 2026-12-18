@@ -12,7 +12,7 @@ final class RecordingWizard {
     var hasConfiguration: Bool { draft == .configured }
 
     func editPlan(_ plan: SessionPlan) {
-        guard stage == .scenario else { return }
+        guard stage == .scenario, setup.collectionID == nil else { return }
         setup.plan = plan
         if draft == .empty { draft = .scenario }
     }
@@ -21,6 +21,21 @@ final class RecordingWizard {
     private(set) var saved = false
     private(set) var report: RecordingReport?
     var problem: String?
+    var restStarted: Date?
+    private var accumulatedSeconds = 0
+    private var lastStop: TimeInterval?
+
+    func noteCapture(seconds: Double, minutes: Int, budget: Int, now: TimeInterval) {
+        accumulatedSeconds = minutes * 60 - budget + Int(ceil(seconds))
+        lastStop = now
+    }
+
+    func restBudget(minutes: Int, now: TimeInterval) -> Int {
+        let limit = minutes * 60
+        guard let lastStop, now - lastStop < 60 else { return limit }
+        return max(0, limit - accumulatedSeconds)
+    }
+    var eyesTired = false
     @ObservationIgnored private var task: Task<Void, Never>?
     private var requested = false
 
@@ -75,6 +90,8 @@ final class RecordingWizard {
 
     private func clearResult() {
         problem = nil
+        restStarted = nil
+        eyesTired = false
         report = nil
         folder = nil
         saved = false
@@ -83,13 +100,40 @@ final class RecordingWizard {
 
     func repeatMissing() {
         guard stage == .finished, let report, !report.missing.isEmpty else { return }
-        setup.prepareRepeat(report.missing)
+        setup.prepareRepeat(report.missing, remaining: saved ? report.remainingSeconds : nil)
         clearResult()
         draft = .configured
         stage = .setup
     }
 
+    func prepareCollection(_ item: CollectionTask, root: URL, cameraID: String, minutes: Int) {
+        guard !busy, !item.remaining.isEmpty, CameraModeKey.key(cameraID) == item.profile.camera else { return }
+        let profile = item.profile
+        let plan = SessionPlan(
+            name: item.name, split: profile.split, seed: profile.seed,
+            sourceSteps: item.completed == 0 ? nil : item.remaining)
+        configure(plan, cameraID: cameraID, next: nil)
+        setup.root = root
+        setup.collectionID = profile.id
+        setup.lighting = profile.lighting
+        setup.position = profile.position
+        setup.distance = String(profile.distance)
+        setup.breakMinutes = minutes
+        setup.customSeconds = item.remainingSeconds.map { String($0) }
+        if let prior = item.prior {
+            setup.format = formats.contains(prior.format) ? prior.format : ""
+            setup.zoom = prior.zoom == "unknown" ? "" : prior.zoom
+            setup.corners = prior.corners?.map { String($0) }.joined(separator: ",") ?? ""
+            setup.requiredLens = prior.lens
+        }
+        problem = "Confirm camera placement and lighting. Check calibration and screen geometry before preview."
+    }
+
     func preview() {
+        guard restBudget(minutes: setup.breakMinutes, now: hostSeconds()) > 0 else {
+            problem = "Take a one-minute break before preview."
+            return
+        }
         guard stage == .setup, !setup.cameraID.isEmpty, formats.contains(setup.format) else { return }
         if (setup.recordScreen || setup.systemAudio) && !CGPreflightScreenCaptureAccess()
             && !CGRequestScreenCaptureAccess()
@@ -151,6 +195,8 @@ final class RecordingWizard {
 
     private func launch(_ configuration: RecordingSetup) async {
         do {
+            let budget = restBudget(minutes: configuration.breakMinutes, now: hostSeconds())
+            guard budget > 0 else { throw LocalFailure("Take a one-minute break before recording again.") }
             let day = GuidedCatalog.today
             let destination = try await Task.detached { try configuration.prepareFolder() }.value
             guard requested, let executable = Bundle.main.executableURL else {
@@ -162,6 +208,9 @@ final class RecordingWizard {
             }
             let process = Process()
             process.executableURL = executable
+            var environment = ProcessInfo.processInfo.environment
+            environment["EYELEVEL_REST_SECONDS"] = String(budget)
+            process.environment = environment
             process.arguments = configuration.launch(folder: destination, day: day)
             let output = Pipe()
             process.standardOutput = output
@@ -175,16 +224,7 @@ final class RecordingWizard {
                 process.waitUntilExit()
                 return (process.terminationStatus, String(data: data ?? Data(), encoding: .utf8) ?? "")
             }.value
-            let catalog = destination.appendingPathComponent("catalog.json")
-            saved = result.0 == 0 && FileManager.default.fileExists(atPath: catalog.path)
-            await loadReport(destination, configuration: configuration)
-            if !saved {
-                problem =
-                    result.1.split(separator: "\n").last(where: { $0.hasPrefix("FAIL:") }).map(String.init)
-                    ?? "Recording or verification failed. Keep this folder separate and repeat the session."
-            }
-            draft = .empty
-            stage = .finished
+            await complete(configuration, destination: destination, result: result, budget: budget)
         } catch {
             stage = .setup
             problem = error.localizedDescription
@@ -202,4 +242,23 @@ final class RecordingWizard {
             }
         }
     }
+    private func complete(_ configuration: RecordingSetup, destination: URL, result: (Int32, String), budget: Int) async
+    {
+        let catalog = destination.appendingPathComponent("catalog.json")
+        saved = result.0 == 0 && FileManager.default.fileExists(atPath: catalog.path)
+        await loadReport(destination, configuration: configuration)
+        if !saved {
+            problem =
+                result.1.split(separator: "\n").last(where: { $0.hasPrefix("FAIL:") }).map(String.init)
+                ?? "Recording or verification failed. Keep this folder separate and repeat the session."
+        }
+        if let report, saved {
+            noteCapture(
+                seconds: report.duration, minutes: configuration.breakMinutes, budget: budget, now: hostSeconds())
+        }
+        restStarted = Date()
+        draft = .empty
+        stage = .finished
+    }
+
 }

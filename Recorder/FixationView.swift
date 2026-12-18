@@ -3,6 +3,7 @@ import AppKit
 final class FixationView: NSView {
     let surface = NSView()
     let guide = NSTextField(wrappingLabelWithString: "")
+    var onPause: (() -> Void)?
     var onSpace: (() -> Void)?
 
     func install(_ layer: CALayer) {
@@ -23,7 +24,11 @@ final class FixationView: NSView {
     }
 
     func prompt(_ step: ScenarioStep, plan: RecordingScenario, recording: Bool) {
-        let mode = recording ? "Recording continues during breaks" : "Rehearsal without a camera"
+        let mode =
+            recording
+            ? (onPause == nil
+                ? "Recording continues during prompts" : "P to stop capture and rest. Space keeps recording.")
+            : "Rehearsal without a camera"
         let duration = step.seconds == 0 ? "Arrow keys" : "\(step.seconds) seconds"
         guide.stringValue = """
 
@@ -49,6 +54,10 @@ final class FixationView: NSView {
     override var acceptsFirstResponder: Bool { true }
 
     override func keyDown(with event: NSEvent) {
+        if event.keyCode == 35, !event.isARepeat, let onPause {
+            onPause()
+            return
+        }
         if event.keyCode == 49, !event.isARepeat {
             onSpace?()
             return

@@ -117,6 +117,7 @@ struct CoverageGroup: Decodable {
 struct CoverageSetup: Decodable {
     struct Configuration: Decodable {
         let mode, zoom: String
+        let position: String?
         let calibrated, screenMeasured: Bool
     }
 
