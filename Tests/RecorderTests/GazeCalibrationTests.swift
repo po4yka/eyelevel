@@ -63,6 +63,20 @@ struct GazeCalibrationTests {
         #expect(!check.canEvaluate(fit))
     }
 
+    @Test func distanceCompatibility() {
+        var fit = row("train", 1)
+        var check = row("evaluator", 2)
+        #expect(check.canEvaluate(fit))
+        fit.distanceMM = 500
+        #expect(!check.canEvaluate(fit))
+        check.distanceMM = 800
+        #expect(!check.canEvaluate(fit))
+        check.distanceMM = 500
+        #expect(check.canEvaluate(fit))
+        fit.distanceMM = nil
+        #expect(!check.canEvaluate(fit))
+    }
+
     @MainActor @Test func refreshSelection() {
         let fit = row("train", 1)
         let check = row("evaluator", 2)

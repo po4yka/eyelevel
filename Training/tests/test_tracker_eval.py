@@ -103,11 +103,12 @@ def test_bad_landmarks(change):
         anchor_review.validate({**landmarks(), "right": change}, (130, 256))
 
 
-def test_multi_day(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+@pytest.mark.parametrize("camera", [{"distanceMM": 500}, {}])
+def test_multi_day(camera: Record, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     root = tmp_path / "data"
-    train = stream(root, "train", 1)
-    a = stream(root, "evaluator", 2, distance=500)
-    b = stream(root / "other", "evaluator", 3)
+    train = stream(root, "train", 1, camera=camera)
+    a = stream(root, "evaluator", 2, camera=camera)
+    b = stream(root / "other", "evaluator", 3, camera=camera)
     monkeypatch.setattr(gaze, "player", lambda s, host: with_irises(s.read(), rows(s)))
     args = argparse.Namespace(
         command="gaze",
@@ -128,7 +129,12 @@ def test_multi_day(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     assert result["pooled"]["right"]["jitter_px"]["vertical"]["median"] == pytest.approx(0)
     assert result["sessions"][0]["overall"]["right"]["horizontal_deg"]["median"] > 0
     json.dumps(result, allow_nan=False)
-    args.held = [a, stream(root / "moved", "evaluator", 4, distance=900)]
+    if camera:
+        args.geometry_mm = [400, 200, 900, 0, 0, 64]
+        with pytest.raises(ValueError, match="geometry differs from recorded distance"):
+            tracker_eval.dispatch(args)
+    args.geometry_mm = None
+    args.held = [a, stream(root / "moved", "evaluator", 4, camera={"distanceMM": 900})]
     with pytest.raises(ValueError, match="recorded distance"):
         tracker_eval.dispatch(args)
     args.held = [a, a]

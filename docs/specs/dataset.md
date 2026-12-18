@@ -94,6 +94,10 @@ Use `manifest.json` with a relative movie path, clip ID, group day, intent, spli
 - Load a training catalog of separate single-camera sessions on the same day. Accept a change of camera and a return to the first camera. Keep each window inside one session.
 - Test: `test_sequential_camera_sessions`
 
+#### Scenario: exclude a paired display from a manual catalog
+
+Select the camera directory of a [paired recording](screen-recording.md). Reject a directory inside a stream with its own index, even if the operator changed the name of the display directory. Accept a single stream named `display` in any letter case only if its index binds verified camera metadata. Test `test_screen_is_not_a_camera` checks the camera, its display, a renamed child and a separate display directory.
+
 #### Scenario: keep sessions together
 
 - Check all three group ends against the manifest. Reject missing or changed streams, drops in a group, duplicate streams and conflicting session or day assignments. Never join cameras into one sequence.
@@ -104,7 +108,7 @@ Use `manifest.json` with a relative movie path, clip ID, group day, intent, spli
 
 #### Scenario: start fresh after a discontinuity
 
-- Reset on a new stream, a drop, a format change, a repeated timestamp or a gap. Honor explicit gaps. Compare each positive interval with the smaller of 100 ms and 1.6 times the upper median of up to 15 preceding intervals since the last reset. Start with 100 ms. Allow 1 ns for rounding. Use the same rule in the player. See `test_causal_cadence`.
+- Reset on a new stream, a drop, a format change, a change in camera effects, a repeated timestamp or a gap. Honor explicit gaps. Compare each positive interval with the smaller of 100 ms and 1.6 times the upper median of up to 15 preceding intervals since the last reset. Start with 100 ms. Allow 1 ns for rounding. Use the same rule in the player. See `test_causal_cadence` and `test_effect_change_starts_window`.
 - Retain the actual interval and preceding drop times and reasons. Keep only complete windows. Start the stride again at each reset. Each window has a deterministic random generator for a given seed, epoch and anchor. Apply a transform consistently across the window.
 - Tests: `test_sequences`, `test_invalid_window`, `test_drop_and_planes`, `test_group`
 
@@ -151,3 +155,5 @@ When camera metadata contains a [camera placement](camera-placement.md), check t
 ### Scenario: read compressed planes on Linux
 
 On macOS use the system Compression library. On Linux install the shared library from [Apple LZFSE](https://github.com/lzfse/lzfse) and make liblzfse.so available to the system loader. The library is required only for compressed planes. Use a destination with one byte more than the expected plane length. Reject a different decoded length, a damaged stream or a digest mismatch. Test `test_compressed_plane` uses the same macOS-encoded bytes on both systems. This support does not authorize transfer of recordings to another system.
+
+The [Linux dataset workflow](../../.github/workflows/linux.yml) verifies the source archive checksum and builds the pinned shared library. Run the Training tests with that library. In `test_compressed_plane`, decode compressed luma and uncompressed chroma. Compare both planes with the original bytes. Verify the frame digest and reject a changed chroma byte even if the compressed plane is intact.

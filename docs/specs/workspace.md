@@ -33,6 +33,8 @@ Select a [smoothing mode](live-gaze.md#requirement-stabilize-the-calibrated-scre
 
 In Accuracy, select a session to inspect [detected fixations and saccades](gaze-events.md). Use the timeline or the previous and next buttons. The target map below it uses the same session.
 
+In the calibration wizard, check that the list for independent evaluation shows only sessions with a [compatible viewing distance](gaze-calibration.md#scenario-filter-evaluation-sessions-by-viewing-distance). Test with `GazeCalibrationTests.distanceCompatibility`.
+
 Use the [gaze map](gaze-maps.md) above the timeline to inspect the full session, a moving window or the selected event.
 
 In Accuracy, enable [Compare gaze distribution](area-study.md) to compare full recordings. Add report applies only to the comparison. Turn comparison off to return to the original report.

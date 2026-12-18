@@ -64,6 +64,10 @@ Keep the SHA-256 of the selected file. Check it when preparing the command and p
 
 Filter the evaluation list by position label and [camera placement](camera-placement.md). Restore these values when preparing the evaluation on the same camera. The independent reader must also reject a missing or different placement. Tests: `GazeCalibrationTests.placementCompatibility` and `test_camera_placement_binding`.
 
+#### Scenario: filter evaluation sessions by viewing distance
+
+Apply the [distance check](tracker-evaluation.md#requirement-check-the-measured-viewing-distance) when listing sessions and before starting the evaluator. Exclude a session if only one recording has a distance or the distances differ. Keep sessions with the same distance or with both distances absent. Test with `GazeCalibrationTests.distanceCompatibility`.
+
 ## Requirement: select a set of compatible personal maps
 
 ### Scenario: use one placement with several lighting conditions

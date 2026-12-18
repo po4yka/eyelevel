@@ -45,6 +45,67 @@ def test_empty_and_absent(tmp_path: Path):
     assert len(result["setups"]) == 2
 
 
+def test_calendar_without_guided_recordings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(coverage, "ROOT", tmp_path)
+    args = options(tmp_path, "train:pilot")
+    args.inputs = []
+    assert coverage.run(args)["next"]["can_record_today"]
+    folder = tmp_path / "data" / "recordings"
+    folder.mkdir(parents=True)
+    today = date.today()
+    manual = folder / "catalog.json"
+    manual.write_text(json.dumps([{"day": today.isoformat(), "split": "auxiliary_only"}]))
+    report = coverage.run(args)
+    assert report["today_split"] == "auxiliary_only"
+    assert not report["next"]["can_record_today"]
+    assert report["catalogs"] == report["verified_frames"] == 0
+    with pytest.raises(ValueError, match="already belongs to auxiliary_only"):
+        check_day(folder.parent / "gaze", today, "train")
+    manual.write_text("[")
+    with pytest.raises(ValueError, match="Cannot check"):
+        coverage.run(args)
+
+
+def test_selected_visits_and_shared_calendar(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(coverage, "ROOT", tmp_path)
+    root = tmp_path / "data"
+    train_day = 2 if date.today() == date(2026, 1, 1) else 1
+    path = guided(tmp_path, "grid", day=train_day)
+    (root / "gaze").mkdir()
+    path = path.parent.rename(root / "gaze" / "one") / "catalog.json"
+    manual = root / "catalog.json"
+    today = date.today().isoformat()
+    manual.write_text(json.dumps([{"day": today, "split": "evaluator"}]))
+    args = options(path, "train:grid", "evaluator:fine")
+    for inputs in ([], [path], [path.parent]):
+        args.inputs = inputs
+        result = coverage.run(args)
+        assert result["catalogs"] == 1
+        assert result["covered_cells"] == 4
+        assert result["today_split"] == "evaluator"
+        assert result["next"]["split"] == "evaluator"
+        assert result["next"]["can_record_today"]
+        assert not result["actions"][1]["can_record_today"]
+    report = check(path, dataset_coverage=True)["dataset_coverage"]
+    assert report["today_split"] == "evaluator"
+    assert report["next"]["split"] == "evaluator"
+    manual.write_text(json.dumps([{"day": f"2026-01-0{train_day}", "split": "validation"}]))
+    with pytest.raises(ValueError, match="Conflicting split assignment"):
+        coverage.run(args)
+
+
+def test_calendar_across_data_folders(tmp_path: Path):
+    args = options(tmp_path, "train:grid")
+    args.inputs = []
+    for split in ("train", "validation"):
+        root = tmp_path / split / "data"
+        (root / "gaze").mkdir(parents=True)
+        args.inputs.append(root / "gaze")
+        (root / "catalog.json").write_text(json.dumps([{"day": "2026-01-01", "split": split}]))
+    with pytest.raises(ValueError, match="Conflicting split assignment"):
+        coverage.run(args)
+
+
 def test_partial_grid_and_seed(tmp_path: Path):
     catalog = guided(tmp_path, "pilot")
     args = options(catalog, "train:pilot")
@@ -91,7 +152,7 @@ def test_timed_and_lighting(tmp_path: Path):
         replace(source, metadata={**(source.metadata or {}), "lighting": "Day"}), Policy()
     )
     goal = Goal("train", "eyelids")
-    report = plan([measured], [goal], ["day", "lamp"], [])
+    report = plan([measured], [goal], ["day", "lamp"], [], {})
     assert report["covered_cells"] == 1
     assert report["required_cells"] == 90
     assert measured.summary()["eligible_fixation_frames"] == 0
@@ -117,7 +178,7 @@ def test_exclusions_and_setup(tmp_path: Path):
         assert rejected.exclusions
         assert not matrix([rejected], goal, None)["covered_cells"]
     other = replace(source, metadata={**(source.metadata or {}), "profile": "other"})
-    result = plan([observed, scan(other, Policy())], [goal], [], [])
+    result = plan([observed, scan(other, Policy())], [goal], [], [], {})
     assert len(result["setups"]) == 2
     assert result["covered_cells"] == 8
 
@@ -208,7 +269,8 @@ def test_collection_and_day_priority(tmp_path: Path):
     assert check(path, dataset_coverage=True)["dataset_coverage"]["covered_cells"] == 4
     source = check_session(path)
     observed = scan(replace(source, stream=replace(source.stream, day=date.today())), Policy())
-    result = plan([observed], [Goal("evaluator", "fine"), Goal("train", "grid")], [], [])
+    days = coverage.calendar([], [observed.source])
+    result = plan([observed], [Goal("evaluator", "fine"), Goal("train", "grid")], [], [], days)
     assert result["next"]["split"] == "train"
     assert not result["actions"][1]["can_record_today"]
 
@@ -249,7 +311,7 @@ def test_collection_positions_and_lights(tmp_path: Path):
         for lighting in ("day", "lamp"):
             metadata = {**(source.metadata or {}), "position": position, "lighting": lighting}
             scans.append(scan(replace(source, metadata=metadata), Policy()))
-    result = plan(scans, [Goal("train", "head")], ["day", "lamp"], [])
+    result = plan(scans, [Goal("train", "head")], ["day", "lamp"], [], {})
     assert {setup["position"] for setup in result["setups"]} == {"front", "above"}
     assert result["required_cells"] == 180
     assert result["covered_cells"] == 16
@@ -269,7 +331,7 @@ def test_spatial_profiles(tmp_path: Path):
         scans.append(scan(replace(source, metadata=metadata), Policy()))
     farther = {**(source.metadata or {}), "position": "side", "placement": pose, "distanceMM": 800}
     scans.append(scan(replace(source, metadata=farther), Policy()))
-    result = plan(scans, [Goal("train", "head")], [], [])
+    result = plan(scans, [Goal("train", "head")], [], [], {})
     assert len(result["setups"]) == 4
     assert any(item["distance_mm"] == 800 for item in result["setups"])
     assert all(item["placement"]["x"] == 161 for item in result["setups"])

@@ -42,6 +42,8 @@ def _check_profiles(sources: tuple[Source, ...]) -> None:
 
     if any(signature(s) != signature(sources[0]) for s in sources):
         raise ValueError("camera mode, profile or display arrangement mismatch")
+    if len({(s.metadata or {}).get("distanceMM") for s in sources}) > 1:
+        raise ValueError("recorded distance mismatch between sessions")
 
 
 def partition(data: Dataset) -> tuple[tuple[Source, ...], tuple[Source, ...]]:

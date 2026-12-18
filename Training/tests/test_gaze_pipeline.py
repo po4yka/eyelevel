@@ -64,7 +64,7 @@ def target_log(session: str) -> bytes:
 
 
 def stream(
-    root: Path, split: str, day: int, *, distance: int | None = None, gap: bool = False
+    root: Path, split: str, day: int, *, camera: Record | None = None, gap: bool = False
 ) -> Path:
     directory = root / split / "cam"
     directory.mkdir(parents=True)
@@ -110,7 +110,6 @@ def stream(
             "hostClock": True,
             "started": f"2026-01-0{day}T00:00:00Z",
             "plannedTargets": 4,
-            **({"distanceMM": distance} if distance is not None else {}),
             "gaps": int(gap),
             "mode": {
                 "cameraKey": KEY,
@@ -121,6 +120,7 @@ def stream(
                 "effects": {},
                 "zoom": "fixed",
             },
+            **(camera or {}),
         }
     ).encode()
     (directory / "camera.json").write_bytes(metadata)
@@ -180,6 +180,64 @@ def rows(source: Source):
                 "irises": {"phase": "open", "right": eye, "left": eye},
             }
         )
+
+
+@pytest.mark.parametrize("split", ["test", "validation", "auxiliary_only", "train", "evaluator"])
+def test_gaze_check_split(split: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    catalog = stream(tmp_path / "data", split, 1)
+    args = argparse.Namespace(
+        command="check", catalog=catalog, host=Path(__file__), settle=0.3, timing_margin_ms=0
+    )
+    if split in ("train", "evaluator"):
+        monkeypatch.setattr(gaze, "player", lambda s, host: with_irises(s.read(), rows(s)))
+        assert gaze.dispatch(args)["eligible"] == 4
+    else:
+        monkeypatch.setattr(gaze, "player", lambda *_: pytest.fail("detector started"))
+        with pytest.raises(ValueError, match="train or evaluator"):
+            gaze.dispatch(args)
+
+
+@pytest.mark.parametrize("split", ["train", "evaluator"])
+def test_gaze_requires_physical_sessions(
+    split: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    root = tmp_path / "data"
+    train = stream(root, "train", 1, camera={"synthetic": split == "train"})
+    held = stream(root, "evaluator", 2, camera={"synthetic": split == "evaluator"})
+    args = argparse.Namespace(
+        command="check",
+        catalog=train if split == "train" else held,
+        host=Path(__file__),
+        geometry_mm=None,
+        settle=0.3,
+        timing_margin_ms=0,
+    )
+    monkeypatch.setattr(gaze, "player", lambda *_: pytest.fail("detector started"))
+    with pytest.raises(ValueError, match="physical"):
+        gaze.dispatch(args)
+    with pytest.raises(ValueError, match="physical"):
+        gaze.score(train, held, args)
+
+
+@pytest.mark.parametrize("camera", [{"distanceMM": 800}, {}])
+def test_pixel_score_distance(camera: Record, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    root = tmp_path / "data"
+    train = stream(root, "train", 1, camera={"distanceMM": 500})
+    held = stream(root, "evaluator", 2, camera=camera)
+    args = argparse.Namespace(
+        split="evaluator",
+        train=train,
+        distance_mm=camera.get("distanceMM"),
+        geometry_mm=None,
+        host=None,
+        settle=0.3,
+        timing_margin_ms=0,
+    )
+    monkeypatch.setattr(gaze, "player", lambda *_: pytest.fail("detector started"))
+    with pytest.raises(ValueError, match="recorded distance"):
+        gaze.score(train, held, args)
+    with pytest.raises(ValueError, match="recorded distance"):
+        gaze.validate_capture(args)
 
 
 def test_catalog_to_score(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):

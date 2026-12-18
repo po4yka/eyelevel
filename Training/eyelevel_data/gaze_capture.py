@@ -9,6 +9,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
@@ -239,7 +240,8 @@ def capture(folder: Path, camera: str, mode: str, plan: Plan, day: date) -> None
         raise ValueError(f"capture or pixel verification failed, see {log}")
 
 
-def check_day(base: Path, day: date, split: str) -> None:
+def day_assignments(base: Path) -> Iterator[tuple[date, str, str]]:
+    """Read split reservations without opening streams outside the selected collection."""
     root = base.parent if base.name == "gaze" and base.parent.name == "data" else base
     previous: dict[date, str] = {}
     for directory, folders, files in root.walk(on_error=_unreadable):
@@ -264,8 +266,13 @@ def check_day(base: Path, day: date, split: str) -> None:
         for assigned, label in assignments:
             if previous.setdefault(assigned, label) != label:
                 raise ValueError(f"Conflicting split assignment for {assigned} in {relative}.")
-            if assigned == day and label != split:
-                raise ValueError(f"{day} already belongs to {label} in {relative}.")
+            yield assigned, label, relative
+
+
+def check_day(base: Path, day: date, split: str) -> None:
+    for assigned, label, relative in day_assignments(base):
+        if assigned == day and label != split:
+            raise ValueError(f"{day} already belongs to {label} in {relative}.")
 
 
 def _unreadable(error: OSError) -> None:

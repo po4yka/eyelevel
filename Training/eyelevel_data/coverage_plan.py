@@ -145,11 +145,16 @@ def suggestion(group: Record, today: str, occupied: str | None) -> Record:
     }
 
 
-def plan(scans: list[Scan], goals: list[Goal], lights: list[str], cameras: list[str]) -> Record:
-    today = date.today().isoformat()
-    occupied = next(
-        (s.source.stream.split for s in scans if s.source.stream.day.isoformat() == today), None
-    )
+def plan(
+    scans: list[Scan],
+    goals: list[Goal],
+    lights: list[str],
+    cameras: list[str],
+    days: dict[date, str],
+) -> Record:
+    day = date.today()
+    today = day.isoformat()
+    occupied = days.get(day)
     groups: dict[str, list[Scan]] = defaultdict(list)
     for scan in scans:
         if scan.source.metadata and not scan.source.metadata["synthetic"] and scan.source.targets:

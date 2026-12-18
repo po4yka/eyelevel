@@ -16,8 +16,7 @@ type Models = tuple[Array, Array]
 
 
 def validate_fit(fit: Source, instrument: bool) -> None:
-    if not fit.metadata or fit.metadata["synthetic"]:
-        raise ValueError("expected independent physical recording metadata")
+    gaze.measurement_metadata(fit)
     if instrument:
         if (
             fit.stream.split != "evaluator"

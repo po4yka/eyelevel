@@ -40,6 +40,12 @@ Report screen positions for correct fixations, including unguided sessions. Ungu
 
 ## Requirement: suggest a recording
 
+#### Scenario: a manual recording reserves the day
+
+Use the same day assignments as the [recorder](fixations.md#record-and-measure). Read the day and split from every `catalog.json` under the local `data` folder, even when `data/gaze` does not exist. For explicit inputs, check each enclosing `data` folder. Include the selected catalogs even if they have other names. Stop on an unreadable catalog, an invalid assignment or a conflict across folders.
+
+Use these assignments for `today_split` and `can_record_today` in both the coverage command and the scenario collection check. Read frames and count visits only for the selected collection. Tests include `test_calendar_without_guided_recordings`, `test_selected_visits_and_shared_calendar` and `test_calendar_across_data_folders`.
+
 #### Scenario: start or repeat a session
 
 With no recordings, plan for one unspecified setup. Repeat `--camera-key` with device SHA-256 keys to include absent cameras. Repeat `--goal SPLIT:SCENARIO[:VISITS[:DAYS]]` to replace the starter plan. Visits and days default to one per cell. Repeat `--lighting` to require all goals under each specified light. Match labels without case or outer spaces. Otherwise pool lighting conditions and report their counts.

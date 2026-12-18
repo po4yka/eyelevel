@@ -5,6 +5,7 @@ import json
 import re
 import subprocess
 from collections import Counter
+from datetime import date
 from pathlib import Path
 
 import numpy as np
@@ -13,7 +14,7 @@ from .core import Dataset, Source
 from .coverage_plan import STARTER, Goal, plan
 from .coverage_scan import Policy, Scan, scan, setup
 from .files import Record, child, local, save
-from .gaze_capture import ROOT
+from .gaze_capture import ROOT, day_assignments
 from .gaze_metrics import Geometry, angles
 from .recorder import recordings
 
@@ -36,6 +37,20 @@ def sources(paths: list[Path]) -> list[Source]:
     if streams:
         Dataset(streams)
     return streams
+
+
+def calendar(inputs: list[Path], streams: list[Source]) -> dict[date, str]:
+    # Include explicitly named catalogs even if the recorder cannot discover them by name.
+    days = {s.stream.day: s.stream.split for s in streams}
+    roots = set()
+    for path in inputs:
+        item = local(path)
+        roots.add(next(p for p in (item, *item.parents) if p.name == "data"))
+    for root in sorted(roots):
+        for day, split, relative in day_assignments(root):
+            if days.setdefault(day, split) != split:
+                raise ValueError(f"Conflicting split assignment for {day} in {relative}.")
+    return days
 
 
 def goals(values: list[str]) -> list[Goal]:
@@ -79,10 +94,11 @@ def summaries(scans: list[Scan], geometry: Geometry | None) -> list[Record]:
 
 def collection(path: Path, current: Scan) -> Record:
     streams = sources(catalogs([path.parent.parent]))
+    days = calendar([path], streams)
     scans = [current if s.stream == current.source.stream else scan(s, Policy()) for s in streams]
     if not any(item is current for item in scans):
         raise ValueError("current catalog is missing from collection")
-    result = plan(scans, goals([]), [], [])
+    result = plan(scans, goals([]), [], [], days)
     del result["setups"]
     return result
 
@@ -96,8 +112,10 @@ def run(args: argparse.Namespace) -> Record:
         raise ValueError("invalid lighting or camera key")
     base = ROOT / "data" / "gaze"
     paths = catalogs(args.inputs or ([base] if base.exists() else []))
-    scans = [scan(s, policy) for s in sources(paths)]
-    result = plan(scans, selected, lights, args.camera_key)
+    streams = sources(paths)
+    days = calendar(args.inputs or ([base.parent] if base.parent.exists() else []), streams)
+    scans = [scan(s, policy) for s in streams]
+    result = plan(scans, selected, lights, args.camera_key, days)
     return {
         **result,
         "catalogs": len(paths),

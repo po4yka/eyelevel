@@ -91,6 +91,57 @@ def test_drop_and_planes(tmp_path: Path, fmt: bytes):
     assert y.tobytes() + uv.tobytes() == bytes(range(12 if fmt.startswith(b"x") else 6))
 
 
+def test_effect_change_starts_window(tmp_path: Path):
+    root = tmp_path / "data"
+    folder = root / "cam"
+    end = write_stream(folder)
+    index = folder / "index.jsonl"
+    frames = [json.loads(row) for row in index.read_bytes().splitlines()[:-1]]
+    for i, row in enumerate(frames):
+        row["frame"]["effects"] = {"portrait": i >= 2}
+    body = b"".join(map(line, frames))
+    end["indexSHA256"] = hashlib.sha256(body + f"{SESSION}\nnone\n".encode()).hexdigest()
+    index.write_bytes(body + line({"end": end}))
+
+    samples = list(recordings(catalog(root)).frames("train"))
+    assert [f.reset for f in samples] == [True, False, True, False]
+    assert samples[2].delta == Fraction(1, 30)
+    assert [w.anchor.index for w in windows(samples, 2)] == [1, 3]
+
+
+def test_screen_is_not_a_camera(tmp_path: Path):
+    from test_gaze_pipeline import stream
+
+    root = stream(tmp_path / "data", "train", 1).parent
+    camera = (root / "cam").rename(root / "display")
+    screen = camera / "display"
+    metadata = camera / "camera.json"
+    info = json.loads(metadata.read_bytes())
+    display_end = write_stream(screen, session=info["sessionID"])
+    info["screen"] = {"pixels": [2, 2], "indexSHA256": display_end["indexSHA256"]}
+    metadata.write_text(json.dumps(info))
+    index = camera / "index.jsonl"
+    *rows, last = index.read_bytes().splitlines(keepends=True)
+    end = json.loads(last)["end"]
+    suffix = f"{end['sessionID']}\n{end['targetsSHA256']}\n".encode()
+    body = b"".join(rows)
+    end["indexSHA256"] = hashlib.sha256(body + metadata.read_bytes() + suffix).hexdigest()
+    index.write_bytes(body + line({"end": end}))
+
+    # A camera can have the same name as its display directory.
+    data = recordings(catalog(root, "display"))
+    assert len(data.sources) == 1
+    assert len(list(data.frames("train"))) == 211
+    with pytest.raises(ValueError, match="display stream"):
+        recordings(catalog(root, "display/display"))
+    screen.rename(camera / "renamed")
+    with pytest.raises(ValueError, match="display stream"):
+        recordings(catalog(root, "display/renamed"))
+    (camera / "renamed").rename(tmp_path / "data" / "Display")
+    with pytest.raises(ValueError, match="display stream"):
+        recordings(catalog(tmp_path / "data", "Display"))
+
+
 def test_sequential_camera_sessions(tmp_path: Path):
     root = tmp_path / "data"
     entries = []
@@ -216,7 +267,7 @@ def test_targets(tmp_path: Path):
 def test_compressed_plane():
     from io import BytesIO
 
-    from eyelevel_data.planes import decode
+    from eyelevel_data.planes import decode, validate
 
     # macOS Compression output for the ascending byte sequence below.
     raw = bytes(range(16)) * 64
@@ -224,18 +275,41 @@ def test_compressed_plane():
         "6276786e0004000028000000e000000102030405060708090a0b0c0d0e0f"
         "3810f0fff0fff0fff0a6e30d0e0f060000000000000062767824"
     )
-    plane = {"storedLength": len(packed), "rawLength": len(raw), "width": 32, "height": 32}
-    entry = {
-        "pixelFormat": int.from_bytes(b"420v", "big"),
-        "planes": [plane],
-        "sha256": hashlib.sha256(raw).hexdigest(),
+    plane = {
+        "offset": 0,
+        "storedLength": len(packed),
+        "rawLength": len(raw),
+        "width": 32,
+        "height": 32,
+        "bytesPerRow": 32,
     }
-    assert decode(BytesIO(packed), entry)[0].tobytes() == raw
+    chroma = bytes(range(256)) * 2
+    color = {
+        "offset": len(packed),
+        "storedLength": len(chroma),
+        "rawLength": len(chroma),
+        "width": 16,
+        "height": 16,
+        "bytesPerRow": 32,
+    }
+    entry = {
+        "index": 0,
+        "pixelFormat": int.from_bytes(b"420v", "big"),
+        "planes": [plane, color],
+        "sha256": hashlib.sha256(raw + chroma).hexdigest(),
+    }
+    frame = packed + chroma
+    assert validate(entry, 0, len(frame)) == len(frame)
+    y, cbcr = decode(BytesIO(frame), entry)
+    assert y.tobytes() == raw
+    assert cbcr.tobytes() == chroma
+    with pytest.raises(ValueError, match="frame 0 checksum mismatch"):
+        decode(BytesIO(frame[:-1] + b"\x00"), entry)
     with pytest.raises(ValueError, match="LZFSE"):
-        decode(BytesIO(b"bad!" + packed[4:]), entry)
+        decode(BytesIO(b"bad!" + frame[4:]), entry)
     plane["rawLength"] -= 1
     with pytest.raises(ValueError, match="LZFSE"):
-        decode(BytesIO(packed), entry)
+        decode(BytesIO(frame), entry)
 
 
 def test_day_leak(tmp_path: Path):

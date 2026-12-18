@@ -100,9 +100,19 @@ def analyze(source: Source, args: argparse.Namespace, layout: list[tuple]):
     return samples, report
 
 
+def measurement_metadata(source: Source) -> Record:
+    if source.stream.split not in ("train", "evaluator"):
+        raise ValueError("gaze measurement requires a train or evaluator session")
+    if not source.metadata or source.metadata.get("synthetic") is not False:
+        raise ValueError("expected independent physical recording metadata")
+    return source.metadata
+
+
 def score(train: Path, evaluation: Path, args: argparse.Namespace) -> Record:
     check_pair(train, evaluation)
     first, second = check_session(train), check_session(evaluation)
+    measurement_metadata(first)
+    measurement_metadata(second)
     partition(Dataset([first, second]))
     assert second.targets
     display = second.targets.display
@@ -182,12 +192,16 @@ def main() -> None:
 
 
 def validate_capture(args: argparse.Namespace) -> None:
-    if args.geometry_mm:
-        Geometry(*args.geometry_mm)
-        if not args.train:
-            raise ValueError("use --geometry-mm with --train or score")
+    geometry = Geometry(*args.geometry_mm) if args.geometry_mm else None
+    if geometry and not args.train:
+        raise ValueError("use --geometry-mm with --train or score")
     if args.train:
         source = check_session(args.train)
+        metadata = measurement_metadata(source)
+        if metadata.get("distanceMM") != args.distance_mm:
+            raise ValueError("requested distance differs from recorded distance")
+        if geometry:
+            geometry.check_distance(metadata)
         if (
             args.split != "evaluator"
             or source.stream.split != "train"
@@ -226,6 +240,7 @@ def dispatch(args: argparse.Namespace) -> Record:
 
 
 def check_catalog(source: Source, args: argparse.Namespace) -> Record:
+    measurement_metadata(source)
     if source.stream.split != "train" and getattr(args, "max_iris_deviation", None) is not None:
         raise ValueError("iris review requires a training catalog")
     samples, report = analyze(source, args, [])

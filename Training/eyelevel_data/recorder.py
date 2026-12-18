@@ -144,7 +144,7 @@ class _Recording:
                     drops.append((t, entry["reason"]))
                     continue
                 data = planes.decode(src, entry)
-                current = entry["pixelFormat"], data[0].shape
+                current = entry["pixelFormat"], data[0].shape, entry["effects"].copy()
                 dt = None if previous is None else t - previous
                 reset = cadence.gap(dt, bool(drops) or current != layout)
                 yield Frame(
@@ -162,12 +162,17 @@ class _Recording:
 
 
 def _streams(folder: Path) -> Iterator[tuple[Path, Record, Targets | None]]:
+    # A display is a child of a camera stream, even if its directory was renamed.
+    if (folder.parent / "index.jsonl").exists():
+        raise ValueError("select the camera instead of its display stream")
     group = child(folder, "session.json")
     if not group.exists():
         if (folder.parent / "session.json").exists():
             raise ValueError("select the complete stream group")
         end, log = _scan(folder)
         # Only a single-camera writer binds camera.json to the stream checksum.
+        if folder.name.casefold() == "display" and "camera" not in end:
+            raise ValueError("cannot use a display stream as a camera")
         if folder.name in {"a", "b", "c"} and "camera" not in end:
             raise ValueError("select the complete stream group")
         yield folder, end, log

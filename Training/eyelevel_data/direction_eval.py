@@ -17,9 +17,9 @@ def validate_sessions(fit: Source, held: tuple[Source, ...], instrument: bool) -
     Dataset((fit, *held))
     if not held or any(s.stream.split != "evaluator" for s in held):
         raise ValueError("supply held-out evaluator sessions")
-    if any(not s.metadata or s.metadata["synthetic"] for s in (fit, *held)):
-        raise ValueError("expected independent physical recording metadata")
     gaze_profile.validate_fit(fit, instrument)
+    for source in held:
+        gaze.measurement_metadata(source)
     check_setup((fit,), held)
 
 

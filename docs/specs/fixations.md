@@ -100,6 +100,10 @@ uv run python -m eyelevel_data.fixations ../data/catalog.json --settle 0.3
 
 In `test_independent_sessions`, select only train and evaluator streams with verified target logs and a common host clock. Reject a shared day, a different camera key or a different display configuration. Exclude auxiliary clips and the final test.
 
+### Scenario: check the recording before iris detection
+
+For `gaze check`, accept only a train or evaluator session. Reject validation, auxiliary and final test sessions before the detector starts. For `gaze score`, check both sessions before the first detector call. Both commands require camera metadata that identifies a physical recording. Tests are `test_gaze_check_split` and `test_gaze_requires_physical_sessions`.
+
 ### Scenario: count eligible observations
 
 In `test_target_intervals`, use the presentation time from the [recorder](recorder.md). Start the settling interval at the confirmed display time. Include frames from the end of that interval up to but excluding the key press. Exclude wrong answers, timeouts and interrupted targets. Report session, frame and distinct position counts for each group. Fail if a group has no eligible frames.
@@ -139,6 +143,8 @@ In `test_first_interval_gap`, a session has a camera gap before the reader can e
 #### Scenario: compare the camera setup
 
 In `test_camera_placement_binding`, require the same position label and [camera placement](camera-placement.md) across calibration and evaluation. Do not substitute a planned placement for a measured one.
+
+Use the same `--distance-mm` on both recording days or omit it on both days. For `gaze record evaluator --train`, check the requested distance and any supplied geometry against the training session before capture. For `gaze score`, apply the [distance check](tracker-evaluation.md#requirement-check-the-measured-viewing-distance) even for pixel errors alone. Test with `test_pixel_score_distance`.
 
 ### Scenario: review repeated training fixations
 

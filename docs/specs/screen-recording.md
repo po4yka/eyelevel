@@ -35,6 +35,10 @@ ScreenCaptureKit supplies 8-bit video-range 4:2:0 frames at up to 30 updates per
 
 Use the [frame format](recorder.md#format) in the camera stream's `display/` subdirectory. The display index has the same session UUID and no target log. Close it first. In `camera.json`, the optional `screen` object contains the original `pixels` pair and the display `indexSHA256`. The camera index digest covers these fields. A capture failure prevents camera completion.
 
+### Scenario: Keep the display out of training
+
+In `test_screen_is_not_a_camera`, the [dataset reader](dataset.md#scenario-exclude-a-paired-display-from-a-manual-catalog) accepts the camera and rejects a catalog that selects the display directly. Reject the entry before the reader decodes any display pixels.
+
 ### Scenario: Start a paired recording with a warm camera
 
 Start the paired interval at the first display time. A camera callback can supply a frame that predates the first display image. Count earlier frames and drops separately in the recording report. Keep the first camera timestamp at or after that boundary and all subsequent timestamps unchanged. A later clock reversal or drop must still fail verification. Do not apply this boundary to a recording without display images. Tests: `RecordingStorageTests.pairedCameraStart` and `RecordingStorageTests.pairedStartRetainsDropsAndClockFailures`.

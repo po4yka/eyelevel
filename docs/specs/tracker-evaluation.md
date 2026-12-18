@@ -113,4 +113,6 @@ Use the frame coordinates to [compare gaze distribution](area-study.md) across s
 
 ### Scenario: The eye distance changed between days
 
-Use one measured geometry for a pooled angular report. Check the supplied eye distance against each recorded distance in the fit and evaluation sessions before processing frames. Reject a conflict. Evaluate compatible sessions separately or omit geometry to obtain pixel errors only. If the recording has no distance, use the supplied value. `test_multi_day` checks matching, absent and conflicting distances.
+Before processing frames, require the same recorded eye distance in all fit and evaluation sessions. Accept an absent distance only if all sessions omit it. Apply this rule to both pixel and angular reports. Evaluate different setups separately.
+
+For an angular report, use one measured geometry. Check its eye distance against the recorded distance when available. Reject a conflict. If all recordings omit the distance, use the supplied value. `test_multi_day` checks matching, absent and conflicting distances.
