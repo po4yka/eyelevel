@@ -182,3 +182,9 @@ Tests/RuntimeTests/GazeStabilizerTests.swift docs/specs/live-gaze.md
 App/GazeReplay.swift docs/specs/tracker-evaluation.md
 Training/eyelevel_data/gaze_replay.py docs/specs/tracker-evaluation.md
 Training/tests/test_gaze_replay.py docs/specs/tracker-evaluation.md
+Runtime/GazeEvents.swift docs/specs/gaze-events.md
+App/Workspace/GazeEventView.swift docs/specs/gaze-events.md
+App/GazeReplay.swift docs/specs/gaze-events.md
+Tests/RuntimeTests/GazeEventTests.swift docs/specs/gaze-events.md
+Training/eyelevel_data/gaze_events.py docs/specs/gaze-events.md
+Training/tests/test_gaze_events.py docs/specs/gaze-events.md

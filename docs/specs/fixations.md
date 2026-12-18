@@ -10,7 +10,7 @@ Use separate sessions on separate local days. Keep the same camera, format, disp
 
 ## Non-goals
 
-A correct answer does not prove fixation. The baseline assumes a fixed head and a flat display. It does not track the eye origins in 3D, measure the physical time of display, or test generated video. Do not use its results to certify [direction accuracy](../REQUIREMENTS.md#4-direction-accuracy). The coverage command alone does not estimate direction.
+A correct answer does not prove fixation. The [eye movement detector](gaze-events.md) estimates fixation intervals independently. Its results never select the calibration or test frames. The baseline assumes a fixed head and a flat display. It does not track the eye origins in 3D, measure the physical time of display, or test generated video. Do not use its results to certify [direction accuracy](../REQUIREMENTS.md#4-direction-accuracy). The coverage command alone does not estimate direction.
 
 ## Record and measure
 

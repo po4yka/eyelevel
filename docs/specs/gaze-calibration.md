@@ -39,7 +39,7 @@ The version 2 profile includes the version 1 identity and integrity fields. Each
 
 ### Scenario: evaluate another day
 
-For a personal profile, select Balanced or Steady under Measurements to [compare the live filter](tracker-evaluation.md#requirement-measure-smoothing-on-held-out-sessions) with the original estimates. Select Off to omit replay. The setting affects evaluation only. Calibration and instrument checks always use the original measurements.
+For a personal profile, select Balanced or Steady under Measurements to [compare the live filter](tracker-evaluation.md#requirement-measure-smoothing-on-held-out-sessions) with the original estimates. Select Off to omit the smoothing comparison. Personal evaluation always includes [eye movement detection](gaze-events.md). The setting affects evaluation only. Calibration and instrument checks always use the original measurements.
 
 Keep the calibration recording and profile together in the local collection. To resume after a restart, select the same recording and purpose and use Use saved profile. Select one or more evaluator sessions on other days with the same camera. Use Prepare head movement check for a motion profile or Prepare evaluator grid for a fixed profile. Check the setup again. For angular estimates, supply all [six measurements](fixations.md#record-and-measure) in millimeters. Without them the report gives screen errors in pixels.
 

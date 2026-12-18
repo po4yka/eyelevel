@@ -4,6 +4,8 @@
 
 Show the estimated position of each eye on the main display. Use the fixed maps from [gaze calibration](gaze-calibration.md) and one camera. The operator can also publish video to the [virtual camera](virtual-camera.md).
 
+The [eye movement detector](gaze-events.md) uses the two original screen measurements. Show the current phase, counts for this run and the last confirmed saccade. A change of smoothing mode must not process a frame twice.
+
 ## Invariants
 
 - Start capture only after the operator selects Start tracking. Keep the profile fixed until stop. Never save frames, gaze points or a new profile.

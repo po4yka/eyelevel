@@ -26,10 +26,15 @@ final class LiveGazeMonitor {
         didSet {
             guard mode != oldValue else { return }
             filter = nil
-            if let original, original.current(at: hostSeconds()) { display(original) } else { clear() }
+            if let original, original.current(at: hostSeconds()) { reading = original } else { clear() }
         }
     }
     @ObservationIgnored private var filter: GazeStabilizer?
+    @ObservationIgnored private var detector: GazeEventDetector?
+    private(set) var activity = GazeEventDetector.Reading(phase: .unavailable)
+    private(set) var fixations = 0
+    private(set) var saccades = 0
+    private(set) var lastSaccade: GazeEvent?
     private(set) var processed = 0
     private(set) var paired = 0
     private(set) var rate: Double?
@@ -40,6 +45,9 @@ final class LiveGazeMonitor {
     func begin(_ session: LiveGazeRun) {
         clear()
         run = session
+        fixations = 0
+        saccades = 0
+        lastSaccade = nil
         processed = 0
         paired = 0
         skipped = 0
@@ -63,6 +71,8 @@ final class LiveGazeMonitor {
     }
 
     private func clear() {
+        detector = nil
+        activity = .init(phase: .unavailable)
         original = nil
         reading = nil
         filter = nil
@@ -70,6 +80,15 @@ final class LiveGazeMonitor {
 
     private func display(_ sample: LiveGazeReading) {
         guard let screen = run?.plan.display else { return }
+        if detector == nil { detector = GazeEventDetector(width: screen.widthPixels, height: screen.heightPixels) }
+        if let result = detector?.update(sample.measurement, index: sample.index) {
+            if result.phase == .fixation && activity.phase != .fixation { fixations += 1 }
+            if result.phase == .saccade {
+                saccades += 1
+                lastSaccade = result.event
+            }
+            activity = result
+        }
         original = sample
         var active = filter ?? GazeStabilizer(width: screen.widthPixels, height: screen.heightPixels, mode: mode)
         reading = sample.stabilized(using: &active)
@@ -85,6 +104,7 @@ final class LiveGazeMonitor {
 
     func end() async {
         clear()
+        lastSaccade = nil
         let task = worker
         worker = nil
         task?.cancel()

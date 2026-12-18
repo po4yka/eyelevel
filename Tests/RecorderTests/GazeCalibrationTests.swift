@@ -71,6 +71,7 @@ struct GazeCalibrationTests {
             output: item.folder.appendingPathComponent("report.json"))
         let args = try job.arguments(host: item.folder, evaluation: [next], profile: profile, geometry: .init())
         #expect(args.contains("gaze") && args.contains(next.catalog.path))
+        #expect(args.contains("--events"))
         #expect(args.contains("--stabilize") && args.contains("balanced"))
         #expect(args.contains("--profile") && args.contains(profile.path))
         #expect(args.contains("--timing-margin-ms") && args.contains("10.0"))

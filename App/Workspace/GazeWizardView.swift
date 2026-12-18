@@ -149,7 +149,7 @@ struct GazeWizardView: View {
         Section("Measurements") {
             if !model.instrument {
                 GazeSmoothingPicker(mode: $model.smoothing)
-                Text("Compare the selected filter with the original estimates on the same frames.")
+                Text("Detect fixations and saccades before smoothing. Compare the selected filter on the same frames.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Toggle("Estimate direction in degrees", isOn: $model.geometry.enabled)

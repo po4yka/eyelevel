@@ -105,6 +105,7 @@ private struct LiveGazeMap: View {
         if monitor.mode != .off {
             Toggle("Show original midpoint · cross", isOn: $compare)
         }
+        LiveGazeActivity(monitor: monitor)
         LabeledContent(display.displayName, value: sample?.state ?? "Waiting for a fresh estimate")
         Canvas { context, size in
             background(&context, size: size)

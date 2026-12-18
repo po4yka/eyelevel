@@ -24,6 +24,8 @@ Open **Live Camera → Live gaze** to [track gaze](docs/specs/live-gaze.md) with
 
 In **Live Camera → Gaze smoothing**, select Balanced for general use, Steady for less jitter or Off for the original screen estimate. Compare both midpoints during tracking. In the calibration wizard, select the same mode to [compare error and jitter on another day](docs/specs/tracker-evaluation.md#requirement-measure-smoothing-on-held-out-sessions).
 
+Live Camera detects [fixations and saccades](docs/specs/gaze-events.md) with both eyes visible. Run a personal evaluation in **Accuracy** to review the event timeline. Select a bar to inspect times, frames and positions.
+
 Use the [single-camera gaze check](docs/specs/fixations.md#record-and-measure) to record fixation targets, calibrate each eye and measure screen error on a separate day. Keep the head still. Supply measured geometry for angular estimates.
 
 ## What the project must do

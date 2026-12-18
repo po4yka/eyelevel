@@ -66,9 +66,12 @@ struct LiveGazeReading: Sendable {
     private(set) var right, left: Eye
     let reset: Bool
 
+    var measurement: GazeStabilizer.Frame {
+        .init(time: timestamp, reset: reset, right: right.measurement, left: left.measurement)
+    }
+
     func stabilized(using filter: inout GazeStabilizer) -> Self {
-        let output = filter.update(
-            .init(time: timestamp, reset: reset, right: right.measurement, left: left.measurement))
+        let output = filter.update(measurement)
         var result = self
         result.right.point = output.right
         result.left.point = output.left

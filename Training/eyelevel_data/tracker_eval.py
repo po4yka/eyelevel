@@ -68,6 +68,7 @@ def main() -> None:
         command.add_argument("fit", type=Path)
         command.add_argument("--settle", type=float, default=0.3)
         command.add_argument("--timing-margin-ms", type=float, default=0)
+    direction.add_argument("--events", action="store_true", help="Detect fixations and saccades")
     direction.add_argument("--stabilize", choices=["balanced", "steady"])
     direction.add_argument("held", type=Path, nargs="+")
     direction.add_argument("--geometry-mm", type=float, nargs=6)

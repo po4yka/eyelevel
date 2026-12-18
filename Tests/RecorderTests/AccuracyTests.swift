@@ -72,6 +72,29 @@ struct AccuracyTests {
         #expect(session.overall.value(.binocular, .coverage, p95: false) == 200.0 / 3)
     }
 
+    @Test func detectedMovements() async throws {
+        let event = """
+            {"kind":"fixation","start":0,"end":0.1,"first":0,"last":3,"center":[50,20],
+            "origin":[50,20],"destination":[50,20],"spread":0,"peak":0}
+            """
+        let data = report.replacing(#""instrument":true"#, with: #""instrument":false"#)
+            .replacing(
+                #""overall":"#,
+                with: """
+                    "gaze_events":{"frames":5,"paired":4,"duration":0.14,"items":[\(event)]},"overall":
+                    """)
+        let decoded = try await read(data)
+        #expect(decoded.sessions?.first?.gazeEvents?.items.first?.kind == .fixation)
+        for invalid in [
+            data.replacing(#""paired":4"#, with: #""paired":3"#),
+            data.replacing(#""last":3"#, with: #""last":5"#),
+            data.replacing(event, with: event + "," + event),
+            data.replacing(#""instrument":false"#, with: #""instrument":true"#),
+        ] {
+            await #expect(throws: (any Error).self) { try await read(invalid) }
+        }
+    }
+
     @Test func smoothingComparison() async throws {
         var object = try #require(JSONSerialization.jsonObject(with: Data(report.utf8)) as? [String: Any])
         object["instrument"] = false

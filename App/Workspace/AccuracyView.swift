@@ -53,12 +53,17 @@ struct AccuracyView: View {
 
     @ViewBuilder private func analysis(_ sessions: [AccuracyReport.Session], display: [Int]) -> some View {
         let session = sessions[sessionIndex]
-        Section("Target map") {
+        Section {
             Picker("Session", selection: $sessionIndex) {
                 ForEach(sessions.indices, id: \.self) { i in
                     Text("\(i+1) · \(sessions[i].day) · \(sessions[i].scenario) · \(sessions[i].session)")
                 }
             }.onChange(of: sessionIndex) { selected = nil }
+        }
+        if let events = session.gazeEvents {
+            GazeEventTimeline(log: events).id(session.session)
+        }
+        Section("Target map") {
             Picker("Eye", selection: $eye) {
                 ForEach(AccuracyReport.Eye.allCases, id: \.self) { Text($0.rawValue) }
             }.pickerStyle(.segmented)

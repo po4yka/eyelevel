@@ -129,7 +129,10 @@ struct GazeCommand {
             let saved = try GazeProfile.read(profile, fit: fit)
             guard saved.instrument == instrument else { throw LocalFailure("Profile mode mismatch.") }
             args += ["gaze", fit.catalog.path] + evaluation.map { $0.catalog.path }
-            if !instrument && smoothing != .off { args += ["--stabilize", smoothing.rawValue] }
+            if !instrument {
+                args.append("--events")
+                if smoothing != .off { args += ["--stabilize", smoothing.rawValue] }
+            }
             args +=
                 [
                     "--profile", profile.path, "--settle", String(saved.settle), "--timing-margin-ms",

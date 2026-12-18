@@ -119,6 +119,7 @@ struct AccuracyReport: Decodable, Identifiable, Sendable {
         let targets: [Group]
         let poses: [String: Group]
         let fixations: [Fixation]
+        let gazeEvents: EventLog?
 
         func ranked(_ eye: Eye, _ metric: Metric, p95: Bool) -> [Int] {
             let values = targets.map { $0.value(eye, metric, p95: p95) }
@@ -130,7 +131,7 @@ struct AccuracyReport: Decodable, Identifiable, Sendable {
         }
 
         func valid(angular: Bool) -> Bool {
-            guard !session.isEmpty, !day.isEmpty, overall.valid(angular: angular),
+            guard gazeEvents?.valid != false, !session.isEmpty, !day.isEmpty, overall.valid(angular: angular),
                 targets.allSatisfy({ $0.valid(angular: angular) && $0.eligibleFrames > 0 }),
                 poses.values.allSatisfy({ $0.valid(angular: angular) }),
                 overall.matches(targets), overall.matches(Array(poses.values))
@@ -204,6 +205,7 @@ struct AccuracyReport: Decodable, Identifiable, Sendable {
         guard let displayPixels, displayPixels.count == 2, displayPixels.allSatisfy({ (1...65536).contains($0) }),
             !sessions.isEmpty, let fit, !fit.day.isEmpty, !fit.session.isEmpty,
             Set(sessions.map(\.session)).count == sessions.count,
+            !instrument || sessions.allSatisfy({ $0.gazeEvents == nil }),
             sessions.allSatisfy({ $0.day != fit.day && $0.session != fit.session && $0.valid(angular: angular) }),
             pooled.matches(sessions.map(\.overall))
         else { throw invalid }
@@ -216,5 +218,33 @@ extension AccuracyReport.Group {
             && AccuracyReport.Eye.allCases.allSatisfy { eye in
                 score(eye).frames == parts.reduce(0) { $0 + $1.score(eye).frames }
             }
+    }
+}
+
+extension AccuracyReport {
+    struct EventLog: Decodable, Sendable {
+        let frames, paired: Int
+        let duration: Double
+        let items: [GazeEvent]
+
+        var valid: Bool {
+            guard frames >= 0, (0...frames).contains(paired), duration.isFinite, duration >= 0,
+                items.count <= paired, frames > 1 ? duration > 0 : duration == 0
+            else { return false }
+            var previous: GazeEvent?
+            var used = 0
+            for event in items {
+                guard event.valid, event.last < frames, event.end <= duration,
+                    event.start >= (previous?.end ?? 0), event.first >= (previous?.last ?? 0)
+                else { return false }
+                let count = event.last - event.first + 1
+                guard event.kind == .fixation ? count >= 4 : event.last < frames - 1,
+                    count <= paired, used <= paired - count + (previous?.last == event.first ? 1 : 0)
+                else { return false }
+                used += count - (previous?.last == event.first ? 1 : 0)
+                previous = event
+            }
+            return true
+        }
     }
 }

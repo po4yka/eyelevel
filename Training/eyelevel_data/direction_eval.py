@@ -95,6 +95,8 @@ def describe(source: Source) -> Record:
 
 def run(args: argparse.Namespace) -> Record:
     mode = getattr(args, "stabilize", None)
+    if getattr(args, "events", False) and args.instrument:
+        raise ValueError("event detection requires a personal map")
     if mode and args.instrument:
         raise ValueError("instrument evaluation must remain unsmoothed")
     gaze_profile.timing(args)
@@ -113,34 +115,35 @@ def run(args: argparse.Namespace) -> Record:
         training, calibration = gaze.analyze(fit, args, layout)
         profile = gaze_profile.build(gaze_profile.binding(fit, args), training, calibration, layout)
     models = gaze_profile.models(profile)
-    calibration = profile["coverage"]
-    motion = profile["version"] == 2
     sessions = []
     all_samples = []
     for source in held:
-        if mode:
-            samples, coverage = gaze_replay.analyze(source, args, profile, layout)
+        if mode or getattr(args, "events", False):
+            samples, details = gaze_replay.analyze(source, args, profile, layout)
         else:
-            samples, coverage = gaze.analyze(source, args, layout)
-        if motion:
+            samples, counts = gaze.analyze(source, args, layout)
+            details = {"coverage": counts}
+        if profile["version"] == 2:
             samples = head_gaze.restrict(samples, profile["head"])
         sessions.append(
             {
                 **describe(source),
-                "coverage": coverage,
+                **details,
                 **groups(samples, models, screen, args.instrument),
             }
         )
         all_samples.extend(samples)
     return {
-        "method": "head_geometry_iris_uv" if motion else "fixed_head_affine_iris_uv",
+        "method": "head_geometry_iris_uv"
+        if profile["version"] == 2
+        else "fixed_head_affine_iris_uv",
         **(
             {
                 "fixed_baseline": score_models(
                     gaze_profile.models(profile, "baseline"), all_samples, screen
                 )
             }
-            if motion
+            if profile["version"] == 2
             else {}
         ),
         **({"stabilization": gaze_replay.summary(all_samples, screen, mode)} if mode else {}),
@@ -148,7 +151,7 @@ def run(args: argparse.Namespace) -> Record:
         "camera": fit.stream.camera,
         "geometry_mm": args.geometry_mm,
         "display_pixels": screen.pixels,
-        "fit": {**describe(fit), **calibration},
+        "fit": {**describe(fit), **profile["coverage"]},
         "sessions": sessions,
         "pooled": breakdown(all_samples, models, screen, args.instrument),
     }
