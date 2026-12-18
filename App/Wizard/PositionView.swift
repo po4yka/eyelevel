@@ -17,7 +17,7 @@ struct PositionView: View {
         let guide = frame.guide(reference: reference, position: setup.position)
         VStack(alignment: .leading, spacing: 9) {
             HStack {
-                Label(guide.cue.message, systemImage: guide.cue.symbol).font(.headline)
+                Label(AppText.text(guide.cue.message), systemImage: guide.cue.symbol).font(.headline)
                 Spacer()
                 Toggle("Guides", isOn: $showGuide)
             }
@@ -105,9 +105,9 @@ struct PositionView: View {
             Label(reference == nil ? "Default outline" : "Saved position", systemImage: "viewfinder").bold()
             if let face = guide.face {
                 let percent = 100 * face.height / CGFloat(frame.image.height)
-                Text(String(format: "Face height · %.0f%% of frame", percent)).monospacedDigit()
+                Text(AppText.format("Face height · %.0f%% of frame", percent)).monospacedDigit()
             }
-            Text(frame.head?.description ?? "Head pose unavailable").monospacedDigit()
+            Text(frame.head?.description ?? AppText.text("Head pose unavailable")).monospacedDigit()
             if let head = reference?.head, guide.cue == .level {
                 Text("Match · " + head.description).foregroundStyle(.secondary)
             } else if !guide.angleCheck {

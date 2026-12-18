@@ -2,6 +2,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct PlayerView: View {
+    @AppStorage(AppText.languageKey) private var language = "system"
     @Bindable var model: PlayerModel
     var accuracy: AccuracyReport?
     @State private var layout = PlayerLayout.both
@@ -175,10 +176,11 @@ struct PlayerView: View {
                 if model.playing { model.toggle() }
                 setupGaze = true
             }.disabled(model.frame == nil || model.scanProgress != nil)
-            Text(model.url?.lastPathComponent ?? "Local Player").lineLimit(1).truncationMode(.middle)
+            Text(model.url?.lastPathComponent ?? AppText.text("Local Player", language: language)).lineLimit(1)
+                .truncationMode(.middle)
             Spacer()
             Picker("Algorithm", selection: Binding(get: { model.mode }, set: select)) {
-                ForEach(PlayerMode.allCases, id: \.self) { Text($0.rawValue) }
+                ForEach(PlayerMode.allCases, id: \.self) { Text(LocalizedStringKey($0.rawValue)) }
             }.fixedSize()
             Picker("Zoom", selection: $zoom) {
                 ForEach([CGFloat(1), 2, 4, 8], id: \.self) { Text("\(Int($0))×") }
@@ -217,7 +219,8 @@ extension PlayerView {
         let label =
             labels && model.timeline?.labels.isEmpty == false ? model.timeline?.labels[frame.index] : nil
         return image(
-            frame.source, title: model.mode == .vision ? "Vision · \(frame.eyes.count) eyes" : "Source",
+            frame.source,
+            title: model.mode == .vision ? AppText.format("Vision · %lld eyes", frame.eyes.count) : "Source",
             overlayFrame: model.mode == .source && frame.display == nil ? frame.index : nil
         )
         .overlay { PlayerMarks(frame: frame, label: label) }
@@ -244,7 +247,7 @@ extension PlayerView {
                 sourcePane(frame)
             }
             if let reference = model.reference, model.mode == .source {
-                image(reference.source, title: "Pinned · frame \(reference.index)")
+                image(reference.source, title: AppText.format("Pinned · frame %lld", reference.index))
                     .modifier(PlayerZoom(zoom: zoom, focus: $focus))
             } else if let output = frame.output {
                 let title = model.mode == .proxy ? "Untrained proxy" : "Metal · crop and composite"
@@ -278,7 +281,8 @@ extension PlayerView {
                 }
             }
             .overlay(alignment: .topLeading) {
-                Text(title).font(.caption).padding(5).foregroundStyle(.white).background(.black.opacity(0.65))
+                Text(AppText.text(title)).font(.caption).padding(5).foregroundStyle(.white).background(
+                    .black.opacity(0.65))
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -291,15 +295,15 @@ extension PlayerView {
             }.disabled(model.scanProgress != nil)
             Text("Frame \(model.index) / \(timeline.times.count - 1)")
             Text(
-                String(
-                    format: "%.3f / %.3f s", timeline.elapsed(model.index), timeline.elapsed(timeline.times.count - 1)))
+                AppText.format(
+                    "%.3f / %.3f s", timeline.elapsed(model.index), timeline.elapsed(timeline.times.count - 1)))
             if timeline.gaps.contains(model.index) { Text("Gap").foregroundStyle(.orange) }
             if !timeline.labels.isEmpty {
                 Text("Label · \(timeline.labels[model.index].direction)").foregroundStyle(.cyan)
             }
             Spacer()
             if let frame = model.frame {
-                Text(String(format: "Decode %.1f ms   Process %.1f ms", frame.decodeMS, frame.processMS))
+                Text(AppText.format("Decode %.1f ms   Process %.1f ms", frame.decodeMS, frame.processMS))
             }
         }.monospacedDigit().font(.callout)
     }
@@ -347,7 +351,7 @@ extension PlayerView {
     private var comparisonControls: some View {
         HStack {
             Picker("Compare", selection: $pair) {
-                ForEach(DetectorPair.allCases, id: \.self) { Text($0.rawValue) }
+                ForEach(DetectorPair.allCases, id: \.self) { Text(LocalizedStringKey($0.rawValue)) }
             }.pickerStyle(.segmented).fixedSize().labelsHidden()
             Text("+  " + pair.first)
             Text("○  " + pair.second)

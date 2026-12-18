@@ -45,7 +45,7 @@ struct AreaStudyView: View {
             coverage("A", a)
             if first != second { coverage("B", b) }
             Picker("Compare", selection: $metric) {
-                ForEach(AreaStudy.Metric.allCases, id: \.self) { Text($0.rawValue) }
+                ForEach(AreaStudy.Metric.allCases, id: \.self) { Text(LocalizedStringKey($0.rawValue)) }
             }
             differences(a, b)
             if first != second, a.distribution.total > 0, b.distribution.total > 0 {

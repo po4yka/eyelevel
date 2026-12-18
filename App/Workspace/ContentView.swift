@@ -2,6 +2,7 @@ import AVFoundation
 import SwiftUI
 
 struct ContentView: View {
+    @AppStorage(AppText.languageKey) private var language = "system"
     let model: AppModel
     @Bindable var workspace: Workspace
     @State private var diagnostics = false
@@ -14,12 +15,14 @@ struct ContentView: View {
                 Section("Analysis") { links([.player, .detectors, .accuracy]) }
                 Section { links([.settings]) }
             }
-            .navigationSplitViewColumnWidth(min: 175, ideal: 205, max: 280)
+            .listStyle(.sidebar)
+            .symbolRenderingMode(.hierarchical)
+            .navigationSplitViewColumnWidth(min: 185, ideal: 205, max: 280)
             .safeAreaInset(edge: .bottom) { status }
         } detail: {
             detail
                 .frame(minWidth: 540, maxWidth: .infinity, maxHeight: .infinity)
-                .navigationTitle(workspace.destination.rawValue)
+                .navigationTitle(Text(verbatim: AppText.text(workspace.destination.rawValue, language: language)))
                 .toolbar { controls }
                 .inspector(isPresented: $diagnostics) {
                     Diagnostics(model: model).inspectorColumnWidth(min: 270, ideal: 320, max: 420)
@@ -32,7 +35,7 @@ struct ContentView: View {
         ) {
             Button("OK") { workspace.failure = nil }
         } message: {
-            Text(workspace.failure ?? "")
+            Text(AppText.text(workspace.failure ?? ""))
         }
         .onReceive(NotificationCenter.default.publisher(for: AVCaptureDevice.wasConnectedNotification)) { _ in
             model.refreshCameras()
@@ -71,7 +74,7 @@ struct ContentView: View {
 
     private func links(_ items: [Destination]) -> some View {
         ForEach(items) { item in
-            Label(item.rawValue, systemImage: item.icon).tag(item)
+            Label(LocalizedStringKey(item.rawValue), systemImage: item.icon).tag(item)
         }
     }
 
@@ -84,8 +87,9 @@ struct ContentView: View {
                 Text(model.publishing ? "Stream on" : (model.isRunning ? "Tracking locally" : "Stream off"))
                 Spacer()
                 if model.isBypassed { Image(systemName: "arrow.turn.up.right").accessibilityLabel("Bypass on") }
-            }.contentShape(Rectangle()).padding()
-        }.buttonStyle(.plain).help(model.streamStatus)
+            }.contentShape(Rectangle()).padding(12).background(.quaternary.opacity(0.4), in: InterfaceStyle.panel)
+                .padding(8)
+        }.buttonStyle(.plain).help(AppText.text(model.streamStatus))
     }
 
     @ToolbarContentBuilder private var controls: some ToolbarContent {

@@ -56,7 +56,7 @@ struct GazeWizardView: View {
             if let problem = library.problem { Text(problem).foregroundStyle(.red) }
             HStack {
                 Button("Choose Training…") { chooseTraining() }
-                Text(model.training?.path ?? "Select the trusted Eyelevel Training folder.")
+                Text(model.training?.path ?? AppText.text("Select the trusted Eyelevel Training folder."))
                     .lineLimit(1).truncationMode(.middle)
             }
             Text(
@@ -212,7 +212,8 @@ struct GazeWizardView: View {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
-        panel.message = "Choose the trusted Eyelevel Training folder. Calibration runs Python code from this folder."
+        panel.message = AppText.text(
+            "Choose the trusted Eyelevel Training folder. Calibration runs Python code from this folder.")
         if panel.runModal() == .OK { model.training = panel.url }
     }
 

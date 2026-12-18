@@ -77,7 +77,7 @@ struct PlayerEventBar: View {
         let after = list.first { $0 > model.index }
         return HStack {
             Picker("Events", selection: $kind) {
-                ForEach(Kind.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                ForEach(Kind.allCases, id: \.self) { Text(LocalizedStringKey($0.rawValue)).tag($0) }
             }.labelsHidden().fixedSize()
             Button(String(list.count), systemImage: "list.bullet") { showEvents = true }
                 .disabled(list.isEmpty).help("Browse events")
@@ -104,7 +104,7 @@ struct PlayerEventBar: View {
 
     private func eventList(_ list: [Int]) -> some View {
         VStack(alignment: .leading) {
-            Text(kind.rawValue).font(.headline).padding(.horizontal)
+            Text(LocalizedStringKey(kind.rawValue)).font(.headline).padding(.horizontal)
             List(list, id: \.self) { index in
                 Button {
                     showEvents = false

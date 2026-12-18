@@ -16,16 +16,10 @@ struct DashboardBanner: View {
                 progress(fraction)
             } else {
                 Image(systemName: "viewfinder.circle").font(.system(size: 78, weight: .ultraLight))
-                    .foregroundStyle(.cyan).accessibilityHidden(true)
+                    .foregroundStyle(InterfaceStyle.highlight).accessibilityHidden(true)
             }
         }.foregroundStyle(.white).padding(22)
-            .background(
-                LinearGradient(
-                    colors: [
-                        Color(red: 0.05, green: 0.14, blue: 0.24),
-                        Color(red: 0.02, green: 0.33, blue: 0.37),
-                    ],
-                    startPoint: .leading, endPoint: .trailing), in: RoundedRectangle(cornerRadius: 20))
+            .background(InterfaceStyle.banner, in: InterfaceStyle.panel)
     }
 
     @ViewBuilder private var action: some View {
@@ -70,11 +64,12 @@ struct DashboardBanner: View {
         if let camera = model.cameras.first(where: { CameraModeKey.key($0.id) == task.profile.camera }),
             let root = library.root
         {
-            let details = "\(task.profile.label) · \(task.profile.split)"
+            let details = "\(task.profile.label) · \(AppText.text(task.profile.split))"
             let estimate = DashboardData.time(Double(task.estimatedSeconds))
             content(
                 task.remainingSeconds == nil ? "Next in program" : "Paused in program", task.name.title,
-                "\(details)\n\(task.remaining.count) steps left · Est. \(estimate)", "Continue program"
+                details + "\n" + AppText.format("%lld steps left · Est. %@", task.remaining.count, estimate),
+                "Continue program"
             ) {
                 guard let current = library.nextTask, current.id == task.id, library.root == root,
                     workspace.allowNewPlan()
@@ -86,7 +81,8 @@ struct DashboardBanner: View {
         } else {
             content(
                 "Camera unavailable", task.name.title,
-                "Connect the camera for \(task.profile.label) or choose another task.", "Review program"
+                AppText.format("Connect the camera for %@ or choose another task.", task.profile.label),
+                "Review program"
             ) { program = true }
         }
     }
@@ -97,14 +93,16 @@ struct DashboardBanner: View {
             content(
                 "Coverage",
                 stale ? "Refresh coverage" : report.next == nil ? "Coverage complete" : "Choose another day",
-                "Report from \(report.day)", "Review coverage"
+                AppText.format("Report from %@", report.day), "Review coverage"
             ) { workspace.destination = .coverage }
         } else {
             let next = workspace.recommendation
             content(
                 next == nil ? "Single-camera session" : "Coverage recommendation",
                 next?.scenario.title ?? workspace.plan.name.title,
-                next.map { "\($0.split.capitalized) · \($0.suggestedSeconds) s suggested" }
+                next.map {
+                    AppText.format("%@ · %lld s suggested", AppText.text($0.split.capitalized), $0.suggestedSeconds)
+                }
                     ?? "Plan a session or rehearse without capture.", "Prepare session", action: workspace.prepare)
         }
     }
@@ -114,10 +112,11 @@ struct DashboardBanner: View {
         action: @escaping () -> Void
     ) -> some View {
         Group {
-            Text(eyebrow.uppercased()).font(.caption.bold()).tracking(1.4).foregroundStyle(.cyan)
-            Text(title).font(.largeTitle.bold()).fixedSize(horizontal: false, vertical: true)
-            Text(note).fixedSize(horizontal: false, vertical: true)
-            Button(button, action: action).controlSize(.large).buttonStyle(.borderedProminent)
+            Text(AppText.text(eyebrow).uppercased()).font(.caption.bold()).tracking(1.4).foregroundStyle(
+                InterfaceStyle.highlight)
+            Text(AppText.text(title)).font(.largeTitle.bold()).fixedSize(horizontal: false, vertical: true)
+            Text(AppText.text(note)).fixedSize(horizontal: false, vertical: true)
+            Button(AppText.text(button), action: action).controlSize(.large).buttonStyle(.borderedProminent)
                 .disabled(workspace.rehearsing).padding(.top, 4)
         }
     }
@@ -128,8 +127,10 @@ struct DashboardBanner: View {
         return VStack(spacing: 9) {
             ZStack {
                 Circle().stroke(.white.opacity(0.18), lineWidth: 8)
-                Circle().trim(from: 0, to: fraction).stroke(.cyan, style: StrokeStyle(lineWidth: 8, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
+                Circle().trim(from: 0, to: fraction).stroke(
+                    InterfaceStyle.highlight, style: StrokeStyle(lineWidth: 8, lineCap: .round)
+                )
+                .rotationEffect(.degrees(-90))
                 Text("\(percent)%").font(.title.bold()).monospacedDigit()
             }.frame(width: 94, height: 94).padding(5)
             Text("\(data.completed) / \(data.total) scenarios").bold()
@@ -139,6 +140,7 @@ struct DashboardBanner: View {
 }
 
 struct DashboardCalendar: View {
+    @Environment(\.locale) private var locale
     let data: DashboardData
     @Binding var month: Date
     @Binding var selected: String?
@@ -150,7 +152,7 @@ struct DashboardCalendar: View {
                 Text("Activity").font(.headline)
                 Spacer()
                 Button("Previous month", systemImage: "chevron.left") { advance(-1, page) }.labelStyle(.iconOnly)
-                Button(page.first.formatted(.dateTime.month().year())) {
+                Button(page.first.formatted(.dateTime.month().year().locale(locale))) {
                     month = Date()
                     selected = nil
                 }
@@ -159,7 +161,7 @@ struct DashboardCalendar: View {
                     .labelStyle(.iconOnly).disabled(
                         page.calendar.isDate(Date(), equalTo: page.first, toGranularity: .month))
             }
-            let symbols = page.calendar.shortStandaloneWeekdaySymbols
+            let symbols = weekdaySymbols(page.calendar)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 7), spacing: 4) {
                 ForEach(0..<7, id: \.self) { i in
                     Text(symbols[(i + Calendar.current.firstWeekday - 1) % 7]).font(.caption2).foregroundStyle(
@@ -172,6 +174,11 @@ struct DashboardCalendar: View {
         }
     }
 
+    private func weekdaySymbols(_ original: Calendar) -> [String] {
+        var calendar = original
+        calendar.locale = locale
+        return calendar.shortStandaloneWeekdaySymbols
+    }
     private func advance(_ offset: Int, _ page: ActivityMonth) {
         month = page.calendar.date(byAdding: .month, value: offset, to: page.first) ?? month
         selected = nil
@@ -186,16 +193,17 @@ struct DashboardCalendar: View {
             Text(String(Int(day.suffix(2)) ?? 0)).font(.callout.monospacedDigit())
                 .frame(maxWidth: .infinity, minHeight: 28)
                 .background(
-                    active ? Color.accentColor : Color.teal.opacity(count > 0 ? 0.20 : 0),
-                    in: RoundedRectangle(cornerRadius: 6)
+                    active ? InterfaceStyle.badge : InterfaceStyle.accent.opacity(count > 0 ? 0.20 : 0),
+                    in: InterfaceStyle.selection
                 )
                 .foregroundStyle(active ? Color.white : Color.primary)
                 .overlay(alignment: .bottom) {
                     if count > 0 {
-                        Circle().fill(active ? Color.white : Color.teal).frame(width: 4, height: 4).padding(.bottom, 2)
+                        Circle().fill(active ? Color.white : InterfaceStyle.accent).frame(width: 4, height: 4).padding(
+                            .bottom, 2)
                     }
                 }
-                .overlay { if day == GuidedCatalog.today { RoundedRectangle(cornerRadius: 6).stroke(.teal) } }
+                .overlay { if day == GuidedCatalog.today { InterfaceStyle.selection.stroke(InterfaceStyle.accent) } }
         }.buttonStyle(.plain).disabled(count == 0)
             .accessibilityLabel("\(day), \(count) sessions").accessibilityAddTraits(active ? .isSelected : [])
             .help("\(day) · \(count) sessions")

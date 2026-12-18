@@ -63,7 +63,7 @@ struct AreaEditor: View {
                         areas[i].name = String(value.prefix(40))
                     }))
             Picker("Shape", selection: $areas[i].shape) {
-                ForEach(GazeArea.Shape.allCases, id: \.self) { Text($0.rawValue) }
+                ForEach(GazeArea.Shape.allCases, id: \.self) { Text(LocalizedStringKey($0.rawValue)) }
             }.labelsHidden().fixedSize()
             Button("Higher priority", systemImage: "arrow.up") { areas.swapAt(i, i - 1) }
                 .disabled(i == 0)

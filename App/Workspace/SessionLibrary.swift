@@ -25,7 +25,8 @@ final class SessionLibrary {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
-        panel.message = "Choose the data folder that contains gaze. Eyelevel remembers this folder on this Mac."
+        panel.message = AppText.text(
+            "Choose the data folder that contains gaze. Eyelevel remembers this folder on this Mac.")
         if panel.runModal() == .OK, let url = panel.url { refresh(url) }
     }
 
@@ -88,7 +89,7 @@ final class SessionLibrary {
                 if root != url { filter = .init() }
                 apply(items, root: url)
             case .failure(let error):
-                problem = "Could not refresh \(url.path). " + error.localizedDescription
+                problem = AppText.format("Could not refresh %@.", url.path) + " " + error.localizedDescription
             }
         }
     }

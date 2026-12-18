@@ -29,16 +29,16 @@ final class FixationView: NSView {
             ? (onPause == nil
                 ? "Recording continues during prompts" : "P to stop capture and rest. Space keeps recording.")
             : "Rehearsal without a camera"
-        let duration = step.seconds == 0 ? "Arrow keys" : "\(step.seconds) seconds"
+        let duration = step.seconds == 0 ? AppText.text("Arrow keys") : AppText.format("%lld seconds", step.seconds)
         guide.stringValue = """
 
-            \(plan.name.rawValue.capitalized)   •   Block \(step.block) of \(plan.steps.last?.block ?? 0)   •   \(duration)
+            \(AppText.text(plan.name == .free ? "Free gaze" : plan.name.rawValue.capitalized))   •   \(AppText.format("Block %lld of %lld", step.block, plan.steps.last?.block ?? 0))   •   \(duration)
 
-            \(step.pose.instruction)
-            \(step.task.instruction)
+            \(AppText.text(step.pose.instruction))
+            \(AppText.text(step.task.instruction))
 
-            Space to start or pause after a step   •   Esc to stop
-            \(mode)
+            \(AppText.text("Space to start or pause after a step   •   Esc to stop"))
+            \(AppText.text(mode))
 
             """
         if recording, let panel { addQuality(panel) }

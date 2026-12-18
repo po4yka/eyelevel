@@ -57,12 +57,12 @@ struct DashboardData {
 
     static func time(_ seconds: Double) -> String {
         guard seconds.isFinite, seconds >= 0, seconds < Double(Int.max) else { return "—" }
-        guard seconds >= 1 else { return "<1 s" }
-        if seconds < 60, seconds.rounded() != seconds { return String(format: "%.1f s", seconds) }
+        guard seconds >= 1 else { return AppText.text("<1 s") }
+        if seconds < 60, seconds.rounded() != seconds { return AppText.format("%.1f s", seconds) }
         let value = Int(seconds)
-        if value < 60 { return "\(value) s" }
-        if value < 3600 { return "\(value / 60) min \(value % 60) s" }
-        return "\(value / 3600) h \(value / 60 % 60) min"
+        if value < 60 { return AppText.format("%lld s", value) }
+        if value < 3600 { return AppText.format("%lld min %lld s", value / 60, value % 60) }
+        return AppText.format("%lld h %lld min", value / 3600, value / 60 % 60)
     }
 }
 
@@ -88,13 +88,19 @@ extension LibrarySession {
     var dashboardDetail: String {
         let date = started.prefix(19).replacingOccurrences(of: "T", with: " · ")
         let length = status != .invalid && status != .unknown ? duration.map(DashboardData.time) : nil
-        return [date, split, lighting, length ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+        return [date, AppText.text(split), lighting, length ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     var dashboardStatus: String {
-        if status == .invalid { return verificationFailure == nil ? "Needs review" : "Verification failed" }
-        let result = verified ? "Verified" : status == .unknown ? "No verification report" : "Saved checks passed"
-        if let missing, missing > 0 { return result + (paused ? " · Paused" : "") + " · \(missing) to repeat" }
+        if status == .invalid {
+            return AppText.text(verificationFailure == nil ? "Needs review" : "Verification failed")
+        }
+        let result = AppText.text(
+            verified ? "Verified" : status == .unknown ? "No verification report" : "Saved checks passed")
+        if let missing, missing > 0 {
+            return result + (paused ? " · " + AppText.text("Paused") : "") + " · "
+                + AppText.format("%lld to repeat", missing)
+        }
         return result
     }
 }

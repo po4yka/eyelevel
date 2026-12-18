@@ -19,7 +19,7 @@ struct ScreenPlayback: View {
             Label("Synchronized", systemImage: "display").foregroundStyle(.secondary)
             if model.mode == .source {
                 Picker("View", selection: $layout) {
-                    ForEach(PlayerLayout.allCases, id: \.self) { Text($0.rawValue) }
+                    ForEach(PlayerLayout.allCases, id: \.self) { Text(LocalizedStringKey($0.rawValue)) }
                 }.pickerStyle(.segmented).fixedSize()
             }
             Spacer()

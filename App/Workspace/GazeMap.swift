@@ -74,10 +74,10 @@ struct GazeMapPanel: View {
     var body: some View {
         HStack {
             Picker("Map", selection: $mode) {
-                ForEach(Mode.allCases, id: \.self) { Text($0.rawValue) }
+                ForEach(Mode.allCases, id: \.self) { Text(LocalizedStringKey($0.rawValue)) }
             }.pickerStyle(.segmented).labelsHidden()
             Picker("Eye", selection: $eye) {
-                ForEach(GazeTrace.Eye.allCases, id: \.self) { Text($0.rawValue) }
+                ForEach(GazeTrace.Eye.allCases, id: \.self) { Text(LocalizedStringKey($0.rawValue)) }
             }.labelsHidden().fixedSize()
         }
         Toggle("Areas of interest (AOI)", isOn: $showAreas)

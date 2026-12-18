@@ -249,7 +249,7 @@ final class RecordingWizard {
                     try RecordingReport.read(destination, plan: plan, cameraID: configuration.cameraID)
                 }.value
             } catch {
-                problem = "Could not read the recording report. " + error.localizedDescription
+                problem = AppText.text("Could not read the recording report.") + " " + error.localizedDescription
             }
         }
     }

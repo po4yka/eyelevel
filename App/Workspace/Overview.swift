@@ -2,16 +2,18 @@ import SwiftUI
 
 extension RecordingScenario.Name {
     var title: String {
-        switch self {
-        case .grid: "Gaze grid"
-        case .head: "Head movement"
-        case .fine: "Fine calibration"
-        case .camera: "Camera contact"
-        case .free: "Natural behavior"
-        case .pilot: "Quick check"
-        case .eyelids: "Eyelids"
-        case .occlusions: "Occlusions"
-        }
+        let key =
+            switch self {
+            case .grid: "Gaze grid"
+            case .head: "Head movement"
+            case .fine: "Fine calibration"
+            case .camera: "Camera contact"
+            case .free: "Natural behavior"
+            case .pilot: "Quick check"
+            case .eyelids: "Eyelids"
+            case .occlusions: "Occlusions"
+            }
+        return AppText.text(key)
     }
 }
 
@@ -47,7 +49,7 @@ struct Overview: View {
                 if !library.loading, library.problem == nil, library.rows.count > 1, selected == nil {
                     DisclosureGroup("Previous recordings") {
                         ForEach(library.rows.dropFirst().prefix(3)) { row in recording(row).padding(.vertical, 5) }
-                    }.dashboardPanel()
+                    }.workspacePanel()
                 }
                 shortcuts
             }.padding(22).frame(maxWidth: 1040, alignment: .leading).frame(maxWidth: .infinity)
@@ -104,13 +106,13 @@ struct Overview: View {
         HStack(alignment: .top, spacing: 14) {
             metric(
                 "Sessions", icon: "film", value: String(library.rows.count),
-                note:
-                    "\(data.byDay[today]?.count ?? 0) today · \(data.byDay.count) active \(data.byDay.count == 1 ? "day" : "days")"
+                note: AppText.format("Today %lld · Active days %lld", data.byDay[today]?.count ?? 0, data.byDay.count)
             )
             metric(
                 "Recorded", icon: "clock", value: data.measured == 0 ? "—" : DashboardData.time(data.seconds),
                 note: library.rows.isEmpty
-                    ? "No sessions yet" : "\(data.measured) of \(library.rows.count) with usable reports")
+                    ? "No sessions yet" : AppText.format("With reports %lld of %lld", data.measured, library.rows.count)
+            )
             metric(
                 "Free space", icon: "externaldrive", value: available.map(Self.bytes) ?? "—",
                 note: available != nil ? "Recording volume" : "Volume unavailable")
@@ -119,21 +121,22 @@ struct Overview: View {
 
     private func metric(_ title: String, icon: String, value: String, note: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Label(title, systemImage: icon).foregroundStyle(.secondary)
+            Label(LocalizedStringKey(title), systemImage: icon).foregroundStyle(.secondary)
             Text(value).font(.title2.bold()).monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
-            Text(note).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-        }.frame(maxWidth: .infinity, alignment: .leading).dashboardPanel()
+            Text(AppText.text(note)).font(.caption).foregroundStyle(.secondary).fixedSize(
+                horizontal: false, vertical: true)
+        }.frame(maxWidth: .infinity, alignment: .leading).workspacePanel()
     }
 
     private var calendar: some View {
         DashboardCalendar(data: data, month: $month, selected: $selected)
-            .frame(maxWidth: .infinity, alignment: .leading).dashboardPanel()
+            .frame(maxWidth: .infinity, alignment: .leading).workspacePanel()
     }
 
     private var history: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text(selected ?? "Latest recording").font(.headline)
+                Text(selected ?? AppText.text("Latest recording")).font(.headline)
                 Spacer()
                 if selected != nil { Button("Clear") { selected = nil } }
                 Button("View all") { sessions(nil) }
@@ -153,7 +156,7 @@ struct Overview: View {
                 Divider()
                 forecast
             }
-        }.frame(maxWidth: .infinity, alignment: .leading).dashboardPanel()
+        }.frame(maxWidth: .infinity, alignment: .leading).workspacePanel()
     }
 
     private func recording(_ row: LibrarySession) -> some View {
@@ -207,7 +210,7 @@ struct Overview: View {
             Text("Choose your data folder to see activity, recording time and saved progress.").foregroundStyle(
                 .secondary)
             Button("Choose data folder…", action: library.choose)
-        }.frame(maxWidth: .infinity, alignment: .leading).dashboardPanel()
+        }.frame(maxWidth: .infinity, alignment: .leading).workspacePanel()
         if let report = workspace.report, !report.sessions.isEmpty { SessionRows(report: report, limit: 4) }
     }
 
@@ -219,19 +222,19 @@ struct Overview: View {
     }
 
     @ViewBuilder private var links: some View {
-        Button("Coverage · " + (workspace.report.map { "\($0.coveredCells)/\($0.requiredCells)" } ?? "No report")) {
+        Button(
+            AppText.text("Coverage") + " · "
+                + (workspace.report.map { "\($0.coveredCells)/\($0.requiredCells)" } ?? AppText.text("No report"))
+        ) {
             workspace.destination = .coverage
         }
-        Button("Live Camera · " + (model.publishing ? "Streaming" : model.isRunning ? "Tracking locally" : "Stopped")) {
+        Button(
+            AppText.text("Live Camera") + " · "
+                + AppText.text(model.publishing ? "Streaming" : model.isRunning ? "Tracking locally" : "Stopped")
+        ) {
             workspace.destination = .live
         }
         Button("Open report…", action: workspace.loadReport).disabled(workspace.reading)
         Button("Open local player") { openWindow(id: "player") }
-    }
-}
-
-extension View {
-    fileprivate func dashboardPanel() -> some View {
-        padding(16).background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 15))
     }
 }

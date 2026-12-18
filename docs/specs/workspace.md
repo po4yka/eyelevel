@@ -74,3 +74,17 @@ Use Command–8 and Open report, or start the host with `--accuracy-report <path
 #### Scenario: return to camera setup
 
 The [recording report](recording-report.md) can prepare a repeat in Record. Show the selected step count. Keep the original indices for rehearsal and recording when the operator goes back. Select Use full scenario to remove the filter before editing the plan. Overview and the empty library can resume the [current draft](recording-wizard.md#requirement-keep-one-recording-draft-in-memory). Test: `RecordingReportTests.repeatSelection`.
+
+## Requirement: select the language and appearance
+
+Use the system language and appearance at first start. In Settings, let the operator select English or Russian and a light or dark appearance independently. Keep both choices on this Mac. Use English if the preferred language has no translation. Apply the choices to the main window, sheets and local player. Use the same accent, panel shapes, selection marks and number style. Keep text or a symbol with each status. Keep the stimulus and captured pixels independent of the theme.
+
+Translate controls, menu items, instructions and recording feedback. Keep user labels, paths, device names, commands, file formats and identifiers intact. System dialogs use the language of macOS for system controls. Diagnostic details from lower layers and the contents of exported reports can stay in their original language.
+
+#### Scenario: change the language during setup
+
+In the manual window test, prepare a single-camera draft. Select Russian and dark appearance in Settings. Return to Record and verify the same scenario, split and camera. Open the local player. Check both windows at their minimum size. Select English and light appearance. Check the titles, menu, keyboard shortcuts and controls. Restart and check the two choices. Return both choices to System. See `InterfaceTests.languageAndAppearance` for preference resolution.
+
+#### Scenario: check the two language tables
+
+`InterfaceTests.matchingCatalogs` compares all keys and format arguments. Each translation must contain text. `InterfaceTests.translatedGuidance` checks the navigation labels, task instructions and recording process language.

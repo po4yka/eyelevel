@@ -25,7 +25,7 @@ struct CoverageMap: View {
                 tasks
             }
             HStack(spacing: 14) {
-                Label("Met", systemImage: "checkmark.circle.fill").foregroundStyle(.teal)
+                Label("Met", systemImage: "checkmark.circle.fill").foregroundStyle(InterfaceStyle.accent)
                 Label("Partial", systemImage: "circle.lefthalf.filled").foregroundStyle(.orange)
                 Label("Missing", systemImage: "circle.dashed")
                 Spacer()
@@ -33,7 +33,7 @@ struct CoverageMap: View {
             }.font(.caption)
             Divider()
             details
-        }.padding(16).background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 14))
+        }.workspacePanel()
     }
 
     private func selector(_ label: String, _ path: KeyPath<CoverageCell, String>) -> some View {
@@ -96,7 +96,8 @@ struct CoverageMap: View {
 
     private func tile(_ index: Int) -> some View {
         let item = group.cells[index]
-        let color: Color = item.status == .complete ? .teal : item.status == .partial ? .orange : .secondary
+        let color: Color =
+            item.status == .complete ? InterfaceStyle.accent : item.status == .partial ? .orange : .secondary
         let icon =
             item.status == .complete
             ? "checkmark.circle.fill" : item.status == .partial ? "circle.lefthalf.filled" : "circle.dashed"
@@ -107,10 +108,10 @@ struct CoverageMap: View {
                 Image(systemName: icon).foregroundStyle(color)
                 Text(String(item.visits)).font(.body.bold()).monospacedDigit()
             }.frame(maxWidth: .infinity, minHeight: 31)
-                .background(color.opacity(item.status == .missing ? 0.07 : 0.2), in: RoundedRectangle(cornerRadius: 7))
+                .background(color.opacity(item.status == .missing ? 0.07 : 0.2), in: InterfaceStyle.selection)
                 .overlay(
-                    RoundedRectangle(cornerRadius: 7).stroke(
-                        Color.accentColor, lineWidth: index == (selected ?? group.firstGap) ? 2 : 0)
+                    InterfaceStyle.selection.stroke(
+                        InterfaceStyle.accent, lineWidth: index == (selected ?? group.firstGap) ? 2 : 0)
                 )
                 .contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityLabel(description(item))

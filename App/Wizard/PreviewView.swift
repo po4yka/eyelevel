@@ -43,11 +43,12 @@ struct PreviewView: View {
                 Text(wizard.setup.recordScreen ? "Record your face and the entire main display?" : "Record your face?")
                     .bold()
                 Text(
-                    "\(wizard.setup.plan.name.title) · \(wizard.setup.plan.split) · up to \(wizard.setup.seconds) s. Space keeps recording. P stops all capture for a rest. Esc finishes."
+                    "\(wizard.setup.plan.name.title) · \(AppText.text(wizard.setup.plan.split)) · up to \(wizard.setup.seconds) s. Space keeps recording. P stops all capture for a rest. Esc finishes."
                 )
                 Text(
                     wizard.setup.sources.isEmpty
-                        ? "No audio" : wizard.setup.sources.map(\.title).joined(separator: " + "))
+                        ? AppText.text("No audio")
+                        : wizard.setup.sources.map { AppText.text($0.title) }.joined(separator: " + "))
                 Text(
                     wizard.setup.plan.split == "train"
                         ? "Live quality checks appear between steps. A warning can pause tasks while capture continues."
@@ -73,13 +74,13 @@ struct PreviewView: View {
 
     private func eye(_ label: String, _ eye: PreviewEye?) -> some View {
         VStack(alignment: .leading) {
-            Text(label).bold()
+            Text(AppText.text(label)).bold()
             if let eye {
                 HStack {
                     Image(decorative: eye.crop, scale: 1).resizable().scaledToFit().frame(width: 96)
-                    Text("\(Int(eye.width)) px · \(eye.quality.iris?.rawValue ?? "Unknown")")
+                    Text("\(Int(eye.width)) px · \(AppText.text(eye.quality.iris?.rawValue ?? "Unknown"))")
                 }
-                Text(eye.advice ?? "Contrast and detail OK").foregroundStyle(.secondary)
+                Text(AppText.text(eye.advice ?? "Contrast and detail OK")).foregroundStyle(.secondary)
             } else {
                 Text("Eye not located")
             }
@@ -89,7 +90,9 @@ struct PreviewView: View {
     private func status(_ frame: PreviewFrame) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Label(
-                frame.blocker ?? (frame.needsReview ? "Review eye quality before recording" : "Camera checks passed"),
+                AppText.text(
+                    frame.blocker
+                        ?? (frame.needsReview ? "Review eye quality before recording" : "Camera checks passed")),
                 systemImage: frame.blocker == nil && !frame.needsReview
                     ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"
             ).bold().foregroundStyle(

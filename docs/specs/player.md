@@ -127,3 +127,9 @@ Set A and B and select Scan A–B. Start with empty detector state at A. Process
 Count available positions for each method over the full range. For anchor distances, exclude initial acquisition and reacquisition because they use Vision to start the track. Show the number excluded. For each eye, show the number of pairs, median and nearest-rank P95 of Euclidean distances in source pixels. Leave empty statistics unavailable. Jump to the largest distance or first missing pair. Use Missing pairs in Events to visit the start of each loss for either eye.
 
 If the file has auxiliary labels, count all reliable iris centers per eye, including those without a detection. Show the match count and median distance to these centers separately for each method. Labels never enter the detectors. Pupil and iris centers can differ. Agreement with another detector or an auxiliary estimate does not establish gaze accuracy. Tests: `DetectorComparisonTests.agreementAndCoverage` and `DetectorComparisonTests.compareSourceCoordinates`.
+
+## Requirement: use the window preferences
+
+#### Scenario: change how the player shows a mode
+
+In the [window test](workspace.md#scenario-change-the-language-during-setup), change the language and theme with the player open. Check the window title and mode menus. Keep the same mode and frame. Do not change the video or overlay coordinates.

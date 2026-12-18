@@ -40,11 +40,15 @@ struct RecordPlan: View {
 
     private var draftSummary: some View {
         let setup = workspace.wizard.setup
-        let extra = (setup.recordScreen ? ["Main display"] : []) + setup.sources.map(\.title)
+        let extra =
+            (setup.recordScreen ? [AppText.text("Main display")] : []) + setup.sources.map { AppText.text($0.title) }
         return Section("Current setup") {
-            LabeledContent("Camera", value: model.cameras.first { $0.id == setup.cameraID }?.name ?? "Select a camera")
-            LabeledContent("Additional sources", value: extra.isEmpty ? "None" : extra.joined(separator: " · "))
-            LabeledContent("Time limit", value: "\(setup.seconds) seconds")
+            LabeledContent(
+                "Camera",
+                value: model.cameras.first { $0.id == setup.cameraID }?.name ?? AppText.text("Select a camera"))
+            LabeledContent(
+                "Additional sources", value: extra.isEmpty ? AppText.text("None") : extra.joined(separator: " · "))
+            LabeledContent("Time limit", value: AppText.format("%@ seconds", setup.seconds))
             if !setup.validDuration {
                 Text("Adjust the time limit in camera setup. Suggested limit: \(setup.suggestedSeconds) seconds.")
             }
@@ -58,7 +62,7 @@ struct RecordPlan: View {
 
     private var budget: some View {
         Section("Time budget") {
-            LabeledContent("Suggested limit", value: "\(workspace.plan.suggestedSeconds) seconds")
+            LabeledContent("Suggested limit", value: AppText.format("%lld seconds", workspace.plan.suggestedSeconds))
             LabeledContent(
                 "HD storage including reserve",
                 value: ByteCountFormatter.string(
@@ -70,19 +74,21 @@ struct RecordPlan: View {
     @ViewBuilder private var options: some View {
         Section("Single-camera session") {
             if workspace.wizard.setup.collectionID != nil {
-                Text("Collection · \(workspace.plan.name.title) · \(workspace.plan.split)")
+                Text("Collection · \(workspace.plan.name.title) · \(AppText.text(workspace.plan.split))")
                 Text("Discard this draft to change the scenario. Saved progress stays in the library.")
             } else if let steps = workspace.plan.sourceSteps {
                 LabeledContent(
                     "Repeat",
-                    value: "\(steps.count) selected steps · \(workspace.plan.name.title) · \(workspace.plan.split)")
+                    value: AppText.format(
+                        "%lld selected steps · %@ · %@", steps.count, workspace.plan.name.title,
+                        AppText.text(workspace.plan.split)))
                 Button("Use full scenario") { workspace.plan.sourceSteps = nil }
             } else {
                 scenarioOptions
             }
             if let plan = workspace.plan.scenario {
                 LabeledContent("Steps", value: String(plan.steps.count))
-                Text(plan.steps[0].task.instruction)
+                Text(AppText.text(plan.steps[0].task.instruction))
                 Button(workspace.rehearsing ? "Rehearsing…" : "Rehearse without camera", action: workspace.rehearse)
                     .disabled(workspace.rehearsing)
             }
@@ -102,7 +108,7 @@ struct RecordPlan: View {
             ForEach(RecordingScenario.Name.allCases, id: \.self) { Text($0.title) }
         }
         Picker("Split", selection: $workspace.plan.split) {
-            ForEach(workspace.plan.name.splits, id: \.self) { Text($0.capitalized) }
+            ForEach(workspace.plan.name.splits, id: \.self) { Text(AppText.text($0.capitalized)).tag($0) }
         }
         Stepper("Rounds  \(workspace.plan.rounds)", value: $workspace.plan.rounds, in: 1...10)
         TextField("Seed", value: $workspace.plan.seed, format: .number.grouping(.never))
@@ -145,7 +151,7 @@ struct AnalysisTools: View {
                             openWindow(id: "player")
                         } label: {
                             HStack {
-                                Text(mode.rawValue)
+                                Text(LocalizedStringKey(mode.rawValue))
                                 Spacer()
                                 Image(systemName: "arrow.up.forward.square")
                             }.contentShape(Rectangle())

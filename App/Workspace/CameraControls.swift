@@ -10,8 +10,8 @@ struct CameraControls: View {
         Section("Bypass") {
             Toggle("Publish the source frame", isOn: $model.isBypassed)
             // The window is not active when the shortcut comes, and macOS draws the switch of such a window without color.
-            LabeledContent("State", value: model.isBypassed ? "On" : "Off")
-            LabeledContent("Shortcut to start the bypass", value: model.shortcutStatus)
+            LabeledContent("State") { Text(LocalizedStringKey(model.isBypassed ? "On" : "Off")) }
+            LabeledContent("Shortcut to start the bypass") { Text(LocalizedStringKey(model.shortcutStatus)) }
             LabeledContent("Active video effects of macOS", value: CameraCapture.names(of: model.effects))
             if model.effects["centerStage"] == true {
                 Text(
@@ -24,6 +24,7 @@ struct CameraControls: View {
     var body: some View {
         Form {
             if settings {
+                InterfaceSettings()
                 preferences
             } else {
                 Section("Stream") {
@@ -37,7 +38,7 @@ struct CameraControls: View {
                         }
                         .disabled(model.isRunning || model.isChanging)
                     }
-                    LabeledContent("State", value: model.streamStatus)
+                    LabeledContent("State") { Text(LocalizedStringKey(model.streamStatus)) }
                     if reserved { Text("The recording wizard has the camera.") }
                     Button(model.isRunning ? "Stop" : "Start virtual camera") {
                         Task { if model.isRunning { await model.stop() } else { await model.start() } }
@@ -54,7 +55,7 @@ struct CameraControls: View {
 
     @ViewBuilder private var preferences: some View {
         Section("Camera Extension") {
-            LabeledContent("State", value: model.extensionStatus)
+            LabeledContent("State") { Text(LocalizedStringKey(model.extensionStatus)) }
             HStack {
                 Button("Activate", action: model.activate)
                 Button("Deactivate", action: model.deactivate)
@@ -62,9 +63,9 @@ struct CameraControls: View {
         }
 
         Section("Keyboard") {
-            LabeledContent("Navigate", value: "Command–1 through Command–9")
+            LabeledContent("Navigate") { Text(LocalizedStringKey("Command–1 through Command–9")) }
             LabeledContent("Open Local Player", value: "Shift–Command–P")
-            LabeledContent("Start bypass", value: model.shortcutStatus)
+            LabeledContent("Start bypass") { Text(LocalizedStringKey(model.shortcutStatus)) }
         }
     }
 }

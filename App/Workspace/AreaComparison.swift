@@ -40,7 +40,7 @@ struct AreaComparison: View {
                 }
             }
             Picker("Eye", selection: $eye) {
-                ForEach(GazeTrace.Eye.allCases, id: \.self) { Text($0.rawValue) }
+                ForEach(GazeTrace.Eye.allCases, id: \.self) { Text(LocalizedStringKey($0.rawValue)) }
             }.pickerStyle(.segmented)
             Picker("Intervals per session", selection: $bins) {
                 ForEach([5, 10, 20], id: \.self) { Text("\($0)") }
@@ -101,7 +101,7 @@ struct AreaComparison: View {
     private func open() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.json]
-        panel.message = "Choose another personal gaze evaluation at the same display resolution."
+        panel.message = AppText.text("Choose another personal gaze evaluation at the same display resolution.")
         guard panel.runModal() == .OK, let url = panel.url else { return }
         loading = true
         warning = nil

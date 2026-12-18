@@ -78,13 +78,13 @@ struct AccuracyView: View {
         }
         Section("Target map") {
             Picker("Eye", selection: $eye) {
-                ForEach(AccuracyReport.Eye.allCases, id: \.self) { Text($0.rawValue) }
+                ForEach(AccuracyReport.Eye.allCases, id: \.self) { Text(LocalizedStringKey($0.rawValue)) }
             }.pickerStyle(.segmented)
             HStack {
                 Picker("Metric", selection: $metric) {
                     ForEach(AccuracyReport.Metric.allCases, id: \.self) { item in
                         if report.geometryMm != nil || item == .screen || item == .coverage {
-                            Text(item.rawValue).tag(item)
+                            Text(LocalizedStringKey(item.rawValue)).tag(item)
                         }
                     }
                 }
@@ -160,7 +160,7 @@ struct AccuracyView: View {
 
     @ViewBuilder private func components(_ group: AccuracyReport.Group) -> some View {
         let score = group.score(eye)
-        Text("\(eye.rawValue) · Median / P95").font(.headline)
+        Text("\(AppText.text(eye.rawValue)) · Median / P95").font(.headline)
         if let bias = score.biasPx {
             LabeledContent("Mean bias · X / Y", value: String(format: "%+.1f / %+.1f px", bias[0], bias[1]))
         }
@@ -198,7 +198,7 @@ private struct SmoothingComparison: View {
     let filtered: AccuracyReport.Stabilization
 
     var body: some View {
-        Section("Gaze smoothing · " + filtered.mode.title) {
+        Section(AppText.format("Gaze smoothing · %@", AppText.text(filtered.mode.title))) {
             Text("Filtered error · Median / P95").bold()
             AccuracySummary(group: filtered.pooled)
             Text("Within-fixation jitter · Median / P95").bold()
@@ -206,7 +206,7 @@ private struct SmoothingComparison: View {
                 GridRow {
                     Text("Eye")
                     Text("Original")
-                    Text(filtered.mode.title)
+                    Text(LocalizedStringKey(filtered.mode.title))
                 }.foregroundStyle(.secondary)
                 ForEach([AccuracyReport.Eye.right, .left], id: \.self) { eye in
                     let before = original.score(eye)
@@ -253,7 +253,7 @@ struct AccuracySummary: View {
             ForEach(AccuracyReport.Eye.allCases, id: \.self) { eye in
                 let result = group.score(eye)
                 GridRow {
-                    Text(eye.rawValue).bold()
+                    Text(LocalizedStringKey(eye.rawValue)).bold()
                     Text("\(result.frames) / \(group.eligibleFrames)")
                     Text(AccuracyReport.Metric.screen.range(result.screenPx))
                     Text(AccuracyReport.Metric.direction.range(result.directionDeg))

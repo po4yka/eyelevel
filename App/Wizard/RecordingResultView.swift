@@ -65,17 +65,21 @@ struct RecordingSummary: View {
     var body: some View {
         Form {
             Section {
-                Label(title, systemImage: ready ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                    .font(.title2.bold()).foregroundStyle(ready ? Color.primary : .orange)
-                Text("\(report.scenario.name.title) · \(report.scenario.split) · \(report.started)")
+                Label(
+                    AppText.text(title), systemImage: ready ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"
+                )
+                .font(.title2.bold()).foregroundStyle(ready ? Color.primary : .orange)
+                Text("\(report.scenario.name.title) · \(AppText.text(report.scenario.split)) · \(report.started)")
                 ProgressView(
                     value: Double(report.visits.count - report.missing.count), total: Double(report.visits.count)
                 ) {
                     Text("\(report.visits.count - report.missing.count) of \(report.visits.count) steps usable")
                 }
-                LabeledContent("Duration · frame timestamps", value: String(format: "%.2f s", report.duration))
-                LabeledContent("Frame integrity", value: report.intact ? "Passed" : "\(report.failed) failed")
-                LabeledContent("Continuous capture", value: report.continuous ? "Passed" : "Failed")
+                LabeledContent("Duration · frame timestamps", value: AppText.format("%.2f s", report.duration))
+                LabeledContent(
+                    "Frame integrity",
+                    value: report.intact ? AppText.text("Passed") : AppText.format("%lld failed", report.failed))
+                LabeledContent("Continuous capture", value: AppText.text(report.continuous ? "Passed" : "Failed"))
                 if !report.usable { Text("Capture failed verification. Repeat all steps in this session.") }
             }
             ReportExport(label: "Export recording report…") { ReportBook.recording(report) }
@@ -93,7 +97,7 @@ struct RecordingSummary: View {
         if !report.usable { return "Recording failed verification" }
         if !saved { return "Catalog unavailable" }
         if report.missing.count == 1 { return "1 step to repeat" }
-        return ready ? "Session complete" : "\(report.missing.count) steps to repeat"
+        return ready ? "Session complete" : AppText.format("%lld steps to repeat", report.missing.count)
     }
 
     private var outcomes: some View {
@@ -118,15 +122,15 @@ struct RecordingSummary: View {
             LabeledContent("Frames", value: String(report.frames))
             if report.duration > 0 {
                 LabeledContent(
-                    "Presentation rate", value: String(format: "%.2f fps", Double(report.frames - 1) / report.duration))
+                    "Presentation rate", value: AppText.format("%.2f fps", Double(report.frames - 1) / report.duration))
             }
             LabeledContent("Dropped frames", value: String(report.dropped))
             LabeledContent("Irregular intervals", value: String(report.gaps))
-            LabeledContent("Longest interval", value: String(format: "%.2f ms", report.longestInterval * 1000))
+            LabeledContent("Longest interval", value: AppText.format("%.2f ms", report.longestInterval * 1000))
             LabeledContent("Format or effect changes", value: String(report.changes))
             LabeledContent(
                 "Request to display · p95",
-                value: report.presentationP95MS.map { String(format: "%.2f ms", $0) } ?? "Not measured")
+                value: report.presentationP95MS.map { AppText.format("%.2f ms", $0) } ?? AppText.text("Not measured"))
         }
     }
 
@@ -152,10 +156,14 @@ struct RecordingSummary: View {
         let position =
             step.task.showsRing ? String(format: " · x %.1f%%  y %.1f%%", step.target.x * 100, step.target.y * 100) : ""
         return VStack(alignment: .leading, spacing: 4) {
-            Text("#\(visit.sourceIndex + 1) · \(step.task.rawValue.capitalized) · \(step.pose.rawValue)\(position)")
-                .bold()
-            Text("\(visit.outcome.label) · \(visit.frames) frames · \(report.usable ? visit.eligible : 0) eligible")
-                .foregroundStyle(.secondary)
+            Text(
+                "#\(visit.sourceIndex + 1) · \(AppText.text(step.task == .free ? "Free gaze" : step.task.rawValue.capitalized)) · \(AppText.text(step.pose.rawValue))\(position)"
+            )
+            .bold()
+            Text(
+                "\(AppText.text(visit.outcome.label)) · \(visit.frames) frames · \(report.usable ? visit.eligible : 0) eligible"
+            )
+            .foregroundStyle(.secondary)
         }
     }
 

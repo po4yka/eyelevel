@@ -11,7 +11,7 @@ struct WizardView: View {
             header
             Divider()
             if let problem = wizard.problem {
-                Label(problem, systemImage: "exclamationmark.triangle").textSelection(.enabled).padding()
+                Label(AppText.text(problem), systemImage: "exclamationmark.triangle").textSelection(.enabled).padding()
             }
             switch wizard.stage {
             case .scenario: RecordPlan(workspace: workspace, model: model)
@@ -48,10 +48,16 @@ struct WizardView: View {
                 id: \.offset
             ) { index, label in
                 if index > 0 { Image(systemName: "chevron.right").foregroundStyle(.tertiary) }
-                Label(label, systemImage: index + 1 < step ? "checkmark.circle.fill" : "\(index+1).circle.fill")
-                    .foregroundStyle(index + 1 == step ? Color.accentColor : Color.secondary)
-                    .fontWeight(index + 1 == step ? .semibold : .regular)
-                    .accessibilityAddTraits(index + 1 == step ? .isSelected : [])
+                Label(
+                    LocalizedStringKey(label),
+                    systemImage: index + 1 < step ? "checkmark.circle.fill" : "\(index+1).circle.fill"
+                )
+                .foregroundStyle(index + 1 == step ? Color.white : Color.secondary)
+                .fontWeight(index + 1 == step ? .semibold : .regular)
+                .padding(.horizontal, 6).padding(.vertical, 5).background(
+                    index + 1 == step ? InterfaceStyle.badge : Color.clear, in: InterfaceStyle.selection
+                )
+                .accessibilityAddTraits(index + 1 == step ? .isSelected : [])
             }
         }.padding()
     }
@@ -81,7 +87,8 @@ private struct SetupView: View {
             if let indices = wizard.setup.plan.sourceSteps {
                 Section("Repeat missing steps") {
                     LabeledContent(
-                        wizard.setup.plan.name.title, value: "\(indices.count) steps · \(wizard.setup.plan.split)")
+                        wizard.setup.plan.name.title,
+                        value: AppText.format("%lld steps · %@", indices.count, AppText.text(wizard.setup.plan.split)))
                     Text("This creates a new session. Check the camera and conditions again.")
                 }
             }
@@ -230,7 +237,7 @@ private struct SetupView: View {
         panel.canChooseDirectories = folder
         panel.canCreateDirectories = folder
         if folder {
-            panel.message = "Choose a local folder named data. Sessions go in its gaze subfolder."
+            panel.message = AppText.text("Choose a local folder named data. Sessions go in its gaze subfolder.")
         } else {
             panel.allowedContentTypes = [.json]
         }

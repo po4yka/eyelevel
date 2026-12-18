@@ -78,19 +78,22 @@ enum Main {
 }
 
 struct EyelevelApp: App {
+    @AppStorage(AppText.languageKey) private var language = "system"
     @State private var model = AppModel()
     @State private var workspace = Workspace()
 
     var body: some Scene {
         Window("Eyelevel", id: "main") {
-            ContentView(model: model, workspace: workspace)
+            ContentView(model: model, workspace: workspace).eyelevelWindow()
         }
         .defaultSize(width: 1060, height: 720)
         .windowResizability(.contentMinSize)
         .commands { WorkspaceCommands(workspace: workspace) }
-        Window("Local Player", id: "player") { PlayerView(model: workspace.player, accuracy: workspace.accuracy) }
-            .defaultLaunchBehavior(.suppressed)
-            .defaultSize(width: 1100, height: 700)
+        Window(Text(verbatim: AppText.text("Local Player", language: language)), id: "player") {
+            PlayerView(model: workspace.player, accuracy: workspace.accuracy).eyelevelWindow()
+        }
+        .defaultLaunchBehavior(.suppressed)
+        .defaultSize(width: 1100, height: 700)
     }
 }
 
@@ -296,10 +299,11 @@ final class AppModel {
 }
 
 struct PlayerApp: App {
+    @AppStorage(AppText.languageKey) private var language = "system"
     @State private var model = PlayerModel()
     var body: some Scene {
-        Window("Local Player", id: "player") {
-            PlayerView(model: model)
+        Window(Text(verbatim: AppText.text("Local Player", language: language)), id: "player") {
+            PlayerView(model: model).eyelevelWindow()
                 .onAppear { NSApp.activate() }
         }
         .defaultSize(width: 1100, height: 700)

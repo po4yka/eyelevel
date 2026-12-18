@@ -78,3 +78,9 @@ The target log header stores the full plan in `scenario`. The camera metadata co
 #### Scenario: repeat selected steps
 
 Add `--repeat-steps 0,2,4` to a host plan, rehearsal or recording command. Keep the same name, seed, split and rounds. Version 1 specifies the full plan. Version 2 stores a nonempty list of strictly increasing original indices in `sourceSteps`. Both readers reconstruct the plan and reject a mismatch. Number selected targets from zero and retained blocks from one. Keep each original task, pose, duration, position and orientation. A second repeat still uses indices from the full plan. Tests: `RecordingReportTests.repeatSelection`, `test_invalid_repeat`, `test_repeat_coverage`.
+
+## Requirement: use the selected language between steps
+
+#### Scenario: rehearse in Russian
+
+In the manual rehearsal test, select Russian in Settings and rehearse a plan. Check the block number, pose, task and key instructions. Use Space and Esc as in English. Do not change the target, time, answer or plan fields. Use the same language for the quality panel during capture. See `InterfaceTests.translatedGuidance` and `LiveQualityTests.livePanelLayout`.

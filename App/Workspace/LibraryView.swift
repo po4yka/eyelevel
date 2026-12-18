@@ -101,10 +101,12 @@ struct LibraryView: View {
     private func picker(_ title: String, _ key: KeyPath<LibrarySession, String>, _ value: Binding<String>) -> some View
     {
         let options = Set(library.rows.map { $0[keyPath: key] }).subtracting([""]).sorted()
-        return Picker(title, selection: value) {
-            Text(title).tag("")
-            ForEach(options, id: \.self) { option in Text(String(option.prefix(16))).tag(option) }
-        }.labelsHidden().accessibilityLabel(title)
+        return Picker(LocalizedStringKey(title), selection: value) {
+            Text(LocalizedStringKey(title)).tag("")
+            ForEach(options, id: \.self) { option in
+                Text(title == "Camera" ? String(option.prefix(16)) : AppText.text(option)).tag(option)
+            }
+        }.labelsHidden().accessibilityLabel(LocalizedStringKey(title))
     }
 }
 
@@ -132,7 +134,7 @@ struct LibraryRow: View {
             }
             Spacer()
             VStack(alignment: .trailing, spacing: 4) {
-                Text(row.status.rawValue)
+                Text(LocalizedStringKey(row.status.rawValue))
                 if let missing = row.missing, missing > 0 {
                     Text("\(missing) to repeat").foregroundStyle(.secondary)
                 } else if let frames = row.frames {

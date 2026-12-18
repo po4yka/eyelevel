@@ -6,7 +6,7 @@ struct ReportExport: View {
     @State private var book: ReportBook?
 
     var body: some View {
-        Button(label, systemImage: "square.and.arrow.up") { book = make() }
+        Button(LocalizedStringKey(label), systemImage: "square.and.arrow.up") { book = make() }
             .sheet(item: $book) { ExportPreview(book: $0) }
     }
 }
@@ -39,7 +39,7 @@ private struct ExportPreview: View {
                 }.labelsHidden().frame(width: 220)
                 Button("Next", systemImage: "chevron.right") { page += 1 }.disabled(page + 1 == book.pages.count)
                 Spacer()
-                Text(scope).foregroundStyle(.secondary)
+                Text(LocalizedStringKey(scope)).foregroundStyle(.secondary)
             }.labelStyle(.iconOnly)
             HStack {
                 if destination != nil { ProgressView().controlSize(.small) }

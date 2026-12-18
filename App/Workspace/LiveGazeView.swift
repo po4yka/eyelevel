@@ -5,7 +5,7 @@ struct GazeSmoothingPicker: View {
 
     var body: some View {
         Picker("Gaze smoothing", selection: $mode) {
-            ForEach(GazeStabilizer.Mode.allCases, id: \.self) { Text($0.title).tag($0) }
+            ForEach(GazeStabilizer.Mode.allCases, id: \.self) { Text(LocalizedStringKey($0.title)).tag($0) }
         }.pickerStyle(.segmented)
             .help(
                 "Balanced follows motion quickly. Steady reduces small movements more. Off shows the calibrated estimate."
@@ -30,7 +30,8 @@ struct LiveGazeView: View {
                     .secondary)
             }
             if let run = model.gaze.run {
-                LabeledContent("Head motion", value: run.plan.profile.head == nil ? "Fixed head" : "Compensated")
+                LabeledContent(
+                    "Head motion", value: AppText.text(run.plan.profile.head == nil ? "Fixed head" : "Compensated"))
                 LiveGazeMap(monitor: model.gaze, display: run.plan.display)
                 Text(
                     run.publish
@@ -38,7 +39,7 @@ struct LiveGazeView: View {
             } else if model.startingGaze {
                 HStack {
                     ProgressView().controlSize(.small)
-                    Text(model.streamStatus)
+                    Text(AppText.text(model.streamStatus))
                     Spacer()
                     Button("Cancel") {
                         calibration.cancel()
@@ -111,7 +112,7 @@ private struct LiveGazeMap: View {
                 samples: monitor.trail[...], display: [display.widthPixels, display.heightPixels],
                 events: monitor.trailEvents)
         }
-        LabeledContent(display.displayName, value: sample?.state ?? "Waiting for a fresh estimate")
+        LabeledContent(display.displayName, value: AppText.text(sample?.state ?? "Waiting for a fresh estimate"))
         Canvas { context, size in
             background(&context, size: size)
             if compare && monitor.mode != .off, let initial = monitor.original?.paired,
@@ -177,7 +178,7 @@ private struct LiveGazeMap: View {
         return LabeledContent {
             Text((eye?.point == nil ? eye?.state.rawValue ?? "—" : coordinates(eye?.point)) + fit)
         } label: {
-            Text(title).foregroundStyle(color)
+            Text(LocalizedStringKey(title)).foregroundStyle(color)
         }
     }
 

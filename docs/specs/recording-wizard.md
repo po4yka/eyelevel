@@ -74,3 +74,9 @@ During a [guided recording](recorder.md#requirement-monitor-a-guided-recording-i
 ### Scenario: Another recorder publishes a conflicting split
 
 Apply the [catalog publication rule](fixations.md#requirement-check-catalog-publication-and-capture-quality) after capture. In `LibraryTests.conflictingPublication`, both requests pass the initial day check. The second publication fails without leaving a partial catalog.
+
+## Requirement: keep setup independent of language
+
+#### Scenario: change the display of a draft
+
+In the [window test](workspace.md#scenario-change-the-language-during-setup), change the language and return to the draft. Show the selected step, camera checks and instructions in that language. Keep the setup values and the original split. Pass the language to the recorder even when image checks are off. See `InterfaceTests.translatedGuidance`.

@@ -23,7 +23,7 @@ final class Workspace {
     func loadReport() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.json]
-        panel.message = "Choose a full coverage report or a tracker gaze report."
+        panel.message = AppText.text("Choose a full coverage report or a tracker gaze report.")
         guard !reading, panel.runModal() == .OK, let url = panel.url else { return }
         openReport(url)
     }
@@ -47,7 +47,9 @@ final class Workspace {
                 }
             } catch {
                 failure =
-                    "Could not open \(url.lastPathComponent). Choose a full coverage or tracker gaze JSON file up to 32 MiB."
+                    AppText.format(
+                        "Could not open %@. Choose a full coverage or tracker gaze JSON file up to 32 MiB.",
+                        url.lastPathComponent)
             }
         }
     }
@@ -60,10 +62,11 @@ final class Workspace {
         guard !wizard.busy else { return false }
         guard wizard.hasDraft else { return true }
         let alert = NSAlert()
-        alert.messageText = discard ? "Discard the current recording setup?" : "Replace the current recording setup?"
-        alert.informativeText = "This discards the draft. Saved sessions stay on disk."
-        alert.addButton(withTitle: "Keep draft").keyEquivalent = "\r"
-        alert.addButton(withTitle: discard ? "Discard draft" : "Replace draft")
+        alert.messageText = AppText.text(
+            discard ? "Discard the current recording setup?" : "Replace the current recording setup?")
+        alert.informativeText = AppText.text("This discards the draft. Saved sessions stay on disk.")
+        alert.addButton(withTitle: AppText.text("Keep draft")).keyEquivalent = "\r"
+        alert.addButton(withTitle: AppText.text(discard ? "Discard draft" : "Replace draft"))
         return alert.runModal() == .alertSecondButtonReturn
     }
 
@@ -83,6 +86,9 @@ final class Workspace {
         guard !rehearsing, !wizard.busy, let executable = Bundle.main.executableURL else { return }
         let process = Process()
         process.executableURL = executable
+        process.environment = ProcessInfo.processInfo.environment.merging([
+            AppText.childKey: AppText.code(AppText.language)
+        ]) { _, new in new }
         process.arguments = ["--rehearse-scenario"] + plan.options
         process.terminationHandler = { process in
             Task { @MainActor in
@@ -101,21 +107,22 @@ final class Workspace {
 }
 
 struct WorkspaceCommands: Commands {
+    @AppStorage(AppText.languageKey) private var language = "system"
     @Environment(\.openWindow) private var openWindow
     let workspace: Workspace
 
     var body: some Commands {
         SidebarCommands()
-        CommandMenu("Navigate") {
+        CommandMenu(AppText.text("Navigate", language: language)) {
             ForEach(Array(Destination.allCases.enumerated()), id: \.element) { index, destination in
-                Button(destination.rawValue) {
+                Button(AppText.text(destination.rawValue, language: language)) {
                     workspace.destination = destination
                     openWindow(id: "main")
                 }
                 .keyboardShortcut(KeyEquivalent(Character(String(index + 1))))
             }
             Divider()
-            Button("Open Local Player") { openWindow(id: "player") }
+            Button(AppText.text("Open Local Player", language: language)) { openWindow(id: "player") }
                 .keyboardShortcut("p", modifiers: [.command, .shift])
         }
     }

@@ -51,7 +51,7 @@ struct RecordingPlanner: View {
             HStack {
                 TextField("Search scenario, lighting, angle or split", text: $query)
                 Picker("Show", selection: $filter) {
-                    ForEach(Filter.allCases, id: \.self) { Text($0.rawValue) }
+                    ForEach(Filter.allCases, id: \.self) { Text(LocalizedStringKey($0.rawValue)) }
                 }.fixedSize()
                 Text("\(tasks.count) of \(library.tasks.count)").foregroundStyle(.secondary)
             }
@@ -139,14 +139,15 @@ extension RecordingPlanner {
             VStack(spacing: 3) {
                 Text(date, format: .dateTime.weekday(.abbreviated).day().month(.abbreviated)).font(.caption.bold())
                     .lineLimit(1).minimumScaleFactor(0.8)
-                Text(items.isEmpty ? "Free" : "\(items.count) left")
-                Text(items.isEmpty ? "—" : "~\((duration + 59) / 60) min").foregroundStyle(.secondary)
+                Text(items.isEmpty ? AppText.text("Free") : AppText.format("%lld left", items.count))
+                Text(items.isEmpty ? "—" : AppText.format("~%lld min", (duration + 59) / 60)).foregroundStyle(
+                    .secondary)
             }.font(.caption).frame(maxWidth: .infinity).padding(.vertical, 6)
                 .background(
-                    selected ? Color.accentColor.opacity(0.15) : Color.secondary.opacity(0.07),
-                    in: RoundedRectangle(cornerRadius: 7)
+                    selected ? InterfaceStyle.accent.opacity(0.15) : Color.secondary.opacity(0.07),
+                    in: InterfaceStyle.selection
                 )
-                .overlay { if selected { RoundedRectangle(cornerRadius: 7).stroke(Color.accentColor) } }
+                .overlay { if selected { InterfaceStyle.selection.stroke(InterfaceStyle.accent) } }
         }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
             .help(stamp + " · " + (items.first?.profile.split ?? "No pending tasks"))
     }
@@ -159,20 +160,24 @@ extension RecordingPlanner {
             selection = task.id
         } label: {
             HStack {
-                Image(systemName: icon).foregroundStyle(complete ? Color.green : Color.accentColor)
+                Image(systemName: icon).foregroundStyle(complete ? Color.green : InterfaceStyle.accent)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(task.name.title).bold()
                     Text(task.profile.label).foregroundStyle(.secondary)
                 }
                 Spacer()
                 VStack(alignment: .trailing, spacing: 4) {
-                    Text(complete ? "Complete" : task.day ?? "Unscheduled").font(.caption)
-                    Text(overdue ? "Overdue" : "\(task.completed)/\(task.steps.count) steps")
-                        .foregroundStyle(overdue ? Color.orange : Color.secondary).font(.caption)
+                    Text(complete ? AppText.text("Complete") : task.day ?? AppText.text("Unscheduled")).font(.caption)
+                    Text(
+                        overdue
+                            ? AppText.text("Overdue")
+                            : AppText.format("%lld/%lld steps", task.completed, task.steps.count)
+                    )
+                    .foregroundStyle(overdue ? Color.orange : Color.secondary).font(.caption)
                 }
             }.padding(9).background(
-                selected ? Color.accentColor.opacity(0.16) : Color.clear,
-                in: RoundedRectangle(cornerRadius: 7)
+                selected ? InterfaceStyle.accent.opacity(0.16) : Color.clear,
+                in: InterfaceStyle.selection
             ).contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -187,7 +192,8 @@ extension RecordingPlanner {
             )
             .foregroundStyle(.secondary).font(.caption)
             ProgressView(value: Double(task.completed), total: Double(task.steps.count))
-            Text("\(task.completed) of \(task.steps.count) accepted · \(task.day ?? "Unscheduled")").font(.caption)
+            Text("\(task.completed) of \(task.steps.count) accepted · \(task.day ?? AppText.text("Unscheduled"))").font(
+                .caption)
             if !task.remaining.isEmpty {
                 Text(
                     "Est. \(DashboardData.time(Double(task.estimatedSeconds))) · Rest every \(library.program.breakMinutes) min"
@@ -201,7 +207,8 @@ extension RecordingPlanner {
                 scheduling(task)
             }
             if task.setupCount > 1 { Text("Showing the most complete setup.").foregroundStyle(.orange) }
-            Text(task.poses.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
+            Text(task.poses.map { AppText.text($0) }.joined(separator: " · ")).font(.caption).foregroundStyle(
+                .secondary)
         }.frame(maxWidth: .infinity, alignment: .leading).padding(2)
     }
 

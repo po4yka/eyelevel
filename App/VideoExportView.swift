@@ -106,7 +106,7 @@ struct VideoExportView: View {
                 }.pickerStyle(.segmented)
                 if video.gaze != nil {
                     Picker("Eye", selection: $options.eye) {
-                        ForEach(GazeTrace.Eye.allCases, id: \.self) { Text($0.rawValue) }
+                        ForEach(GazeTrace.Eye.allCases, id: \.self) { Text(LocalizedStringKey($0.rawValue)) }
                     }.fixedSize()
                 }
             }
@@ -201,7 +201,7 @@ struct VideoExportView: View {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.mpeg4Movie]
         panel.nameFieldStringValue = "Eyelevel-gaze-\(range.lowerBound)-\(range.upperBound).mp4"
-        panel.message = "Choose a new file in a local data folder. Existing files are protected."
+        panel.message = AppText.text("Choose a new file in a local data folder. Existing files are protected.")
         if var root = url {
             while root.pathComponents.count > 1 && root.lastPathComponent != "data" { root.deleteLastPathComponent() }
             if root.lastPathComponent == "data" { panel.directoryURL = root }

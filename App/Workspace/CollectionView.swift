@@ -11,8 +11,9 @@ extension SessionLibrary {
 
     var planSummary: String {
         let dates = tasks.compactMap { $0.remaining.isEmpty ? nil : $0.day }.filter { $0 > GuidedCatalog.today }
-        if let first = dates.min() { return "Next planned date · " + first }
-        return "Today's split is " + (plannedSplit ?? "unavailable") + ". Keep each day in one split."
+        if let first = dates.min() { return AppText.format("Next planned date · %@", first) }
+        return AppText.format(
+            "Today's split is %@. Keep each day in one split.", AppText.text(plannedSplit ?? "unavailable"))
     }
 
     var nextTask: CollectionTask? {
@@ -31,11 +32,11 @@ struct CollectionLauncher: View {
             if let next = workspace.library.nextTask {
                 TaskButton(
                     workspace: workspace, model: model, item: next,
-                    label: "Continue program · \(next.name.title) · \(next.profile.label)")
+                    label: AppText.format("Continue program · %@ · %@", next.name.title, next.profile.label))
             } else if !workspace.library.tasks.isEmpty && !workspace.library.loading {
                 Text(
                     workspace.library.tasks.allSatisfy { $0.remaining.isEmpty }
-                        ? "Program complete" : workspace.library.planSummary)
+                        ? AppText.text("Program complete") : workspace.library.planSummary)
             }
             Button("Recording planner…") { presented = true }
                 .sheet(isPresented: $presented) { CollectionView(workspace: workspace, model: model) }
@@ -55,11 +56,11 @@ struct TaskButton: View {
         let choice = model.cameras.first { CameraModeKey.key($0.id) == item.profile.camera }
         if let choice, let root = library.root {
             if let day = item.day, day > GuidedCatalog.today {
-                Text("Planned for " + day).foregroundStyle(.secondary)
+                Text(AppText.format("Planned for %@", day)).foregroundStyle(.secondary)
             } else if let split = library.plannedSplit, split != item.profile.split {
-                Text("Another day · today is \(split)").foregroundStyle(.secondary)
+                Text("Another day · today is \(AppText.text(split))").foregroundStyle(.secondary)
             } else {
-                Button(label) {
+                Button(AppText.text(label)) {
                     guard library.root == root, let current = library.tasks.first(where: { $0.id == item.id }),
                         !current.remaining.isEmpty, (current.day ?? "") <= GuidedCatalog.today,
                         library.plannedSplit == nil || library.plannedSplit == current.profile.split,
@@ -97,7 +98,7 @@ struct CollectionView: View {
                 Spacer()
                 if !library.tasks.isEmpty {
                     Picker("View", selection: $tab) {
-                        ForEach(["Plan", "Coverage", "Settings"], id: \.self) { Text($0) }
+                        ForEach(["Plan", "Coverage", "Settings"], id: \.self) { Text(LocalizedStringKey($0)).tag($0) }
                     }.pickerStyle(.segmented).labelsHidden().fixedSize()
                 }
                 Spacer()
@@ -105,7 +106,7 @@ struct CollectionView: View {
             }.padding()
             Divider()
             HStack {
-                Button(library.root?.path ?? "Choose data folder…", action: library.choose)
+                Button(library.root?.path ?? AppText.text("Choose data folder…"), action: library.choose)
                     .lineLimit(1).truncationMode(.middle)
                 Spacer()
                 if let root = library.root { Button("Refresh") { library.refresh(root) }.disabled(library.loading) }
@@ -190,7 +191,9 @@ struct CollectionView: View {
             TextField("Camera position", text: $profile.position)
             Stepper("Eye to screen · \(profile.distance) mm", value: $profile.distance, in: 100...5000, step: 10)
             Picker("Split", selection: $profile.split) {
-                ForEach(["train", "validation", "test", "evaluator"], id: \.self) { Text($0) }
+                ForEach(["train", "validation", "test", "evaluator"], id: \.self) {
+                    Text(LocalizedStringKey($0)).tag($0)
+                }
             }.onChange(of: profile.split) {
                 profile.scenarios = profile.scenarios.filter { $0.splits.contains(profile.split) }
             }
@@ -224,7 +227,7 @@ struct CollectionView: View {
                 if let task = library.nextTask {
                     TaskButton(
                         workspace: workspace, model: model, item: task,
-                        label: "Next · \(task.name.title) · \(task.profile.label)"
+                        label: AppText.format("Next · %@ · %@", task.name.title, task.profile.label)
                     ) { dismiss() }
                 }
             }
@@ -270,7 +273,8 @@ struct CollectionView: View {
             if task.setupCount > 1 {
                 Text("Different camera or display settings. Showing the most complete setup.").foregroundStyle(.orange)
             }
-            Text(task.poses.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
+            Text(task.poses.map { AppText.text($0) }.joined(separator: " · ")).font(.caption).foregroundStyle(
+                .secondary)
         }
     }
 
@@ -330,7 +334,7 @@ struct RestPanel: View {
         } else if library.root?.path == wizard.setup.root?.path, let task = library.nextTask {
             TaskButton(
                 workspace: workspace, model: model, item: task,
-                label: "Next · \(task.name.title) · \(task.profile.label)")
+                label: AppText.format("Next · %@ · %@", task.name.title, task.profile.label))
         } else if library.tasks.allSatisfy({ $0.remaining.isEmpty }) && !library.tasks.isEmpty {
             Text("Program complete")
         } else {
@@ -353,7 +357,7 @@ private struct ProgramGrid: View {
         let poses = Set(tasks.flatMap { $0.steps.map { $0.pose.rawValue } })
         Picker("Requested head pose", selection: $pose) {
             Text("All poses").tag("")
-            ForEach(poses.sorted(), id: \.self) { Text($0.capitalized).tag($0) }
+            ForEach(poses.sorted(), id: \.self) { Text(AppText.text($0.capitalized)).tag($0) }
         }
         ScrollView(.horizontal) {
             Grid(alignment: .leading, horizontalSpacing: 9, verticalSpacing: 6) {
@@ -363,7 +367,7 @@ private struct ProgramGrid: View {
                 }.bold()
                 ForEach(profiles) { profile in
                     GridRow {
-                        Text(profile.label + " · " + profile.split)
+                        Text(profile.label + " · " + AppText.text(profile.split))
                         ForEach(scenarios, id: \.self) { name in
                             cell(profile, name)
                         }

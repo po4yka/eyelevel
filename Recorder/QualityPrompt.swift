@@ -50,17 +50,25 @@ struct QualityPrompt {
         let problem = state.problem(now: now, start: window.start)
         let intentional = plan.name == .occlusions || plan.name == .eyelids
         let issue = !intentional && sample != .clear ? sample?.rawValue : nil
-        let warning = problem ?? issue ?? notice.map { "Earlier · " + $0 }
-        let title = warning ?? "Recording"
-        let fps = state.fps.map { String(format: "%.1f fps", $0) } ?? "Measuring fps"
-        let space = state.free.map { String(format: "%.1f GiB free", Double($0) / 1_073_741_824) } ?? "Checking disk"
-        let delay = state.arrival == nil ? "—" : String(format: "%.0f ms", state.delay * 1000)
+        let warning =
+            (problem ?? issue).map { AppText.text($0) }
+            ?? notice.map { AppText.format("Earlier · %@", AppText.text($0)) }
+        let title = warning ?? AppText.text("Recording")
+        let fps = state.fps.map { AppText.format("%.1f fps", $0) } ?? AppText.text("Measuring fps")
+        let space =
+            state.free.map { AppText.format("%.1f GiB free", Double($0) / 1_073_741_824) }
+            ?? AppText.text("Checking disk")
+        let delay = state.arrival == nil ? "—" : AppText.format("%.0f ms", state.delay * 1000)
         let queue = state.arrival == nil ? "—" : "\(Int(state.queueFraction * 100))%"
         let elapsed = max(0, Int(now - window.start))
         let left = max(0, Int(ceil(window.deadline - now)))
         let lines = [
-            "Step \(step.target.index + 1) of \(plan.steps.count)   ·   \(elapsed) s elapsed   ·   \(left) s left   ·   \(fps)   ·   \(state.frames) frames",
-            "Drops \(state.dropped)   ·   Gaps \(state.gaps)   ·   Changes \(state.changes)   ·   Write \(delay)   ·   Queue \(queue)   ·   \(space)",
+            AppText.format(
+                "Step %lld of %lld   ·   %lld s elapsed   ·   %lld s left   ·   %@   ·   %lld frames",
+                step.target.index + 1, plan.steps.count, elapsed, left, fps, state.frames),
+            AppText.format(
+                "Drops %lld   ·   Gaps %lld   ·   Changes %lld   ·   Write %@   ·   Queue %@   ·   %@", state.dropped,
+                state.gaps, state.changes, delay, queue, space),
             eyeLine(state, sample: sample, intentional: intentional, showResult: problem != nil || issue == nil),
         ]
         return Panel(title: title, warning: warning != nil, details: lines.joined(separator: "\n"))
@@ -69,15 +77,18 @@ struct QualityPrompt {
     private func eyeLine(_ state: LiveQualityState, sample: LiveEyeCheck?, intentional: Bool, showResult: Bool)
         -> String
     {
-        if !state.checkImages { return "Image checks off · technical checks only" }
+        if !state.checkImages { return AppText.text("Image checks off · technical checks only") }
         guard let sample else {
-            return state.sampledAt == nil ? "Waiting for an image check" : "Image check delayed · no recent result"
+            return AppText.text(
+                state.sampledAt == nil ? "Waiting for an image check" : "Image check delayed · no recent result")
         }
         if intentional {
-            return "Eye visibility can change during this task · Sampled frames \(state.inspected)"
+            return AppText.format("Eye visibility can change during this task · Sampled frames %lld", state.inspected)
         }
-        let label = showResult ? sample.rawValue + "   ·   " : ""
+        let label = showResult ? AppText.text(sample.rawValue) + "   ·   " : ""
         return label
-            + "Sampled frames \(state.inspected)   ·   Flagged \(state.warnings)   ·   Unavailable \(state.unavailable)"
+            + AppText.format(
+                "Sampled frames %lld   ·   Flagged %lld   ·   Unavailable %lld", state.inspected, state.warnings,
+                state.unavailable)
     }
 }

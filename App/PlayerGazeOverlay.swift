@@ -19,7 +19,7 @@ struct GazeControls: View {
             if model.mode == .source {
                 Toggle("Gaze", isOn: $options.enabled)
                 Picker("Eye", selection: $options.eye) {
-                    ForEach(GazeTrace.Eye.allCases, id: \.self) { Text($0.rawValue) }
+                    ForEach(GazeTrace.Eye.allCases, id: \.self) { Text(LocalizedStringKey($0.rawValue)) }
                 }.labelsHidden().fixedSize()
                 Toggle("Path", isOn: $options.path)
                 Toggle("Fixations", isOn: $options.fixations)

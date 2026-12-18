@@ -63,7 +63,8 @@ struct CoverageView: View {
                 Spacer()
                 Button("Open report…", action: workspace.loadReport).disabled(workspace.reading)
             }
-            ProgressView(value: Double(report.coveredCells), total: Double(report.requiredCells)).tint(.teal)
+            ProgressView(value: Double(report.coveredCells), total: Double(report.requiredCells)).tint(
+                InterfaceStyle.accent)
             HStack {
                 Text("Snapshot · \(report.day) · \(report.sessions.count) sessions").foregroundStyle(.secondary)
                 Spacer()
@@ -169,7 +170,7 @@ struct CoverageView: View {
                                     .font(.caption).foregroundStyle(.secondary)
                             }.frame(width: 165, alignment: .leading)
                             ProgressView(value: Double(item.coveredCells), total: Double(item.cells.count))
-                                .tint(.teal)
+                                .tint(InterfaceStyle.accent)
                             Text("\(item.coveredCells)/\(item.cells.count)").monospacedDigit().frame(width: 62)
                             Image(systemName: groupIndex == index ? "checkmark.circle.fill" : "circle")
                         }.contentShape(Rectangle())

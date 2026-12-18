@@ -235,3 +235,6 @@ Recorder/QualityPrompt.swift docs/specs/scenarios.md
 Recorder/QualityChannel.swift docs/specs/recording-wizard.md
 Tests/RecorderTests/LiveQualityTests.swift docs/specs/scenarios.md
 Tests/RecorderTests/LiveQualityTests.swift docs/specs/recording-wizard.md
+App/Interface.swift docs/specs/workspace.md
+App/Resources/ docs/specs/workspace.md
+Tests/RecorderTests/InterfaceTests.swift docs/specs/workspace.md
