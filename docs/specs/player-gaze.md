@@ -4,6 +4,8 @@
 
 Review a local video with the [gaze path](gaze-maps.md) and [eye movements](gaze-events.md) from a personal evaluation. Select **Gaze…** in the [player](player.md). Open a local Accuracy JSON file or use the current Accuracy report.
 
+For a [paired recording](screen-recording.md), use the recorded display instead of the inset. The player can attach the corresponding personal report automatically.
+
 ## Invariants
 
 - Use the frame that the player shows. Do not advance the overlay on a separate clock. Do not draw on a pinned reference or a detector result.

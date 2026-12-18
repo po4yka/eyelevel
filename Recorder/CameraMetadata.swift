@@ -30,6 +30,7 @@ struct RecordingContext {
     var distanceMM: Double?
     var zoom = "unknown"
     var profile: String?
+    var screen: ScreenTrack?
     var synthetic = false
     var activeFormat: ActiveCameraFormat?
 
@@ -86,6 +87,7 @@ struct CameraMetadata: Codable, Sendable {
     static let file = "camera.json"
     let version: Int
     let sessionID: UUID
+    let screen: ScreenTrack?
     let synthetic: Bool
     let started: String
     let os: String
@@ -107,6 +109,7 @@ struct CameraMetadata: Codable, Sendable {
     init(_ context: RecordingContext, session: UUID, first: StoredFrame, quality: RecordingQuality, count: Int) {
         version = 1
         sessionID = session
+        screen = context.screen
         synthetic = context.synthetic
         started = context.started
         os = ProcessInfo.processInfo.operatingSystemVersionString

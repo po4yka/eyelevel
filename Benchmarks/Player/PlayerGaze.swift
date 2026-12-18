@@ -28,6 +28,7 @@ struct PlayerGaze: Sendable {
         let active: Bool
     }
 
+    let onDisplay: Bool
     let timelineID: UUID
     let aspect: Double
     let screen: Screen?
@@ -61,6 +62,7 @@ struct PlayerGaze: Sendable {
             indices = input.samples.indices.map(Optional.some)
         }
         let mapped = Self.intervals(input.events, matches: indices)
+        onDisplay = screen != nil || timeline.metadata?.screen != nil
         self.timelineID = timeline.id
         self.aspect = ratio
         self.screen = screen

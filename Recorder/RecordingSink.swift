@@ -30,26 +30,28 @@ final class RecordingSink: @unchecked Sendable {
         }
     }
 
-    func finish(
+    @discardableResult func finish(
         status: CaptureMonitor.Status, failure: String?, targetsSHA256: String, context: RecordingContext? = nil
-    ) throws {
+    ) throws -> StreamEnd {
         // The capture owner stops callbacks before it calls finish.
         storage.sync {}
         if let reason = failure ?? self.failure(status) {
             throw RecorderError.incomplete(reason)
         }
         guard writer.frames > 0 else { throw RecorderError.incomplete("The camera supplied no frames.") }
-        try writer.close(targetsSHA256: targetsSHA256, context: context)
+        return try writer.close(targetsSHA256: targetsSHA256, context: context)
     }
 
     private let window: RecordingWindow
 
-    init(directory: URL, window: RecordingWindow, limit: Int = RecordingSink.storageLimit) throws {
+    init(directory: URL, window: RecordingWindow, sessionID: UUID = UUID(), limit: Int = RecordingSink.storageLimit)
+        throws
+    {
         self.limit = min(limit, Self.storageLimit)
         try RecordingSpace.check(directory, required: RecordingSpace.reserve)
         self.directory = directory
         self.window = window
-        writer = try FrameStreamWriter(directory: directory)
+        writer = try FrameStreamWriter(directory: directory, sessionID: sessionID)
     }
 
     func makeCapture() -> CameraCapture {

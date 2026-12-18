@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 struct PlayerView: View {
     @Bindable var model: PlayerModel
     var accuracy: AccuracyReport?
+    @State private var layout = PlayerLayout.both
     @State private var gazeOptions = GazeOptions()
     @State private var setupGaze = false
     @State private var gazeFile: URL?
@@ -19,6 +20,7 @@ struct PlayerView: View {
     var body: some View {
         VStack(spacing: 8) {
             header
+            screenControls
             if let gaze = model.gaze {
                 GazeControls(model: model, gaze: gaze, options: $gazeOptions)
             }
@@ -50,14 +52,16 @@ struct PlayerView: View {
         }
         .padding()
         .frame(minWidth: 820, minHeight: 480)
-        .onChange(of: model.url) {
+        .onChange(of: model.url) { old, _ in
+            if old != nil { initialReport = nil }
+            layout = .both
             zoom = 1
             focus = .center
             jump = ""
             gazeFile = nil
         }
         .onChange(of: model.frame != nil) { _, available in
-            if available, let initialReport {
+            if available, let initialReport, model.timeline?.metadata?.screen == nil {
                 gazeFile = initialReport
                 self.initialReport = nil
                 setupGaze = true
@@ -83,6 +87,12 @@ struct PlayerView: View {
                 }
                 model.open(URL(fileURLWithPath: path))
             }
+        }
+    }
+
+    @ViewBuilder private var screenControls: some View {
+        if let timeline = model.timeline, timeline.metadata?.screen != nil {
+            ScreenPlayback(model: model, timeline: timeline, accuracy: accuracy, report: initialReport, layout: $layout)
         }
     }
 
@@ -197,12 +207,12 @@ extension PlayerView {
             labels && model.timeline?.labels.isEmpty == false ? model.timeline?.labels[frame.index] : nil
         return image(
             frame.source, title: model.mode == .vision ? "Vision · \(frame.eyes.count) eyes" : "Source",
-            overlayFrame: model.mode == .source ? frame.index : nil
+            overlayFrame: model.mode == .source && frame.display == nil ? frame.index : nil
         )
         .overlay { PlayerMarks(frame: frame, label: label) }
         .modifier(PlayerZoom(zoom: zoom, focus: $focus))
         .overlay(alignment: .topTrailing) {
-            if model.mode == .source, let gaze = model.gaze, gaze.screen == nil, gazeOptions.enabled {
+            if model.mode == .source, let gaze = model.gaze, !gaze.onDisplay, gazeOptions.enabled {
                 GazeOverlay(gaze: gaze, frame: frame.index, options: gazeOptions)
             }
         }
@@ -210,7 +220,13 @@ extension PlayerView {
 
     private func pictures(_ frame: PlayerFrame) -> some View {
         HStack(spacing: 2) {
-            if let sample = frame.comparison {
+            if let display = frame.display, model.mode == .source {
+                if layout != .camera {
+                    image(display, title: "Display", overlayFrame: frame.index)
+                        .modifier(PlayerZoom(zoom: zoom, focus: $focus))
+                }
+                if layout != .display { sourcePane(frame) }
+            } else if let sample = frame.comparison {
                 comparison(frame, sample, split ? .first : .both)
                 if split { comparison(frame, sample, .second) }
             } else if model.mode != .metal {
@@ -246,7 +262,7 @@ extension PlayerView {
     private func image(_ picture: CGImage, title: String, overlayFrame: Int? = nil) -> some View {
         Image(decorative: picture, scale: 1).resizable().scaledToFit()
             .overlay {
-                if let overlayFrame, let gaze = model.gaze, gaze.screen != nil, gazeOptions.enabled {
+                if let overlayFrame, let gaze = model.gaze, gaze.onDisplay, gazeOptions.enabled {
                     GazeOverlay(gaze: gaze, frame: overlayFrame, options: gazeOptions)
                 }
             }
@@ -334,60 +350,4 @@ extension PlayerView {
         }
     }
 
-}
-
-private struct PlayerZoom: ViewModifier {
-    let zoom: CGFloat
-    @Binding var focus: UnitPoint
-
-    func body(content: Content) -> some View {
-        GeometryReader { geometry in
-            content.frame(width: geometry.size.width, height: geometry.size.height)
-                .scaleEffect(zoom, anchor: focus)
-                .clipped()
-                .contentShape(Rectangle())
-                .onTapGesture { point in
-                    let x = point.x / max(1, geometry.size.width)
-                    let y = point.y / max(1, geometry.size.height)
-                    focus = UnitPoint(x: focus.x + (x - focus.x) / zoom, y: focus.y + (y - focus.y) / zoom)
-                }
-        }
-    }
-}
-
-private struct PlayerMarks: View {
-    let frame: PlayerFrame
-    let label: PlayerLabel?
-
-    var body: some View {
-        Canvas { context, size in
-            let width = CGFloat(frame.source.width)
-            let height = CGFloat(frame.source.height)
-            let scale = min(size.width / width, size.height / height)
-            context.translateBy(x: (size.width - width * scale) / 2, y: (size.height - height * scale) / 2)
-            context.scaleBy(x: scale, y: scale)
-            for eye in label?.eyes ?? [] {
-                context.stroke(Path(eye.box), with: .color(.cyan), lineWidth: 1.5 / scale)
-                if let center = eye.center {
-                    let r = eye.radius
-                    let rect = CGRect(x: center.x - r, y: center.y - r, width: 2 * r, height: 2 * r)
-                    context.stroke(Path(ellipseIn: rect), with: .color(.cyan), lineWidth: 1.5 / scale)
-                }
-            }
-            if let report = frame.alignment {
-                var boundary = Path()
-                boundary.addLines(report.outline)
-                boundary.closeSubpath()
-                context.stroke(boundary, with: .color(.green), lineWidth: 1.5 / scale)
-            }
-            if let track = frame.tracking { TrackingPanel.draw(track, in: context, scale: scale) }
-            if let irises = frame.irises { IrisPanel.draw(irises, in: context, scale: scale) }
-            for points in frame.eyes {
-                var line = Path()
-                line.addLines(points)
-                line.closeSubpath()
-                context.stroke(line, with: .color(.yellow), lineWidth: 1.5 / scale)
-            }
-        }.allowsHitTesting(false)
-    }
 }

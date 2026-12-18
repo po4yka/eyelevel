@@ -6,6 +6,7 @@ struct RecordingSetup {
     var format: String
     var root: URL?
     var seconds: String
+    var recordScreen = false
     var lighting = ""
     var distance = ""
     var zoom = ""
@@ -32,6 +33,7 @@ struct RecordingSetup {
             (1...86400).contains(duration)
         else { return nil }
         return RecordingSpace.required(size: request.mode.size, seconds: Double(duration))
+            + (recordScreen ? ScreenTrack.budget(Double(duration)) : 0)
     }
 
     func validate() throws -> RecordingContext {
@@ -62,6 +64,7 @@ struct RecordingSetup {
 
     func launch(folder: URL, day: String) -> [String] {
         ["--record", folder.path, seconds, "--session-day", day, "--scenario"] + plan.options + cameraOptions + metadata
+            + (recordScreen ? ["--record-screen"] : [])
     }
 
     func prepareFolder() throws -> URL {

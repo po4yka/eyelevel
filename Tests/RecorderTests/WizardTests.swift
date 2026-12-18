@@ -79,6 +79,11 @@ struct WizardTests {
         let folder = try setup.prepareFolder()
         let day = GuidedCatalog.today
         let arguments = setup.launch(folder: folder, day: day)
+        #expect(!arguments.contains("--record-screen"))
+        let baseline = try #require(setup.bytes)
+        setup.recordScreen = true
+        #expect(setup.bytes == baseline + ScreenTrack.budget(10))
+        #expect(setup.launch(folder: folder, day: day).last == "--record-screen")
         let camera = try CaptureRequest(arguments: arguments)
         #expect(camera.cameraID == "one camera")
         #expect(camera.mode.index == 3)

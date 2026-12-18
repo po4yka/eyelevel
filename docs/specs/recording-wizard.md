@@ -6,6 +6,8 @@ Prepare and start a [guided session](scenarios.md) with one camera in the [main 
 
 The [gaze calibration wizard](gaze-calibration.md) can prepare a grid or head movement session for training or evaluation, or a fine instrument session. Check the settings and start preview explicitly.
 
+Enable [screen recording](screen-recording.md) under Local storage to record the main display. The wizard checks screen access before camera preview and names both sources at confirmation.
+
 ## Invariants
 
 - Opening Record and changing a setting cannot start capture. Start camera preview requests access. The preview keeps only the current work and the newest pending sample. It writes no video.

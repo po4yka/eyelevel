@@ -24,7 +24,8 @@ struct PreviewView: View {
         Divider()
         VStack(alignment: .leading, spacing: 8) {
             if confirm {
-                Text("Record your face?").bold()
+                Text(wizard.setup.recordScreen ? "Record your face and the entire main display?" : "Record your face?")
+                    .bold()
                 Text(
                     "\(wizard.setup.plan.name.title) · \(wizard.setup.plan.split) · up to \(wizard.setup.seconds) s. Recording continues during breaks. Press Esc to finish."
                 )

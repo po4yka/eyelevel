@@ -206,3 +206,10 @@ Benchmarks/Player/PlayerGaze.swift docs/specs/player-gaze.md
 App/PlayerGazeOverlay.swift docs/specs/player-gaze.md
 App/PlayerGazeSetup.swift docs/specs/player-gaze.md
 Tests/BenchmarksTests/PlayerGazeTests.swift docs/specs/player-gaze.md
+Recorder/ScreenRecorder.swift docs/specs/screen-recording.md
+Recorder/ScreenTrack.swift docs/specs/screen-recording.md
+App/ScreenPlayback.swift docs/specs/screen-recording.md
+App/PlayerMarks.swift docs/specs/player.md
+Benchmarks/Player/ScreenReport.swift docs/specs/screen-recording.md
+Tests/RecorderTests/ScreenTrackTests.swift docs/specs/screen-recording.md
+Tests/BenchmarksTests/PlayerReviewTests.swift docs/specs/screen-recording.md

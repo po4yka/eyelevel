@@ -35,13 +35,20 @@ enum Recording {
                 else { throw RecorderError.file("Expected a guided session under data/gaze.") }
                 try GuidedCatalog.check(directory.deletingLastPathComponent(), day: day, split: scenario.split)
             }
-            try RecordingSpace.check(
-                directory, required: RecordingSpace.required(size: request.mode.size, seconds: limits.seconds))
+            try preflight(directory, request.mode.size, limits.seconds, screen: all.contains("--record-screen"))
         } catch {
             print("FAIL: \(error.localizedDescription)")
             exit(2)
         }
         start(request, directory: directory, limits: limits, scenario: scenario)
+    }
+
+    private static func preflight(_ directory: URL, _ size: CaptureSize, _ seconds: Double, screen: Bool) throws {
+        let bytes = RecordingSpace.required(size: size, seconds: seconds)
+        try RecordingSpace.check(directory, required: bytes + (screen ? ScreenTrack.budget(seconds) : 0))
+        if screen && !CGPreflightScreenCaptureAccess() && !CGRequestScreenCaptureAccess() {
+            throw RecorderError.file("Allow Screen Recording in System Settings and restart Eyelevel.")
+        }
     }
 
     private static func start(
@@ -91,13 +98,17 @@ enum Recording {
     }
 
     /// Stops the recording, prints its report, runs the bit-exact test, and ends the process.
-    static func end(_ run: RecordingRun, failure: String? = nil, targetsSHA256: String = StreamEnd.noTargets) -> Never {
+    static func end(
+        _ run: RecordingRun, failure: String? = nil, targetsSHA256: String = StreamEnd.noTargets,
+        stopped: () -> Void = {}
+    ) -> Never {
         do {
             print(try run.stop(failure: failure, targetsSHA256: targetsSHA256))
         } catch {
             print("FAIL: \(error.localizedDescription)")
             exit(1)
         }
+        stopped()
         finish(run.stream, recording: true)
     }
 
@@ -127,6 +138,7 @@ enum Recording {
             } else {
                 report = try FrameStreamReader(directory: stream).verify()
             }
+            if report.metadata?.screen != nil { print("Verified screen and camera on the host clock.") }
             if let events = report.events { reportTargets(events) }
             print("bit-exact test: \(report.frames) frames, \(report.failed) with a difference \(report.examples)")
             print(report.captureReport)
@@ -147,13 +159,14 @@ enum Recording {
 /// One recording of one camera, from the start of the capture to its report. Only the main thread uses it.
 final class RecordingRun: @unchecked Sendable {
     let stream: URL
-    private let context: RecordingContext
+    private var context: RecordingContext
+    private let screen: ScreenRecorder?
     private let camera: CameraChoice
     private let sink: RecordingSink
     private let capture: CameraCapture
     let window: RecordingWindow
 
-    var failure: String? { sink.failure(capture.status) }
+    var failure: String? { sink.failure(capture.status) ?? screen?.failure }
     var sessionID: UUID { sink.writer.sessionID }
     var usesHostClock: Bool { capture.usesHostClock }
 
@@ -169,8 +182,16 @@ final class RecordingRun: @unchecked Sendable {
             String(camera.name.map { $0.isLetter || $0.isNumber || $0 == " " ? $0 : "-" }))
         window = RecordingWindow(start: hostSeconds(), seconds: seconds)
         let sink = try RecordingSink(directory: stream, window: window)
+        screen =
+            CommandLine.arguments.contains("--record-screen")
+            ? try ScreenRecorder(directory: stream, session: sink.writer.sessionID, window: window) : nil
+        try screen?.start()
         let capture = sink.makeCapture()
         try capture.start(cameraID: camera.id, mode: mode)
+        if screen != nil && !capture.usesHostClock {
+            capture.stop()
+            throw RecorderError.file("Screen recording requires host-clock camera timestamps.")
+        }
         context.configuration = capture.configuration
         context.activeFormat = capture.activeFormat
         context.hostClock = capture.usesHostClock
@@ -189,6 +210,7 @@ final class RecordingRun: @unchecked Sendable {
     func stop(failure: String?, targetsSHA256: String) throws -> String {
         // `stop` returns after the last callback, so the sink has no other user from here.
         capture.stop()
+        context.screen = try screen?.finish()
         let elapsed = hostSeconds() - window.start
         let writer = sink.writer
         // A recording that stopped at an error gets no end record, so the bit-exact test fails for it later too.

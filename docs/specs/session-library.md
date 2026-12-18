@@ -6,6 +6,8 @@ Find a local single-camera session, inspect its recording conditions, check the 
 
 The [gaze calibration wizard](gaze-calibration.md) uses the current library to select fit and evaluator sessions. A refresh removes selections that no longer qualify.
 
+A display icon identifies [paired recordings](screen-recording.md). Include both pixel files in the storage total and check both streams on verification.
+
 ## Invariants
 
 - Read session folders under the gaze directory of a local data folder. Apply the recorder storage checks. Reject symbolic links in stream paths and parent references in catalogs.

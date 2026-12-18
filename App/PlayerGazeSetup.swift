@@ -22,7 +22,7 @@ struct PlayerGazeSetup: View {
             Text(
                 movie
                     ? "Choose the session for this full-screen recording. The movie has no verified session identity."
-                    : "The player checks the session, camera, display and every frame time. Gaze appears in a display inset over the camera video."
+                    : "The player checks the session, camera, display and every frame time. Gaze appears on the recorded display when available, or in a display inset."
             )
             reportButtons
             if let selected {

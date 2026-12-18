@@ -24,6 +24,7 @@ struct PlayerFrame: Sendable {
     let index: Int
     let source: CGImage
     let decodeMS: Double
+    var display: CGImage?
     var processMS = 0.0
     var entry: StoredFrame?
     var output: CGImage?
@@ -39,6 +40,7 @@ struct PlayerFrame: Sendable {
 
 actor PlayerEngine {
     private let context = CIContext(options: [.cacheIntermediates: false])
+    private var screenCache: (index: Int, image: CGImage)?
     private var recording: RecordedVideo?
     private var movie: MovieVideo?
     private var renderer: PlayerRenderer?
@@ -57,6 +59,7 @@ actor PlayerEngine {
         iris = PlayerIris()
         blinks = BlinkDetector(input: .vision)
         normalization.reset()
+        screenCache = nil
         recording = nil
         movie = nil
         renderer = nil
@@ -90,6 +93,7 @@ actor PlayerEngine {
         await resetInactive(mode)
         var frame = PlayerFrame(index: index, source: source, decodeMS: (decoded - start) * 1000)
         frame.entry = recording?.entry(index)
+        if mode == .source { frame.display = try screenImage(index) }
         if mode == .detectors {
             frame.comparison = try await compare(source, index: index, timeline: timeline)
         } else if mode == .reliability || mode == .geometryQuality {
@@ -115,6 +119,14 @@ actor PlayerEngine {
         if frame.alignment != nil || frame.output == nil { previous = nil }
         frame.processMS = (hostSeconds() - decoded) * 1000
         return frame
+    }
+
+    private func screenImage(_ index: Int) throws -> CGImage? {
+        guard let recording, let display = recording.screenEntry(index) else { return nil }
+        if screenCache?.index != display.index {
+            screenCache = (display.index, try render(recording.screenImage(display)))
+        }
+        return screenCache?.image
     }
 
     private func normalize(

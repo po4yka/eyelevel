@@ -4,6 +4,8 @@
 
 Measure one lens in the pixel grid of one [recorded camera mode](recorder.md#format). Use the same profile in the player and in Training. Keep recordings, marks and profiles under local `data/`.
 
+The [display recording](screen-recording.md) in camera metadata is separate from the lens profile. Use only camera frames for lens measurements.
+
 ## Invariants
 
 - Use the [normalization](normalization.md) convention. The first pixel center is (0.5, 0.5). Do not rotate, mirror or resize the stored grid.

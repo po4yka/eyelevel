@@ -26,7 +26,7 @@ struct GazeControls: View {
                 Picker("History", selection: $options.duration) {
                     ForEach([0.5, 1, 2, 5], id: \.self) { Text(String(format: "%g s", $0)) }
                 }.fixedSize()
-                if gaze.screen == nil { Toggle("Large inset", isOn: $options.large) }
+                if !gaze.onDisplay { Toggle("Large inset", isOn: $options.large) }
             } else {
                 Button("Show gaze in Source") { model.select(.source) }
             }
@@ -46,11 +46,11 @@ struct GazeOverlay: View {
     var body: some View {
         let snapshot = gaze.snapshot(frame: frame, eye: options.eye, seconds: options.duration)
         GeometryReader { proxy in
-            let scale = gaze.screen == nil ? (options.large ? 0.78 : 0.44) : 1.0
+            let scale = !gaze.onDisplay ? (options.large ? 0.78 : 0.44) : 1.0
             let width = min(proxy.size.width, proxy.size.height * gaze.aspect) * scale
             let height = width / gaze.aspect
             ZStack(alignment: .bottomLeading) {
-                if gaze.screen == nil { Color(red: 0.04, green: 0.08, blue: 0.15).opacity(0.93) }
+                if !gaze.onDisplay { Color(red: 0.04, green: 0.08, blue: 0.15).opacity(0.93) }
                 Canvas { context, size in
                     if let snapshot { draw(snapshot, context: &context, size: size) }
                 }
@@ -58,8 +58,8 @@ struct GazeOverlay: View {
                     .padding(4).foregroundStyle(.white).background(.black.opacity(0.72))
             }
             .frame(width: width, height: height).clipped()
-            .overlay { if gaze.screen == nil { Rectangle().strokeBorder(.white.opacity(0.55)) } }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: gaze.screen == nil ? .topTrailing : .center)
+            .overlay { if !gaze.onDisplay { Rectangle().strokeBorder(.white.opacity(0.55)) } }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: !gaze.onDisplay ? .topTrailing : .center)
         }.allowsHitTesting(false).accessibilityElement(children: .ignore).accessibilityLabel(description(snapshot))
     }
 

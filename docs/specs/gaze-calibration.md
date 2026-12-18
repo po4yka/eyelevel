@@ -4,6 +4,8 @@
 
 Fit one personal screen map per eye from a single-camera recording. Save the maps before the operator selects independent evaluation days. Show the result in [Accuracy](tracker-evaluation.md#requirement-inspect-screen-gaze-in-accuracy).
 
+A personal evaluation [links its report](screen-recording.md) to each evaluation session that includes a screen recording.
+
 ## Invariants
 
 - Keep the [session library](session-library.md), maps and reports on local storage. Create a new private file under data for each successful calculation. Do not include images in a map.

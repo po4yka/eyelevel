@@ -4,7 +4,7 @@ import Testing
 
 @Suite("Player frame review")
 struct PlayerReviewTests {
-    @Test func verifiedSteps() async throws {
+    @Test(arguments: [false, true]) func verifiedSteps(paired: Bool) async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let session = root.appendingPathComponent("data")
@@ -20,13 +20,14 @@ struct PlayerReviewTests {
         let plan = try RecordingScenario.make(name: .grid, seed: 1, split: "train", rounds: 1, sourceSteps: [4, 9])
         let header = TargetSession(
             sessionID: writer.sessionID, scenario: plan, displayName: "Test",
-            widthPoints: 100, heightPoints: 100, topInsetPoints: 0, widthPixels: 200, heightPixels: 200,
+            widthPoints: 100, heightPoints: 100, topInsetPoints: 0, widthPixels: 2560, heightPixels: 1440,
             widthMillimeters: 100, heightMillimeters: 100, symbolPoints: 28, captureTimestampsOnHostClock: true)
         let log = try TargetLog(directory: session, session: header)
         try writeSteps(plan, log: log)
-        let context = RecordingContext(
+        var context = RecordingContext(
             selector: "test", configuration: "hd", hostClock: true, started: "test",
             seconds: 3, plannedTargets: 2, synthetic: true)
+        if paired { context.screen = try screen(stream, session: writer.sessionID) }
         try writer.close(targetsSHA256: log.close(), context: context)
         let timeline = try RecordedVideo(directory: stream).timeline
         #expect(timeline.captureUsable)
@@ -38,10 +39,44 @@ struct PlayerReviewTests {
         #expect(timeline.visit(at: 48)?.visit.outcome == .wrong)
         #expect(timeline.targets[1].eligible.isEmpty)
         #expect(timeline.visit(at: 69) == nil)
-        try await checkGaze(stream, id: writer.sessionID)
+        try await checkGaze(stream, id: writer.sessionID, paired: paired)
+        if paired { try checkScreen(stream) }
     }
 
-    @MainActor private func checkGaze(_ stream: URL, id: UUID) async throws {
+    private func screen(_ stream: URL, session: UUID) throws -> ScreenTrack {
+        let sink = try RecordingSink(
+            directory: stream.appendingPathComponent(ScreenTrack.folder),
+            window: RecordingWindow(start: 0, seconds: 4), sessionID: session)
+        let buffer = try LocalBuffers(size: .hd).take()
+        for tick in [28, 38, 85] {
+            try SyntheticSource.paint(buffer, token: UInt32(tick))
+            sink.enqueue(
+                buffer, time: CMTime(value: Int64(tick), timescale: 30),
+                arrival: Double(tick + 5) / 30, effects: [:])
+        }
+        let end = try sink.finish(status: .running, failure: nil, targetsSHA256: StreamEnd.noTargets)
+        return ScreenTrack(pixels: [2560, 1440], indexSHA256: end.indexSHA256)
+    }
+
+    private func checkScreen(_ stream: URL) throws {
+        let video = try RecordedVideo(directory: stream)
+        #expect([0, 7, 8, 54, 55, 69, 1].map { video.screenEntry($0)?.index } == [0, 0, 1, 1, 2, 2, 0])
+        let metadata = try #require(video.timeline.metadata)
+        let mismatch = ScreenTrack(pixels: [2560, 1440], indexSHA256: String(repeating: "0", count: 64))
+        #expect(throws: RecorderError.self) {
+            try mismatch.verify(in: stream, camera: metadata, first: video.entry(0), display: [2560, 1440]) { _ in }
+        }
+        let folder = stream.appendingPathComponent(ScreenTrack.folder)
+        let pixels = folder.appendingPathComponent(FrameStreamWriter.framesFile)
+        var data = try Data(contentsOf: pixels)
+        data[0] ^= 1
+        try data.write(to: pixels)
+        #expect(throws: RecorderError.self) { try FrameStreamReader(directory: stream).verify() }
+        try FileManager.default.removeItem(at: pixels)
+        #expect(throws: (any Error).self) { try RecordedVideo(directory: stream) }
+    }
+
+    @MainActor private func checkGaze(_ stream: URL, id: UUID, paired: Bool) async throws {
         let model = PlayerModel()
         defer { model.close() }
         model.open(stream)
@@ -58,8 +93,10 @@ struct PlayerReviewTests {
         let timeline = try #require(model.timeline)
         let wrong = try gazeReport(id: id, key: "other")
         await #expect(throws: LocalFailure.self) { try await PlayerGaze.load(wrong, timeline: timeline, screen: nil) }
-        let report = try gazeReport(id: id, key: CameraModeKey.key("test"))
+        let report = try await linkedReport(stream, timeline: timeline, id: id, paired: paired)
         let track = try await PlayerGaze.load(report, timeline: timeline, screen: nil)
+        #expect(track.onDisplay == paired)
+        #expect((model.frame?.display != nil) == paired)
         model.attach(track)
         model.seek(40)
         model.repeatRange(7..<8)
@@ -74,18 +111,36 @@ struct PlayerReviewTests {
         #expect(model.gaze == nil)
     }
 
-    private func gazeReport(id: UUID, key: String) throws -> AccuracyReport {
+    private func linkedReport(_ stream: URL, timeline: PlayerTimeline, id: UUID, paired: Bool) async throws
+        -> AccuracyReport
+    {
+        let camera = try #require(timeline.metadata)
+        let url = stream.deletingLastPathComponent().appendingPathComponent("accuracy-\(UUID().uuidString).json")
+        let report = try gazeReport(id: id, key: camera.mode.cameraKey, output: url)
+        try ScreenReport.save(report, output: url, cameras: [camera])
+        let loaded = try await ScreenReport.lookup(stream: stream, session: id)
+        #expect((loaded != nil) == paired)
+        #expect(try await ScreenReport.lookup(stream: stream, session: UUID()) == nil)
+        if paired {
+            try FileManager.default.removeItem(at: url)
+            await #expect(throws: (any Error).self) { try await ScreenReport.lookup(stream: stream, session: id) }
+        }
+        return loaded ?? report
+    }
+
+    private func gazeReport(id: UUID, key: String, output: URL? = nil) throws -> AccuracyReport {
         let group = #"{"eligible_frames":0,"left":{"frames":0},"right":{"frames":0},"binocular":{"frames":0}}"#
         let trace = (0..<70).map { i in
             #"{"time":\#(Double(i) / 30),"reset":false,"left":[0.4,0.2],"right":[0.6,0.2]}"#
         }.joined(separator: ",")
         let json = """
-            {"instrument":false,"camera":"\(key)","display_pixels":[200,200],"pooled":\(group),
+            {"instrument":false,"camera":"\(key)","display_pixels":[2560,1440],"pooled":\(group),
             "fit":{"day":"2026-01-01","session":"fit"},
             "sessions":[{"session":"\(id)","day":"2026-01-02","scenario":"grid","overall":\(group),
             "targets":[],"poses":{},"fixations":[],"gaze_events":{"frames":70,"paired":70,
             "duration":2.3,"items":[],"trace":[\(trace)]}}]}
             """
+        if let output { try Data(json.utf8).write(to: output) }
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         let report = try decoder.decode(AccuracyReport.self, from: Data(json.utf8))

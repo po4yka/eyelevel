@@ -59,6 +59,25 @@ struct FrameStreamReader {
     }
 
     func verify(visit: (StreamEntry, [Data]) throws -> Void = { _, _ in }) throws -> Report {
+        try verifyCamera(screen: { _ in }, visit: visit)
+    }
+
+    func verifyCamera(screen: (StoredFrame) throws -> Void, visit: (StreamEntry, [Data]) throws -> Void) throws
+        -> Report
+    {
+        var first: StoredFrame?
+        let report = try verifyRaw { entry, planes in
+            if first == nil { first = entry.frame }
+            try visit(entry, planes)
+        }
+        if let camera = report.metadata, let link = camera.screen {
+            let display = report.targets.map { [$0.session.widthPixels, $0.session.heightPixels] }
+            try link.verify(in: directory, camera: camera, first: first, display: display, visit: screen)
+        }
+        return report
+    }
+
+    func verifyRaw(visit: (StreamEntry, [Data]) throws -> Void) throws -> Report {
         let data = try FileHandle(forReadingFrom: directory.appendingPathComponent(FrameStreamWriter.framesFile))
         defer { try? data.close() }
         let size = try data.seekToEnd()

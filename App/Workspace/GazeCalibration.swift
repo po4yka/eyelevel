@@ -244,6 +244,7 @@ final class GazeCalibration {
                     guard case .accuracy(let report) = try await WorkspaceReport.read(output) else {
                         throw LocalFailure("Missing gaze report.")
                     }
+                    try await ScreenReport.remember(report, output: output, sessions: evaluation)
                     reportURL = output
                     completed(report)
                 }

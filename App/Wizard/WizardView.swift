@@ -19,8 +19,11 @@ struct WizardView: View {
             case .preview: PreviewView(wizard: wizard)
             case .stopping: ProgressView("Closing preview…").frame(maxHeight: .infinity)
             case .recording:
-                ProgressView("Recording and verifying… Press Esc in the target window to finish.").frame(
-                    maxHeight: .infinity)
+                ProgressView(
+                    wizard.setup.recordScreen
+                        ? "Recording and verifying camera and display… Press Esc in the target window to finish."
+                        : "Recording and verifying… Press Esc in the target window to finish."
+                ).frame(maxHeight: .infinity)
             case .finished:
                 if let report = wizard.report, let folder = wizard.folder {
                     RecordingResultView(report: report, folder: folder, workspace: workspace)
@@ -84,6 +87,12 @@ private struct SetupView: View {
             }
             camera
             Section("Local storage") {
+                Toggle("Record the entire main display with the camera", isOn: $wizard.setup.recordScreen)
+                if wizard.setup.recordScreen {
+                    Text(
+                        "Includes windows and notifications from startup through breaks. No audio. Close private content before you start."
+                    )
+                }
                 Button("Choose data folder…") { select(folder: true) }
                 space
                 TextField("Time limit in seconds", text: $wizard.setup.seconds)

@@ -113,6 +113,10 @@ struct LibraryRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
+            if row.hasScreen {
+                Image(systemName: "display").accessibilityLabel("Includes screen recording").help(
+                    "Includes screen recording")
+            }
             Image(systemName: symbol).foregroundStyle(row.status == .complete ? Color.green : Color.secondary)
             VStack(alignment: .leading, spacing: 4) {
                 Text(

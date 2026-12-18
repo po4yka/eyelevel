@@ -252,14 +252,14 @@ private final class FixationController: NSObject, NSApplicationDelegate {
 
     private func end(failure: String? = nil) -> Never {
         let reason = failure ?? (displayMatches ? nil : "The fixation display changed.")
-        window.orderOut(nil)
+        if run == nil { window.orderOut(nil) }
         do {
             guard let run, let log else {
                 print(reason.map { "FAIL: " + $0 } ?? (stoppedEarly ? "Rehearsal stopped" : "Rehearsal complete"))
                 exit(reason == nil ? 0 : 1)
             }
             let digest = try log.close()
-            Recording.end(run, failure: reason, targetsSHA256: digest)
+            Recording.end(run, failure: reason, targetsSHA256: digest) { window.orderOut(nil) }
         } catch {
             print("FAIL: \(error.localizedDescription)")
             exit(1)

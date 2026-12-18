@@ -16,6 +16,7 @@ struct LibrarySession: Identifiable {
     let bytes: Int64
     let problem: String?
     var verificationFailure: String?
+    var hasScreen = false
 
     struct Filter {
         var text = ""
@@ -91,7 +92,7 @@ struct SessionDetail {
             id: folder, started: metadata.started, split: split,
             scenario: plan?.name.rawValue ?? "fixations", camera: metadata.mode.cameraKey,
             lighting: metadata.lighting ?? "", status: status, frames: report?.frames,
-            missing: report?.missing.count, bytes: bytes, problem: issue)
+            missing: report?.missing.count, bytes: bytes, problem: issue, hasScreen: metadata.screen != nil)
     }
 
     static func load(_ folder: URL) throws -> Self {
@@ -109,12 +110,17 @@ struct SessionDetail {
         }
         let stream = folder.appendingPathComponent(entry.path, isDirectory: true)
         let session = stream.deletingLastPathComponent()
-        let frames = try regular(stream, FrameStreamWriter.framesFile)
+        var frames = try regular(stream, FrameStreamWriter.framesFile)
         _ = try regular(stream, FrameStreamWriter.indexFile)
         _ = try regular(session, TargetLog.file)
         let metadata = try JSONDecoder().decode(
             CameraMetadata.self,
             from: CameraMetadata.readFile(stream.appendingPathComponent(CameraMetadata.file)))
+        if metadata.screen != nil {
+            let display = stream.appendingPathComponent(ScreenTrack.folder)
+            _ = try regular(display, FrameStreamWriter.indexFile)
+            frames += try regular(display, FrameStreamWriter.framesFile)
+        }
         let header = try TargetLog.read(directory: session).session
         try entry.check(metadata, header: header)
         let result = snapshot(folder, session: session, header: header, entry: entry)

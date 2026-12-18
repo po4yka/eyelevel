@@ -53,6 +53,10 @@ final class RecordingWizard {
 
     func preview() {
         guard stage == .setup, !setup.cameraID.isEmpty, formats.contains(setup.format) else { return }
+        if setup.recordScreen && !CGPreflightScreenCaptureAccess() && !CGRequestScreenCaptureAccess() {
+            problem = "Allow Screen Recording in System Settings, then reopen Eyelevel or turn off screen recording."
+            return
+        }
         problem = nil
         stage = .preview
         requested = false
