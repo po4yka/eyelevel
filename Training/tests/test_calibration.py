@@ -75,3 +75,11 @@ def test_board_refinement():
     np.testing.assert_allclose(corners(pattern, board(SPEC), marks), expected, atol=0.02)
     with pytest.raises(ValueError, match="distinct corner"):
         corners(np.zeros_like(pattern), board(SPEC), marks)
+
+
+def test_screen_light_is_not_lens_geometry():
+    profile = fit(SPEC, MODE, views(), 0.01)
+    lens = profile_camera(profile, {**MODE, "effects": {"edgeLight": True}})
+    assert lens.fx == pytest.approx(965, abs=0.001)
+    with pytest.raises(ValueError, match="mismatch"):
+        profile_camera(profile, {**MODE, "effects": {"portrait": True}})

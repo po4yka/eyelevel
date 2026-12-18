@@ -51,9 +51,14 @@ class Visit:
     first: float | None = None
     last: float | None = None
     quality: Counter[str] = field(default_factory=Counter)
+    first_active: float | None = None
+    last_active: float | None = None
 
     def observe(self, t: float, eligible: bool) -> None:
         self.frames += 1
+        if self.first_active is None:
+            self.first_active = t
+        self.last_active = t
         if eligible:
             if self.first is None:
                 self.first = t
@@ -154,8 +159,11 @@ class Scan:
         if log and (index := log.active(t)) is not None:
             visit = self.visits[index]
             eligible = (
-                visit.outcome == "completed"
-                or log.fixation_index(t, policy.settle, policy.margin) == index
+                log.times[2 * index] + policy.margin
+                <= t
+                < log.events[2 * index + 1]["hostSeconds"] - policy.margin
+                if visit.outcome == "completed"
+                else log.fixation_index(t, policy.settle, policy.margin) == index
             )
             visit.observe(t, eligible)
             if eligible and observation:
@@ -254,10 +262,10 @@ def scan(source: Source, policy: Policy) -> Scan:
             onset = source.targets.times[2 * index]
             stop = source.targets.events[2 * index + 1]["hostSeconds"]
             if (
-                visit.first is None
-                or visit.last is None
-                or visit.first - onset > 0.1
-                or stop - visit.last > 0.1
+                visit.first_active is None
+                or visit.last_active is None
+                or visit.first_active - onset > 0.1
+                or stop - visit.last_active > 0.1
             ):
                 visit.outcome = "truncated"
     return result

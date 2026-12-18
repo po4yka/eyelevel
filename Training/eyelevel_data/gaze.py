@@ -10,6 +10,7 @@ from pathlib import Path
 
 from .core import Dataset, Frame, Source
 from .files import Record
+from .fixation_review import review
 from .fixations import fixations, partition
 from .gaze_capture import HOST, Plan, check_pair, check_session, record
 from .gaze_metrics import Geometry, Sample, Screen, calibrate, evaluate
@@ -92,7 +93,11 @@ def collect(source: Source, settle: float, margin: float = 0) -> tuple[list[Samp
 
 def analyze(source: Source, args: argparse.Namespace, layout: list[tuple]):
     enriched = replace(source, read=lambda: checked(player(source, args.host), layout))
-    return collect(enriched, args.settle, args.timing_margin_ms / 1000)
+    samples, report = collect(enriched, args.settle, args.timing_margin_ms / 1000)
+    limit = getattr(args, "max_iris_deviation", None)
+    if limit is not None and source.stream.split == "train":
+        samples, report["iris_review"] = review(samples, limit)
+    return samples, report
 
 
 def score(train: Path, evaluation: Path, args: argparse.Namespace) -> Record:
@@ -155,6 +160,12 @@ def main() -> None:
         command.add_argument("--host", type=Path, default=HOST)
         command.add_argument("--timing-margin-ms", type=float, default=0)
         command.add_argument("--settle", type=float, default=0.3)
+    for command in (check, run):
+        command.add_argument(
+            "--max-iris-deviation",
+            type=float,
+            help="Training visit limit in normalized iris coordinates",
+        )
     args = parser.parse_args()
     try:
         result = dispatch(args)
@@ -211,8 +222,15 @@ def dispatch(args: argparse.Namespace) -> Record:
             return score(args.train, path, args)
     else:
         path = args.catalog
-    source = check_session(path)
+    return check_catalog(check_session(path), args)
+
+
+def check_catalog(source: Source, args: argparse.Namespace) -> Record:
+    if source.stream.split != "train" and getattr(args, "max_iris_deviation", None) is not None:
+        raise ValueError("iris review requires a training catalog")
     samples, report = analyze(source, args, [])
+    if "iris_review" in report:
+        return report
     if source.stream.split == "train":
         for side in range(2):
             calibrate(samples, side)

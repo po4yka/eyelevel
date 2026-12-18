@@ -61,8 +61,7 @@ struct RecordingReport: Codable, Equatable {
     static func verify(_ directory: URL, plan: RecordingScenario, folder: URL) throws -> FrameStreamReader.Report {
         let (result, report) = try rebuild(directory, plan: plan, folder: folder)
         let url = folder.appendingPathComponent(filename)
-        try JSONEncoder().encode(result).write(to: url, options: .withoutOverwriting)
-        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        try publishRecordingFile(JSONEncoder().encode(result), at: url)
         return report
     }
 

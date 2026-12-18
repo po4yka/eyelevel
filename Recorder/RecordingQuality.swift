@@ -54,9 +54,18 @@ extension FrameStreamReader.Report {
 enum RecordingSpace {
     static let reserve: Int64 = 1 << 30
 
-    static func required(size: CaptureSize, seconds: Double) -> Int64 {
-        let frames = Int64((seconds / VirtualCamera.frameDuration.seconds).rounded(.up))
-        return Int64(size.width * size.height * 3 / 2) * frames + reserve
+    /// Budget the planes that the writer receives, independent of the device's native subtype.
+    static func required(
+        size: CaptureSize, seconds: Double, pixelFormat: UInt32 = VirtualCamera.pixelFormat,
+        additionalBytes: Int64 = 0
+    ) -> Int64 {
+        guard let sample = try? PlaneRows.sampleBytes(pixelFormat),
+            let frames = Int64(exactly: (seconds / VirtualCamera.frameDuration.seconds).rounded(.up)),
+            frames >= 0, additionalBytes >= 0, additionalBytes <= Int64.max - reserve
+        else { return .max }
+        let bytes = Int64(size.width * size.height * 3 / 2 * sample)
+        guard frames <= (Int64.max - reserve - additionalBytes) / bytes else { return .max }
+        return bytes * frames + reserve + additionalBytes
     }
 
     static func check(_ directory: URL, required: Int64) throws {
@@ -77,7 +86,7 @@ enum RecordingSpace {
     }
 
     static func validate(available: Int64, required: Int64) throws {
-        guard available >= required else {
+        guard required != .max, available >= required else {
             throw RecorderError.file("need \(required) bytes, only \(available) available")
         }
     }

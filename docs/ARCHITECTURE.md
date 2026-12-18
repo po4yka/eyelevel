@@ -243,7 +243,7 @@ A device profile stores the data of one camera in one mode:
 | Noise profile | The measured noise of that camera, for the noise match of section 8.4 |
 | Effect settings | The state of the video effects and camera functions that the recordings used |
 
-The [offline camera profile](specs/camera-calibration.md) binds the lens to the device selector hash, active format, delivered grid, effects and confirmed zoom. The recorder embeds a copy in each calibrated stream. The profile and the device profiles have versions. They contain no images and no model weights. A change of the profile, of the camera, or of the device profile increases `epoch` and resets the temporal state.
+The [offline camera profile](specs/camera-calibration.md) binds the lens to the device selector hash, active format, delivered grid, video effects and confirmed zoom. Exclude Edge Light only from the lens comparison. Retain it in the recording metadata and the checks for stable conditions. The recorder embeds a copy in each calibrated stream. The profile and the device profiles have versions. They contain no images and no model weights. A change of the profile, of the camera, or of the device profile increases `epoch` and resets the temporal state.
 
 ### 5.9. macOS video effects
 

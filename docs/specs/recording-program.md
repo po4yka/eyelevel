@@ -34,7 +34,7 @@ Set a date for one unfinished scenario or confirm a move of all unfinished scena
 
 ### Scenario: continue a planned day
 
-Use the split of today's recordings first. Otherwise use the split of today's unfinished plan. Among permitted tasks, choose the oldest overdue date first, then today, then tasks without a date. Keep program order for ties. Do not prepare a future task from the program until its date arrives or the operator changes the plan. Dates do not start capture. Tests: `CollectionProgramTests.calendarAndQueue` and `CollectionProgramTests.rejectCalendarConflictsAtomically`.
+Use the split that the [session library](session-library.md#scenario-check-all-split-assignments) found for today first. Otherwise use the split of today's unfinished plan. Among permitted tasks, choose the oldest overdue date first, then today, then tasks without a date. Keep program order for ties. Do not prepare a future task from the program until its date arrives or the operator changes the plan. Dates do not start capture. Tests: `CollectionProgramTests.calendarAndQueue` and `CollectionProgramTests.rejectCalendarConflictsAtomically`.
 
 ## Requirement: take a break
 
@@ -55,3 +55,9 @@ In preview and for each reviewed step, show Vision head angles, eye quality and 
 #### Scenario: repeat a spatial profile
 
 Select [Camera placement](camera-placement.md) in a custom collection profile. Save and reopen the program. Restore the placement with each task. Match all offsets, angles and the measurement source before counting accepted steps. Changing a template must not change the program. Test: `CollectionProgramTests.placementRoundTrip`.
+
+### Scenario: plan all data splits
+
+Select **Add starter program for all splits** for one camera and one fixed setup. Read the same goals as [Coverage](coverage.md) from Recorder/StarterGoals.json. Save each goal's visit and day requirements with the profile. Use the full round count when generating source indices. For each task, pose and target, reserve one visit for each required future day. A repeat of an accepted source index cannot increase the visit count. Keep a task incomplete if the visits do not span the required local days. For each scheduled day, count only tasks with available steps. Estimate the time for those steps. At setup, use the time left after a pause only if it exceeds the minimum duration of the selected steps. Otherwise use the wizard estimate. Test with a saved subset and a short pause budget in `CollectionProgramTests.resumeMultiDaySelection`. The planner counts progress within each profile. Check Coverage for the complete dataset across profiles and setups.
+
+Select **Add lighting series** for the separate training conditions. Custom profiles and this series use one round per scenario. Save the program in a private temporary file. Flush the file before atomic replacement. Tests include `RecordingAuditTests.starterUsesCoverageGoals`, `CollectionProgramTests.persistAndValidateProgram` and `test_complete_starter`.

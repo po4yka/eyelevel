@@ -214,7 +214,8 @@ def test_record_catalog_and_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPa
 
     monkeypatch.setattr(gaze_capture, "date", Day)
 
-    def capture(folder, camera, mode, plan):
+    def capture(folder, camera, mode, plan, day):
+        assert day == Day.today()
         seconds, count = plan.seconds, plan.count
         assert (camera, mode, seconds, count) == ("device-id", "1280x720", 1, 4)
         stream(folder, "train", 1)
@@ -296,7 +297,7 @@ def test_invalid_presentation(tmp_path: Path, fault: str):
     (folder / "targets.jsonl").write_bytes(raw)
     end = {"sessionID": session, "targetsSHA256": hashlib.sha256(raw).hexdigest()}
     with pytest.raises(ValueError, match=r"clock|timestamp|presentation|overlapping|interval"):
-        targets(folder, end, 0, 7)
+        targets(folder, end, 0, 7, 7)
 
 
 def test_display_delay_and_key_cutoff(tmp_path: Path):

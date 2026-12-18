@@ -1,27 +1,5 @@
 import SwiftUI
 
-extension SessionLibrary {
-    var todaySplit: String? {
-        rows.first { $0.status != .invalid && $0.started.hasPrefix(GuidedCatalog.today + "T") }?.split
-    }
-
-    var plannedSplit: String? {
-        todaySplit ?? tasks.first { $0.day == GuidedCatalog.today && !$0.remaining.isEmpty }?.profile.split
-    }
-
-    var planSummary: String {
-        let dates = tasks.compactMap { $0.remaining.isEmpty ? nil : $0.day }.filter { $0 > GuidedCatalog.today }
-        if let first = dates.min() { return AppText.format("Next planned date · %@", first) }
-        return AppText.format(
-            "Today's split is %@. Keep each day in one split.", AppText.text(plannedSplit ?? "unavailable"))
-    }
-
-    var nextTask: CollectionTask? {
-        guard !loading, problem == nil, programError == nil else { return nil }
-        return CollectionProgram.next(in: tasks, split: todaySplit)
-    }
-}
-
 struct CollectionLauncher: View {
     let workspace: Workspace
     let model: AppModel
@@ -55,14 +33,16 @@ struct TaskButton: View {
         let library = workspace.library
         let choice = model.cameras.first { CameraModeKey.key($0.id) == item.profile.camera }
         if let choice, let root = library.root {
-            if let day = item.day, day > GuidedCatalog.today {
+            if item.available.isEmpty && !item.remaining.isEmpty {
+                Text("Continue on a different day").foregroundStyle(.secondary)
+            } else if let day = item.day, day > GuidedCatalog.today {
                 Text(AppText.format("Planned for %@", day)).foregroundStyle(.secondary)
             } else if let split = library.plannedSplit, split != item.profile.split {
                 Text("Another day · today is \(AppText.text(split))").foregroundStyle(.secondary)
             } else {
                 Button(AppText.text(label)) {
                     guard library.root == root, let current = library.tasks.first(where: { $0.id == item.id }),
-                        !current.remaining.isEmpty, (current.day ?? "") <= GuidedCatalog.today,
+                        !current.available.isEmpty, (current.day ?? "") <= GuidedCatalog.today,
                         library.plannedSplit == nil || library.plannedSplit == current.profile.split,
                         workspace.allowNewPlan()
                     else { return }
@@ -175,13 +155,16 @@ struct CollectionView: View {
                         save { $0.breakMinutes = value }
                     }), in: 1...60)
             if library.program.profiles.isEmpty {
-                Button("Add starter program · 8 profiles × 4 scenarios") {
-                    if save({ $0.profiles = CollectionProfile.starter(camera: profile.camera) }) { tab = "Plan" }
+                Button("Add starter program for all splits") {
+                    if save({ $0.profiles = try CollectionQuota.starter(camera: profile.camera) }) { tab = "Plan" }
                 }.disabled(profile.camera.isEmpty)
                 Text(
-                    "Day, evening, lamp, side light, diffuse and dim light. Check the distance and placement before each recording."
+                    "Keep the camera and display fixed. Use different days for each split. Add custom profiles for other lighting."
                 )
             }
+            Button("Add lighting series · 8 training profiles") {
+                if save({ $0.profiles += CollectionProfile.lightingSeries(camera: profile.camera) }) { tab = "Plan" }
+            }.disabled(profile.camera.isEmpty)
             Button(adding ? "Close profile editor" : "Add custom profile…") { adding.toggle() }
         }
     }
@@ -285,10 +268,10 @@ struct CollectionView: View {
         }
     }
 
-    @discardableResult private func save(_ mutate: (inout CollectionProgram) -> Void) -> Bool {
+    @discardableResult private func save(_ mutate: (inout CollectionProgram) throws -> Void) -> Bool {
         do {
             var value = library.program
-            mutate(&value)
+            try mutate(&value)
             try library.saveProgram(value)
             failure = nil
             return true

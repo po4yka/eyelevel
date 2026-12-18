@@ -49,6 +49,7 @@ class Targets:
         stop = self.events[2 * index + 1]
         if (
             stop["kind"] == "answered"
+            and "captureCutoffSeconds" not in stop
             and stop["answer"] == stop["target"]["orientation"]
             and self.times[2 * index] + settle + margin <= host < stop["hostSeconds"] - margin
         ):
@@ -164,7 +165,30 @@ def _lines(path: Path):
         yield raw, key, value
 
 
-def targets(folder: Path, end: Record, first: float, last: float) -> Targets | None:
+def _overlap(events: list[Record], first: float, last: float, arrival: float) -> None:
+    for index in range(0, len(events), 2):
+        show, stop = events[index : index + 2]
+        if "captureCutoffSeconds" in show or stop["hostSeconds"] < first:
+            raise ValueError("target outside capture")
+        if "captureCutoffSeconds" in stop:
+            cutoff = number(stop["captureCutoffSeconds"])
+            ended = stop["kind"] == "ended" and cutoff <= stop["hostSeconds"]
+            uncovered = (
+                stop["kind"] in ("answered", "interrupted")
+                and stop["hostSeconds"] < cutoff
+                and show["timing"]["presentedSeconds"] > last
+            )
+            if (
+                index + 2 != len(events)
+                or not (ended or uncovered)
+                or max(last, arrival, show["hostSeconds"]) >= cutoff
+            ):
+                raise ValueError("invalid target cutoff")
+        elif show["timing"]["presentedSeconds"] > last:
+            raise ValueError("target outside capture")
+
+
+def targets(folder: Path, end: Record, first: float, last: float, arrival: float) -> Targets | None:
     path = child(folder, "targets.jsonl")
     if end["targetsSHA256"] == "none":
         if path.exists():
@@ -190,8 +214,5 @@ def targets(folder: Path, end: Record, first: float, last: float) -> Targets | N
             raise ValueError("invalid target log")
     if not ended or header is None or digest.hexdigest() != end["targetsSHA256"]:
         raise ValueError("invalid target checksum or missing end")
-    if events and (
-        events[1]["hostSeconds"] < first or events[-2]["timing"]["presentedSeconds"] > last
-    ):
-        raise ValueError("target outside capture")
+    _overlap(events, first, last, arrival)
     return Targets(header, events)

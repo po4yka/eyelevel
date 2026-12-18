@@ -6,6 +6,7 @@ import Foundation
 final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
     private let queue = DispatchQueue(label: "eyelevel.display", qos: .userInitiated)
     private let sink: RecordingSink
+    private let camera: RecordingSink
     private let recordsDisplay: Bool
     private let audio: AudioRecorder?
     private let window: RecordingWindow
@@ -21,6 +22,7 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
     {
         guard let mode = CGDisplayCopyDisplayMode(display) else { throw RecorderError.file("No main display.") }
         self.mode = mode
+        self.camera = camera
         self.window = window
         self.recordsDisplay = recordsDisplay
         self.audio = audio
@@ -38,35 +40,45 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
         return sink.error?.localizedDescription
     }
 
+    private func beginCapture() async throws {
+        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+        guard let target = content.displays.first(where: { $0.displayID == display }) else {
+            throw RecorderError.file("Cannot capture the main display.")
+        }
+        let config = SCStreamConfiguration()
+        let size = ScreenTrack.size(mode.pixelWidth, mode.pixelHeight)
+        config.scalesToFit = true
+        config.preservesAspectRatio = true
+        config.width = size.width
+        config.height = size.height
+        config.pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+        config.minimumFrameInterval = CMTime(value: 1, timescale: 30)
+        config.queueDepth = 4
+        config.capturesAudio = audio != nil
+        config.sampleRate = 48000
+        config.channelCount = 2
+        config.excludesCurrentProcessAudio = true
+        config.captureMicrophone = false
+        let filter = SCContentFilter(display: target, excludingWindows: [])
+        let capture = SCStream(filter: filter, configuration: config, delegate: self)
+        if recordsDisplay { try capture.addStreamOutput(self, type: .screen, sampleHandlerQueue: queue) }
+        if audio != nil { try capture.addStreamOutput(self, type: .audio, sampleHandlerQueue: queue) }
+        guard !queue.sync(execute: { closed }) else { return }
+        try await capture.startCapture()
+        // A startup timeout can close the receiver before the start callback returns.
+        let late = queue.sync {
+            if !closed { stream = capture }
+            return closed
+        }
+        if late { try await capture.stopCapture() }
+    }
+
     func start() throws {
         let started = DispatchSemaphore(value: 0)
         Task.detached { [self] in
             defer { started.signal() }
             do {
-                let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-                guard let target = content.displays.first(where: { $0.displayID == display }) else {
-                    throw RecorderError.file("Cannot capture the main display.")
-                }
-                let config = SCStreamConfiguration()
-                let size = ScreenTrack.size(mode.pixelWidth, mode.pixelHeight)
-                config.scalesToFit = true
-                config.preservesAspectRatio = true
-                config.width = size.width
-                config.height = size.height
-                config.pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
-                config.minimumFrameInterval = CMTime(value: 1, timescale: 30)
-                config.queueDepth = 4
-                config.capturesAudio = audio != nil
-                config.sampleRate = 48000
-                config.channelCount = 2
-                config.excludesCurrentProcessAudio = true
-                config.captureMicrophone = false
-                let filter = SCContentFilter(display: target, excludingWindows: [])
-                let capture = SCStream(filter: filter, configuration: config, delegate: self)
-                if recordsDisplay { try capture.addStreamOutput(self, type: .screen, sampleHandlerQueue: queue) }
-                if audio != nil { try capture.addStreamOutput(self, type: .audio, sampleHandlerQueue: queue) }
-                stream = capture
-                try await capture.startCapture()
+                try await beginCapture()
             } catch { sink.store { throw error } }
         }
         guard started.wait(timeout: .now() + 10) == .success else {
@@ -105,7 +117,10 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
                 let image = sample.imageBuffer
             else { return }
             sink.enqueue(image, time: time, arrival: arrival, effects: [:])
-            if previous == nil { ready.signal() }
+            if previous == nil {
+                camera.pairWithDisplay(at: time)
+                ready.signal()
+            }
             previous = time
         }
         if sink.error != nil { ready.signal() }
@@ -127,17 +142,35 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
         return time
     }
 
-    func finish() throws -> ScreenTrack? {
-        queue.sync { closed = true }
-        guard let stream else { throw RecorderError.incomplete("No screen stream.") }
+    /// First stop callbacks for both output types, including late callbacks after a startup timeout.
+    private func stopOutput(requireStream: Bool) throws {
+        let active = queue.sync {
+            closed = true
+            defer { stream = nil }
+            return stream
+        }
+        defer { if recordsDisplay { sink.drain() } }
+        guard let active else {
+            if requireStream { throw RecorderError.incomplete("No screen stream.") }
+            return
+        }
         let done = DispatchSemaphore(value: 0)
-        stream.stopCapture { [sink] error in
+        active.stopCapture { [sink] error in
             if let error { sink.store { throw error } }
             done.signal()
         }
         guard done.wait(timeout: .now() + 5) == .success else {
             throw RecorderError.incomplete("Screen capture stop timed out.")
         }
+    }
+
+    func abort() {
+        do { try stopOutput(requireStream: false) } catch { sink.store { throw error } }
+        if recordsDisplay { sink.abort() }
+    }
+
+    func finish() throws -> ScreenTrack? {
+        try stopOutput(requireStream: true)
         if let failure { throw RecorderError.incomplete(failure) }
         guard recordsDisplay else { return nil }
         let end = try sink.finish(status: .running, failure: failure, targetsSHA256: StreamEnd.noTargets)

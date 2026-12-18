@@ -61,3 +61,7 @@ In `CameraProfileTests.cameraModeBinding`, read a local profile and reject the w
 ### Scenario: reject a malformed pattern digest
 
 `CameraProfileTests.cameraModeBinding` requires exactly 64 lowercase hexadecimal characters in the pattern index digest. The recorder and the dataset reader use the same rule.
+
+### Scenario: change the display light between sessions
+
+Validate the lens and its projection grid once when preview starts. Compare the active video effects with the validated set on each sample. Edge Light changes the display illumination. A different Edge Light setting between recordings can use the same lens. Continue to record each effect state and reject changes during a recording. Keep the full mode check for gaze evaluation. Tests include `CameraProfileTests.screenLighting` and `test_screen_light_is_not_lens_geometry`.

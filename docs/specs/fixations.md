@@ -42,7 +42,7 @@ uv run --locked python -m eyelevel_data.gaze check "$TRAIN"
 uv run --locked python -m eyelevel_data.gaze score "$TRAIN" "$EVAL" --geometry-mm "$WIDTH" "$HEIGHT" "$DISTANCE" "$X" "$Y" "$IPD"
 ```
 
-The [coverage check](coverage.md) and the gaze check use the same frame interval for a correct answer. Before camera selection, the launcher rejects a day already assigned to another split in data/gaze. Tests: `test_partial_grid_and_seed`, `test_reject_duplicate_and_shared_day`.
+The [coverage check](coverage.md) and the gaze check use the same frame interval for a correct answer. Before camera selection, the launcher checks every catalog.json in the selected data folder, including manual catalogs outside data/gaze. Reject a day already assigned to another split. Report the affected path if a catalog cannot be read. Tests: `test_partial_grid_and_seed`, `test_reject_duplicate_and_shared_day`, `test_data_root_assignments`.
 
 ## Requirement: measure held-out screen gaze
 
@@ -124,6 +124,10 @@ When a [guided plan](scenarios.md) specifies original step indices, pass them to
 
 ## Requirement: Check catalog publication and capture quality
 
+### Scenario: Check the deadline and the selected profile
+
+Before camera selection and again before launch, reject a time limit that reaches the next local day. Pass the chosen date to the recorder with `--capture-day`. Check the deadline again after permission prompts. Keep the publication check after verification. With `--camera-profile`, calculate the SHA-256 digest of the selected bytes before camera selection. Pass the digest to the host with `--camera-profile-sha256`. Require the same digest in the embedded profile before publication. Tests: `test_local_deadline`, `test_scenario_record_options`.
+
 ### Scenario: Two requests select different splits for one day
 
 The command and the [recording wizard](recording-wizard.md) take the same exclusive file lock on the gaze directory before publication. Check the local day and split again under the lock. Publish the complete private catalog in one operation. Never replace another catalog. Release the lock on success or failure. Do not hold it during capture. In `test_competing_splits`, both requests pass the first check. Exactly one can publish.
@@ -135,3 +139,9 @@ In `test_first_interval_gap`, a session has a camera gap before the reader can e
 #### Scenario: compare the camera setup
 
 In `test_camera_placement_binding`, require the same position label and [camera placement](camera-placement.md) across calibration and evaluation. Do not substitute a planned placement for a measured one.
+
+### Scenario: review repeated training fixations
+
+For the trial in [Data and training](../DATA_AND_TRAINING.md#31-fixation-compliance), specify `--max-iris-deviation LIMIT` before analysis. Use the same positive finite limit with `gaze check` on a training catalog and with `gaze score`. The limit is a distance in normalized iris coordinates. There is no measured default. The check returns a review list even if the retained visits cannot fit a map. The score requires enough retained visits for calibration.
+
+Within one session, compare each eye at the same target and instructed pose. Require at least three visits with visible samples for that eye. Use the coordinate medians within each visit and then across visits. If the distance from the group median exceeds the limit for either eye, omit that visit from the training samples. List its session, target index and deviations under `iris_review.manual_review` for inspection in the local player. Keep the original eligibility counts and all evaluation observations. Tests include `test_repeated_iris_review` and `test_only_training_visits_are_filtered`.

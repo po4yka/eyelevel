@@ -84,3 +84,9 @@ In the [window test](workspace.md#scenario-change-the-language-during-setup), ch
 #### Scenario: change camera placement
 
 Open [Camera placement](camera-placement.md) in Session conditions. Apply a preset and return from Back. Check the offsets and angles. A change to the placement clears previous screen corners. Selecting another camera clears the spatial values. A program locks its placement. In preview use the default front angle check only for a centered and level spatial profile. Keep separate in-memory references when the operator moves between profiles. Test: `CameraPlacementTests.validatePlacement` and the manual wizard check in both languages.
+
+### Scenario: cancel startup or quit the wizard
+
+Check the planned end time before preview and before capture. Reject a session that would reach the next local day. Keep the date and split check at publication. Check all catalog.json files under the selected data directory, including manual catalogs. Allow a new directory with no catalogs. Stop on an unreadable catalog and identify it so the operator can repair it. Tests include `RecordingAuditTests.dayBoundary` and `RecordingAuditTests.catalogScopeAndFirstLaunch`.
+
+If startup fails or the operator cancels, remove only the empty attempt folder. Keep all partial data. Bind the recording process to the wizard process ID even for the final test. If the wizard exits before startup, cancel capture. During a recording, loss of the wizard has the same effect as Escape. An independent command has no wizard owner. Tests include `RecordingAuditTests.privatePublicationAndEmptyFolder` and `RecordingAuditTests.wizardLifetime`. For the manual device check, quit the wizard during a permitted recording. Check that the child stops and verifies the segment.

@@ -7,6 +7,7 @@ final class AudioRecorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegat
     private let window: RecordingWindow
     private let tracks: [SoundSource: SoundWriter]
     private var observers: [NSObjectProtocol] = []
+    private var stopped = false
     private let session = AVCaptureSession()
     private let output = AVCaptureAudioDataOutput()
 
@@ -61,24 +62,38 @@ final class AudioRecorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegat
 
     func receive(_ sample: CMSampleBuffer, clock: CMClock?, source: SoundSource) {
         guard let writer = tracks[source], window.contains(hostSeconds()) else { return }
-        sink.submit { [window] in
-            guard let clock else { throw RecorderError.incomplete("Missing audio clock.") }
-            let time = CMSyncConvertTime(sample.presentationTimeStamp, from: clock, to: CMClockGetHostTimeClock())
-            let block = try SoundBlock(sample, hostTime: time)
-            return { try writer.append(block, window: window) }
-        }
+        writer.enqueue(sample, clock: clock, sink: sink, window: window)
     }
 
-    func finish() throws -> [RecordingAudio] {
+    /// Stop the display output before this method. It delivers the system audio.
+    private func stopInputs() {
+        guard !stopped else { return }
+        stopped = true
         if tracks[.microphone] != nil {
             let running = session.isRunning
             session.stopRunning()
             output.setSampleBufferDelegate(nil, queue: nil)
             queue.sync {}
-            guard running else { throw RecorderError.incomplete("Microphone was interrupted.") }
+            for observer in observers { NotificationCenter.default.removeObserver(observer) }
+            observers.removeAll()
+            if !running { sink.store { throw RecorderError.incomplete("Microphone was interrupted.") } }
         }
-        sink.drain()
-        if let error = sink.error { throw error }
-        return try SoundSource.allCases.compactMap { try tracks[$0]?.close() }
+        for writer in tracks.values { writer.storage.drain() }
+    }
+
+    func abort() {
+        stopInputs()
+        for writer in tracks.values { writer.abort() }
+    }
+
+    func finish() throws -> [RecordingAudio] {
+        stopInputs()
+        do {
+            if let error = sink.error { throw error }
+            return try SoundSource.allCases.compactMap { try tracks[$0]?.close() }
+        } catch {
+            abort()
+            throw error
+        }
     }
 }

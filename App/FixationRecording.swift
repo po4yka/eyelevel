@@ -13,11 +13,13 @@ enum FixationRecording {
                 application.delegate = controller
                 withExtendedLifetime(controller) { application.run() }
             } catch {
+                if let run { Recording.end(run, failure: error.localizedDescription) }
                 print("FAIL: \(error.localizedDescription)")
                 exit(1)
             }
         }
         // The controller ends the process, so the run loop does not return.
+        if let run { Recording.end(run, failure: "The run loop ended.") }
         print("FAIL: the run loop ended")
         exit(1)
     }
@@ -162,6 +164,10 @@ private final class FixationController: NSObject, NSApplicationDelegate {
 
     @objc private func tick() {
         if let failure = run?.failure { end(failure: failure) }
+        if !closing && RecordingParent.hasExited {
+            requestEnd()
+            return
+        }
         if window.screen != NSScreen.screens.first || window.frame != initialDisplay.frame {
             end(failure: "The fixation window changed.")
         }
@@ -265,24 +271,22 @@ private final class FixationController: NSObject, NSApplicationDelegate {
         if !session.isFinished { stoppedEarly = true }
         closing = true
         guard gate.pending == nil, warming == nil else { return }
-        if let event = session.finish(at: hostSeconds()) { submit(event) } else { end() }
+        if let event = session.finish(at: hostSeconds(), cutoff: interval.deadline) {
+            submit(event)
+        } else {
+            end()
+        }
     }
 
     private func end(failure: String? = nil) -> Never {
         interval.stop(at: hostSeconds())
         let reason = failure ?? (displayMatches ? nil : "The fixation display changed.")
-        if run == nil { window.orderOut(nil) }
-        do {
-            guard let run, let log else {
-                print(reason.map { "FAIL: " + $0 } ?? (stoppedEarly ? "Rehearsal stopped" : "Rehearsal complete"))
-                exit(reason == nil ? 0 : 1)
-            }
-            let digest = try log.close()
-            Recording.end(run, failure: reason, targetsSHA256: digest) { window.orderOut(nil) }
-        } catch {
-            print("FAIL: \(error.localizedDescription)")
-            exit(1)
+        guard let run else {
+            window.orderOut(nil)
+            print(reason.map { "FAIL: " + $0 } ?? (stoppedEarly ? "Rehearsal stopped" : "Rehearsal complete"))
+            exit(reason == nil ? 0 : 1)
         }
+        Recording.end(run, failure: reason, log: log) { window.orderOut(nil) }
     }
 }
 

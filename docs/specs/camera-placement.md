@@ -19,7 +19,7 @@ The host cannot detect a physical move, measure the optical axis automatically o
 
 Use the center of the active display as the origin. From the seat, positive X points right, positive Y points up and positive Z points toward the operator. Use millimeters for the optical center. With all angles zero, the lens points along positive Z. Positive yaw turns the optical axis right. Positive pitch raises it. Positive roll rotates the camera clockwise as seen from the seat. Use degrees. The direction vector is (sin yaw × cos pitch, sin pitch, cos yaw × cos pitch).
 
-Keep the label in `position`. The optional `placement` object in camera.json contains `source` (planned or measured), `x`, `y`, `z`, `yaw`, `pitch` and `roll`. The native recorder accepts the same fields in this order. Example: `--camera-position desk --camera-placement measured,-160,15,10,15,-1,0`. Follow the [input limits](../REQUIREMENTS.md#camera-placement-inputs).
+Keep the label in `position`. The optional `placement` object in camera.json contains `source` (planned or measured), `x`, `y`, `z`, `yaw`, `pitch` and `roll`. The native recorder and the [Python scenario command](scenarios.md#scenario-select-recording-sources-from-python) accept the same fields in this order. Example: `--camera-position desk --camera-placement measured,-160,15,10,15,-1,0`. Follow the [input limits](../REQUIREMENTS.md#camera-placement-inputs).
 
 #### Scenario: plan a side view
 

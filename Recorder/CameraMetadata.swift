@@ -13,6 +13,17 @@ struct CameraModeKey: Codable, Equatable, Sendable {
     let zoom: String
     var activeFormat: ActiveCameraFormat?
 
+    func matchesLens(_ other: Self) -> Bool {
+        cameraKey == other.cameraKey && configuration == other.configuration
+            && width == other.width && height == other.height && pixelFormat == other.pixelFormat
+            && zoom == other.zoom && activeFormat == other.activeFormat
+            && Self.lensEffects(effects) == Self.lensEffects(other.effects)
+    }
+
+    static func lensEffects(_ effects: [String: Bool]) -> [String: Bool] {
+        effects.filter { $0.key != "edgeLight" }
+    }
+
     static func key(_ selector: String) -> String {
         SHA256.hash(data: Data(selector.utf8)).map { String(format: "%02x", $0) }.joined()
     }
@@ -164,14 +175,14 @@ struct CameraMetadata: Codable, Sendable {
         }
     }
 
-    static func readFile(_ url: URL) throws -> Data {
+    static func readFile(_ url: URL, limit: Int = 65536) throws -> Data {
         let info = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
         guard info.isRegularFile == true, info.isSymbolicLink == false else {
             throw RecorderError.file("invalid camera file")
         }
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }
-        guard let bytes = try handle.read(upToCount: 65537), bytes.count <= 65536 else {
+        guard let bytes = try handle.read(upToCount: limit + 1), bytes.count <= limit else {
             throw RecorderError.file("empty or oversized camera file")
         }
         return bytes
@@ -240,7 +251,7 @@ struct LensProfile: Decodable {
     static func check(_ profile: String, mode: CameraModeKey) throws {
         let bytes = Data(profile.utf8)
         let value = try JSONDecoder().decode(Self.self, from: bytes)
-        guard value.version == 1, value.mode == mode, value.source == "checkerboard",
+        guard value.version == 1, value.mode.matchesLens(mode), value.source == "checkerboard",
             value.maxRMS > 0, value.indexSHA256.utf8.count == 64,
             value.indexSHA256.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }),
             (6...24).contains(value.viewRMS.count),

@@ -95,7 +95,7 @@ The neutral frame has the Rec. 709 attachments for the matrix, the primaries, an
 
 Use `--list-cameras` to list local device IDs and candidate formats. The list does not start capture. Use `--camera <ID>` and `--format <width>x<height>[:<index>]` with `--measure` or `--record`. The default is the first camera and the source profile size. The window uses its selected camera and the source profile size. The larger candidate is Full HD. The index is the position in the current device format list. List formats again after a device change. Without an index, the host selects the first format of that size that supports the exact frame duration. The format survey can also show rates near the target.
 
-The host sets the active format and both frame durations under the configuration lock. It checks them after startup. The report gives the device subtype, active size, index, frame durations and the size and color of the first delivered frame. The recorder and the host request video-range bi-planar capture buffers. The device subtype can differ from the output buffer format.
+The host sets the active format and both frame durations under the configuration lock. It checks them after startup. The report gives the device subtype, active size, index, frame durations and the size and color of the first delivered frame. For AVFoundation, attach the video and drop delegate to its serial queue before starting the session. Test: `RecordingStorageTests.captureDelegateBeforeStartup`. The recorder and the host request video-range bi-planar capture buffers. The device subtype can differ from the output buffer format.
 
 #### Scenario: use only the built-in camera
 

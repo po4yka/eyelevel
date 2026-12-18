@@ -2,6 +2,7 @@
 
 import ctypes
 import hashlib
+import sys
 from functools import cache
 from typing import BinaryIO
 
@@ -45,17 +46,27 @@ def validate(frame: Record, offset: int, size: int) -> int:
 
 @cache
 def _decoder():
-    routine = ctypes.CDLL("/usr/lib/libcompression.dylib").compression_decode_buffer
+    try:
+        if sys.platform == "darwin":
+            routine = ctypes.CDLL("/usr/lib/libcompression.dylib").compression_decode_buffer
+            options = (0x801,)
+        elif sys.platform == "linux":
+            routine = ctypes.CDLL("liblzfse.so").lzfse_decode_buffer
+            options = ()
+        else:
+            raise ValueError("LZFSE decoding requires macOS or Linux")
+    except (OSError, AttributeError) as error:
+        raise ValueError("LZFSE decoder unavailable. On Linux install liblzfse.so.") from error
     routine.argtypes = [
         ctypes.c_void_p,
         ctypes.c_size_t,
         ctypes.c_char_p,
         ctypes.c_size_t,
         ctypes.c_void_p,
-        ctypes.c_int,
+        *([ctypes.c_int] if options else []),
     ]
     routine.restype = ctypes.c_size_t
-    return routine
+    return routine, options
 
 
 def _read(src: BinaryIO, plane: Record) -> bytes:
@@ -66,7 +77,8 @@ def _read(src: BinaryIO, plane: Record) -> bytes:
     if len(stored) == size:
         return stored
     dst = ctypes.create_string_buffer(size + 1)
-    if _decoder()(dst, size + 1, stored, len(stored), None, 0x801) != size:
+    routine, options = _decoder()
+    if routine(dst, size + 1, stored, len(stored), None, *options) != size:
         raise ValueError("invalid LZFSE plane")
     return dst.raw[:size]
 

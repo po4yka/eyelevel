@@ -27,15 +27,18 @@ enum Recording {
         let request: CaptureRequest
         let directory: URL
         do {
+            try RecordingParent.prepare()
             request = try CaptureRequest(arguments: all)
             directory = try RecordingLimits.directory(arguments[0])
             if let index = all.firstIndex(of: "--session-day") {
                 guard let scenario, let day = all.dropFirst(index + 1).first,
                     directory.deletingLastPathComponent().lastPathComponent == "gaze"
                 else { throw RecorderError.file("Expected a guided session under data/gaze.") }
-                try GuidedCatalog.check(directory.deletingLastPathComponent(), day: day, split: scenario.split)
+                try GuidedCatalog.check(
+                    directory.deletingLastPathComponent(), day: day, split: scenario.split, seconds: limits.seconds)
             }
             if all.contains("--camera-profile-sha256") { _ = try LensProfile.read(all) }
+            try limits.checkDay(arguments: all)
             try preflight(directory, request.mode.size, limits.seconds, arguments: all)
         } catch {
             print("FAIL: \(error.localizedDescription)")
@@ -48,11 +51,9 @@ enum Recording {
     {
         let audio = SoundSource.selected(arguments)
         let screen = arguments.contains("--record-screen")
-        let bytes = RecordingSpace.required(size: size, seconds: seconds)
+        let extra = (screen ? ScreenTrack.budget(seconds) : 0) + RecordingAudio.budget(seconds, count: audio.count)
         try RecordingSpace.check(
-            directory,
-            required: bytes + (screen ? ScreenTrack.budget(seconds) : 0)
-                + RecordingAudio.budget(seconds, count: audio.count))
+            directory, required: RecordingSpace.required(size: size, seconds: seconds, additionalBytes: extra))
         if (screen || audio.contains(.system)) && !CGPreflightScreenCaptureAccess() && !CGRequestScreenCaptureAccess() {
             throw RecorderError.file("Allow Screen Recording in System Settings and restart Eyelevel.")
         }
@@ -76,6 +77,8 @@ enum Recording {
             guard AVCaptureDevice.authorizationStatus(for: .video) == .authorized
             else { throw CaptureError.cameraNotFound }
             let camera = try request.camera(in: request.devices())
+            try RecordingParent.check()
+            try limits.checkDay(arguments: CommandLine.arguments)
             let session = try createSession(in: directory)
             let run = try RecordingRun(
                 camera: camera, mode: request.mode, session: session, limits: limits, scenario: scenario)
@@ -96,7 +99,8 @@ enum Recording {
     private static func createSession(in directory: URL) throws -> URL {
         let name = Date().formatted(.iso8601.timeSeparator(.omitted).dateSeparator(.omitted))
         let session = directory.appendingPathComponent(name)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(
+            at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         guard try RecordingLimits.directory(directory.path).path == directory.path else {
             throw RecorderError.file("the recording path changed")
         }
@@ -115,11 +119,11 @@ enum Recording {
 
     /// Stops the recording, prints its report, runs the bit-exact test, and ends the process.
     static func end(
-        _ run: RecordingRun, failure: String? = nil, targetsSHA256: String = StreamEnd.noTargets,
+        _ run: RecordingRun, failure: String? = nil, log: TargetLog? = nil,
         stopped: () -> Void = {}
     ) -> Never {
         do {
-            print(try run.stop(failure: failure, targetsSHA256: targetsSHA256))
+            print(try run.stop(failure: failure, log: log))
         } catch {
             print("FAIL: \(error.localizedDescription)")
             exit(1)
@@ -181,10 +185,9 @@ enum Recording {
 final class RecordingRun: @unchecked Sendable {
     let stream: URL
     private var context: RecordingContext
-    private let screen: ScreenRecorder?
-    private let audio: AudioRecorder?
+    private let shutdown: RecordingShutdown
     private let camera: CameraChoice
-    private let sink: RecordingSink
+    private var sink: RecordingSink { shutdown.sink }
     private let capture: CameraCapture
     let window: RecordingWindow
 
@@ -195,7 +198,7 @@ final class RecordingRun: @unchecked Sendable {
         context.remainingSeconds = window.pause(at: time)
     }
 
-    var failure: String? { sink.failure(capture.status) ?? screen?.failure }
+    var failure: String? { sink.failure(capture.status) ?? shutdown.screen?.failure }
     var sessionID: UUID { sink.writer.sessionID }
     var usesHostClock: Bool { capture.usesHostClock }
 
@@ -216,45 +219,59 @@ final class RecordingRun: @unchecked Sendable {
         let sink = try RecordingSink(directory: stream, window: window, monitor: monitor)
         let sources = SoundSource.selected(CommandLine.arguments)
         let display = CommandLine.arguments.contains("--record-screen")
-        audio = sources.isEmpty ? nil : try AudioRecorder(sources, directory: stream, sink: sink, window: window)
-        screen =
+        let audio = sources.isEmpty ? nil : try AudioRecorder(sources, directory: stream, sink: sink, window: window)
+        let screen =
             display || sources.contains(.system)
             ? try ScreenRecorder(
                 directory: stream, camera: sink,
                 window: window, recordsDisplay: display, audio: sources.contains(.system) ? audio : nil) : nil
-        try screen?.start()
-        try audio?.start()
-        let capture = sink.makeCapture()
-        try capture.start(cameraID: camera.id, mode: mode)
-        if (screen != nil || audio != nil) && !capture.usesHostClock {
-            capture.stop()
-            throw RecorderError.file("Synchronized recording requires host-clock camera timestamps.")
-        }
-        context.configuration = capture.configuration
-        context.activeFormat = capture.activeFormat
-        context.hostClock = capture.usesHostClock
-        if let profile = context.profile,
-            try JSONDecoder().decode(LensProfile.self, from: Data(profile.utf8)).mode.activeFormat
-                != capture.activeFormat
-        {
-            capture.stop()
-            throw RecorderError.file("camera format mismatch")
-        }
+        shutdown = RecordingShutdown(sink: sink, screen: screen, audio: audio)
+        capture = sink.makeCapture()
         self.context = context
-        (self.sink, self.capture) = (sink, capture)
+        do {
+            try RecordingParent.check()
+            try screen?.start()
+            try RecordingParent.check()
+            try audio?.start()
+            try RecordingParent.check()
+            try start(camera, mode: mode)
+        } catch {
+            window.stop(at: hostSeconds())
+            shutdown.abort()
+            throw error
+        }
     }
 
-    /// Stops the capture, closes the stream, and gives the report.
-    func stop(failure: String?, targetsSHA256: String) throws -> String {
+    private func start(_ camera: CameraChoice, mode: CaptureMode) throws {
+        try capture.start(cameraID: camera.id, mode: mode)
+        do {
+            try RecordingParent.check()
+            if (shutdown.screen != nil || shutdown.audio != nil) && !capture.usesHostClock {
+                throw RecorderError.file("Synchronized recording requires host-clock camera timestamps.")
+            }
+            context.configuration = capture.configuration
+            context.activeFormat = capture.activeFormat
+            context.hostClock = capture.usesHostClock
+            if let profile = context.profile,
+                try JSONDecoder().decode(LensProfile.self, from: Data(profile.utf8)).mode.activeFormat
+                    != capture.activeFormat
+            {
+                throw RecorderError.file("camera format mismatch")
+            }
+        } catch {
+            window.stop(at: hostSeconds())
+            capture.stop()
+            throw error
+        }
+    }
+
+    /// Stop callbacks before closing any file, including the target log.
+    func stop(failure: String?, log: TargetLog?) throws -> String {
         window.stop(at: hostSeconds())
         capture.stop()
-        context.screen = try screen?.finish()
-        context.audio = try audio?.finish()
+        try shutdown.finish(status: capture.finalStatus, failure: failure, log: log, context: context)
         let elapsed = hostSeconds() - window.start
         let writer = sink.writer
-        // A recording that stopped at an error gets no end record, so the bit-exact test fails for it later too.
-        guard let status = capture.finalStatus else { throw RecorderError.incomplete("No final camera status.") }
-        try sink.finish(status: status, failure: failure, targetsSHA256: targetsSHA256, context: context)
         let megabyte = 1_048_576.0
         // A rate needs two frames. Do not print a value that the run did not measure.
         let span = sink.arrivals.map { $0.last - $0.first }.flatMap { $0 > 0 ? $0 : nil }
@@ -267,6 +284,7 @@ final class RecordingRun: @unchecked Sendable {
         }
         return [
             capture.configuration, capture.firstFrame,
+            "camera frames before first display \(sink.preRollFrames), drops before first display \(sink.preRollDrops)",
             "peak reserved recording bytes \(sink.peakReservation)",
             "RECORDED \(camera.name) to \(stream.path)",
             String(

@@ -93,7 +93,10 @@ final class FixationView: NSView {
         let keys: [UInt16: Orientation?] = [123: .left, 124: .right, 125: .down, 126: .up, 53: nil]
         // A key that the user holds is one answer.
         guard !event.isARepeat, let key = keys[event.keyCode] else { return }
-        // The event has the time of the press since the start of the system. The handler can run later.
-        onKey?(key, hostSeconds() - (ProcessInfo.processInfo.systemUptime - event.timestamp))
+        guard let key else {
+            onKey?(nil, hostSeconds())
+            return
+        }
+        if let time = TargetTiming.keyTime(event.timestamp) { onKey?(key, time) }
     }
 }

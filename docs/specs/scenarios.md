@@ -55,6 +55,10 @@ The host returns version 1, name, split, seed, rounds and all steps in order. Ea
 
 ## Requirement: control the session
 
+#### Scenario: select recording sources from Python
+
+In `eyelevel_data.scenarios record`, use `--camera-position` for the operator label and `--collection-id` for a recording program profile UUID. With a position label, use `--camera-placement` for the [spatial measurements or plan](camera-placement.md). Check the source, offsets and angles before capture and compare the recorded values before publication. Select `--record-screen`, `--system-audio` and `--microphone` separately. All three are off by default. Get consent before capture. Keep these files local and out of training. Include each selected source in the disk check before camera selection. Use the [screen](screen-recording.md) and [audio](recording-audio.md) storage estimates. Check the recorded sources, label and UUID before catalog publication. Tests: `test_scenario_record_options`, `test_selected_source_budget`, `test_scenario_placement`, `test_incomplete_scenario_placement`.
+
 #### Scenario: rest or stop
 
 The full-screen window shows the block number, instruction, pose and input method. Press Space to start a block. Press Space during a step to pause after that step. Press Space to resume. The prompt disappears before the usual pause. A loss of focus interrupts the current step. Resume from the next prompt when focus returns. The camera and deadline continue through the prompts. In a wizard recording, press P for a [capture pause](recording-program.md#requirement-take-a-break). Escape stops the session. Tests: `blockPause`, `guideLayout` and the manual rehearsal command above.
@@ -77,7 +81,7 @@ The target log header stores the full plan in `scenario`. The camera metadata co
 
 #### Scenario: repeat selected steps
 
-Add `--repeat-steps 0,2,4` to a host plan, rehearsal or recording command. Keep the same name, seed, split and rounds. Version 1 specifies the full plan. Version 2 stores a nonempty list of strictly increasing original indices in `sourceSteps`. Both readers reconstruct the plan and reject a mismatch. Number selected targets from zero and retained blocks from one. Keep each original task, pose, duration, position and orientation. A second repeat still uses indices from the full plan. Tests: `RecordingReportTests.repeatSelection`, `test_invalid_repeat`, `test_repeat_coverage`.
+Add `--repeat-steps 0,2,4` to a host or Python plan, rehearsal or recording command. The Python command checks the indices before launch. It rejects a returned plan with a different selection. Keep the same name, seed, split and rounds. Version 1 specifies the full plan. Version 2 stores a nonempty list of strictly increasing original indices in `sourceSteps`. Both readers reconstruct the plan and reject a mismatch. Number selected targets from zero and retained blocks from one. Keep each original task, pose, duration, position and orientation. A second repeat still uses indices from the full plan. Tests: `RecordingReportTests.repeatSelection`, `test_invalid_repeat`, `test_invalid_repeat_before_host`, `test_repeat_coverage`.
 
 ## Requirement: use the selected language between steps
 

@@ -192,6 +192,7 @@ final class RecordingWizard {
             guard budget > 0 else { throw LocalFailure("Take a one-minute break before recording again.") }
             let day = GuidedCatalog.today
             let destination = try await Task.detached { try configuration.prepareFolder() }.value
+            defer { RecordingSetup.removeEmptyAttempt(destination) }
             guard requested, let executable = Bundle.main.executableURL else {
                 stage = .setup
                 return
@@ -280,7 +281,7 @@ extension RecordingWizard {
     }
 
     func prepareCollection(_ item: CollectionTask, root: URL, cameraID: String, minutes: Int) {
-        guard !busy, !item.remaining.isEmpty, CameraModeKey.key(cameraID) == item.profile.camera else { return }
+        guard !busy, !item.available.isEmpty, CameraModeKey.key(cameraID) == item.profile.camera else { return }
         let profile = item.profile
         configure(item.recordingPlan, cameraID: cameraID, next: nil)
         setup.root = root
@@ -290,7 +291,7 @@ extension RecordingWizard {
         setup.placement = profile.placement
         setup.distance = String(profile.distance)
         setup.breakMinutes = minutes
-        setup.customSeconds = item.remainingSeconds.map { String($0) }
+        setup.customSeconds = item.resumeSeconds(for: setup.plan).map { String($0) }
         if let prior = item.prior {
             setup.format = formats.contains(prior.format) ? prior.format : ""
             setup.zoom = prior.zoom == "unknown" ? "" : prior.zoom

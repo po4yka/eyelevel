@@ -91,6 +91,7 @@ extension LiveEyeCheck {
 extension QualityChannel {
     static func attach(to process: Process, split: String, budget: Int) throws -> Self? {
         var environment = ProcessInfo.processInfo.environment
+        environment[RecordingParent.key] = String(getpid())
         environment[AppText.childKey] = AppText.code(AppText.language)
         environment["EYELEVEL_REST_SECONDS"] = String(budget)
         environment[key] = nil

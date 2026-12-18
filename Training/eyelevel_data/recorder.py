@@ -95,7 +95,7 @@ def _scan(directory: Path) -> tuple[Record, Targets | None]:
     if digest.hexdigest() != end["indexSHA256"]:
         raise ValueError("invalid index checksum")
     end["sessionID"] = session
-    log = targets(directory.parent, end, state.first_pts, state.last_pts)
+    log = targets(directory.parent, end, state.first_pts, state.last_pts, state.last)
     if raw_camera and state.initial:
         metadata = validate_metadata(raw_camera, end, state.initial)
         if log and (
@@ -164,9 +164,12 @@ class _Recording:
 def _streams(folder: Path) -> Iterator[tuple[Path, Record, Targets | None]]:
     group = child(folder, "session.json")
     if not group.exists():
-        if (folder.parent / "session.json").exists() or folder.name in {"a", "b", "c"}:
+        if (folder.parent / "session.json").exists():
             raise ValueError("select the complete stream group")
         end, log = _scan(folder)
+        # Only a single-camera writer binds camera.json to the stream checksum.
+        if folder.name in {"a", "b", "c"} and "camera" not in end:
+            raise ValueError("select the complete stream group")
         yield folder, end, log
         return
     header = document(group, 16384)
@@ -184,6 +187,9 @@ def _streams(folder: Path) -> Iterator[tuple[Path, Record, Targets | None]]:
         raise ValueError("inconsistent target logs")
 
 
+CATALOG_SPLITS = frozenset({"train", "validation", "test", "evaluator", "auxiliary_only"})
+
+
 def recordings(catalog: Path) -> Dataset:
     """Read a JSON array with relative path, day, split and nominal fps for each session."""
     catalog = local(catalog)
@@ -193,7 +199,7 @@ def recordings(catalog: Path) -> Dataset:
         day = date.fromisoformat(item["day"])
         split = item["split"]
         fps = Fraction(str(item["fps"]))
-        if fps <= 0 or split not in {"train", "validation", "test", "evaluator", "auxiliary_only"}:
+        if fps <= 0 or split not in CATALOG_SPLITS:
             raise ValueError("invalid split or rate")
         for directory, end, log in _streams(folder):
             metadata = end.get("camera")

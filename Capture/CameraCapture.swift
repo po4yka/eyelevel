@@ -129,15 +129,19 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
 
     private func startSession(_ format: AVCaptureDevice.Format, on device: AVCaptureDevice) throws {
         let input = try AVCaptureDeviceInput(device: device)
+        try session.attach(input, output: videoOutput())
+        try activate(format, on: device) { session.startRunning() }
+    }
+
+    func videoOutput() -> AVCaptureVideoDataOutput {
         let output = AVCaptureVideoDataOutput()
         output.alwaysDiscardsLateVideoFrames = true
         output.videoSettings = [
             kCVPixelBufferPixelFormatTypeKey as String: VirtualCamera.pixelFormat,
             kCVPixelBufferMetalCompatibilityKey as String: true,
         ]
-        try session.attach(input, output: output)
-        try activate(format, on: device) { session.startRunning() }
         output.setSampleBufferDelegate(self, queue: queue)
+        return output
     }
 
     private func activate(_ format: AVCaptureDevice.Format, on device: AVCaptureDevice, start: () throws -> Void) throws

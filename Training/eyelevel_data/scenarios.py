@@ -5,13 +5,23 @@ import json
 import subprocess
 from collections import Counter
 from pathlib import Path
+from uuid import UUID
 
 from .coverage import collection
 from .coverage_plan import Goal, matrix
 from .coverage_scan import Policy, scan
 from .files import Record
-from .gaze_capture import APP, HOST, Plan, check_session, record, scenario_options
-from .scenario import SPLITS, validate
+from .gaze_capture import (
+    APP,
+    HOST,
+    Plan,
+    Sources,
+    camera_placement,
+    check_session,
+    record,
+    scenario_options,
+)
+from .scenario import SPLITS, selected_steps, validate
 from .targets import Targets
 
 
@@ -89,28 +99,41 @@ def check(path: Path, *, dataset_coverage: bool = False) -> Record:
 def run(args: argparse.Namespace) -> Record:
     if args.command == "check":
         return check(args.catalog, dataset_coverage=args.dataset_coverage)
-    spec = vars(args)
+    spec = vars(args).copy()
     if (
         args.split not in SPLITS[args.name]
         or not 1 <= args.rounds <= 10
         or not 0 <= args.seed < 2**32
     ):
         raise ValueError("invalid scenario split, rounds or seed")
+    if args.repeat_steps is not None:
+        indices = [int(i) for i in args.repeat_steps.split(",")]
+        if ",".join(map(str, indices)) != args.repeat_steps:
+            raise ValueError("invalid repeat indices")
+        spec.update(version=2, sourceSteps=indices)
+        list(selected_steps(spec))
     host = APP / "Contents/MacOS/Eyelevel" if args.command == "record" else args.host
     cmd = [str(host.resolve(strict=True)), *scenario_options(spec, "--plan-scenario")]
     plan = json.loads(subprocess.check_output(cmd, timeout=10))
     validate(plan)
-    if any(plan[k] != spec[k] for k in ("name", "split", "seed", "rounds")):
+    if any(plan.get(k) != spec.get(k) for k in ("name", "split", "seed", "rounds", "sourceSteps")):
         raise ValueError("host returned a different plan")
     if args.command == "plan":
         return plan
     if args.command == "rehearse":
         subprocess.run([cmd[0], *scenario_options(spec, "--rehearse-scenario")], check=True)
         return {}
+    capture = recording_plan(args, plan)
+    path = record(args.split, args.camera, args.format, capture)
+    print(f"Catalog: {path}", flush=True)
+    return check(path, dataset_coverage=args.dataset_coverage)
+
+
+def recording_plan(args: argparse.Namespace, plan: Record) -> Plan:
     minimum = sum(step["seconds"] + 0.7 for step in plan["steps"])
     if args.seconds <= minimum:
         raise ValueError(f"allow more than {minimum:.1f} seconds for steps, answers and breaks")
-    capture = Plan(
+    return Plan(
         args.seconds,
         len(plan["steps"]),
         args.camera_profile,
@@ -119,13 +142,14 @@ def run(args: argparse.Namespace) -> Record:
         args.distance_mm,
         args.screen_corners_mm,
         plan,
+        position=args.camera_position,
+        placement=args.camera_placement,
+        collection=args.collection_id,
+        sources=Sources(args.record_screen, args.system_audio, args.microphone),
     )
-    path = record(args.split, args.camera, args.format, capture)
-    print(f"Catalog: {path}", flush=True)
-    return check(path, dataset_coverage=args.dataset_coverage)
 
 
-def main() -> None:
+def command_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_subparsers(dest="command", required=True)
     verify = modes.add_parser("check")
@@ -137,6 +161,7 @@ def main() -> None:
         sub.add_argument("--split", required=True)
         sub.add_argument("--seed", type=int, default=1)
         sub.add_argument("--rounds", type=int, default=1)
+        sub.add_argument("--repeat-steps")
         if action != "record":
             sub.add_argument("--host", type=Path, default=HOST)
             continue
@@ -145,10 +170,21 @@ def main() -> None:
         sub.add_argument("--camera")
         sub.add_argument("--format", default="1280x720")
         sub.add_argument("--camera-profile", type=Path)
+        sub.add_argument("--camera-position")
+        sub.add_argument("--camera-placement", type=camera_placement)
+        sub.add_argument("--collection-id", type=UUID)
+        sub.add_argument("--record-screen", action="store_true")
+        sub.add_argument("--system-audio", action="store_true")
+        sub.add_argument("--microphone", action="store_true")
         sub.add_argument("--zoom-setting")
         sub.add_argument("--lighting")
         sub.add_argument("--distance-mm", type=float)
         sub.add_argument("--screen-corners-mm", type=float, nargs=9)
+    return parser
+
+
+def main() -> None:
+    parser = command_parser()
     try:
         result = run(parser.parse_args())
         if result:

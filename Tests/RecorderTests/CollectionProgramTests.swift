@@ -15,12 +15,14 @@ struct CollectionProgramTests {
     @Test func persistAndValidateProgram() throws {
         let root = try localRoot()
         defer { try? FileManager.default.removeItem(at: root.deletingLastPathComponent()) }
-        var program = CollectionProgram(profiles: CollectionProfile.starter(camera: CameraModeKey.key(selector)))
+        var program = try CollectionProgram(profiles: CollectionQuota.starter(camera: CameraModeKey.key(selector)))
         try program.save(root, replacing: .init())
         let loaded = try CollectionProgram.load(root)
         #expect(loaded == program)
         let tasks = try loaded.tasks([])
-        #expect(tasks.count == 32 && tasks.allSatisfy { $0.completed == 0 })
+        let lights = CollectionProfile.lightingSeries(camera: CameraModeKey.key(selector))
+        #expect(try CollectionProgram(profiles: lights).tasks([]).count == 32)
+        #expect(tasks.count == 12 && tasks.allSatisfy { $0.completed == 0 })
         #expect(tasks[1].poses.count == 5 && tasks[1].remaining.count == 45)
         #expect(throws: RecorderError.self) { try program.save(root, replacing: .init()) }
         program.profiles[0].split = "test"
@@ -140,15 +142,26 @@ struct CollectionProgramTests {
         #expect(try CollectionProgram(profiles: [profile]).tasks(rows)[0].completed == 0)
     }
 
-    private func segment(_ root: URL, profile: CollectionProfile, index: Int, mode: String = "hd") throws {
+    private func selection(_ root: URL, profile: CollectionProfile, index: Int) throws -> RecordingSetup {
+        let name = try #require(profile.scenarios.first)
+        let selection = SessionPlan(
+            name: name, split: profile.split, seed: profile.seed, rounds: profile.quota(name).visits,
+            sourceSteps: [index])
         var setup = RecordingSetup(
-            plan: SessionPlan(name: .pilot, sourceSteps: [index]), cameraID: selector,
+            plan: selection, cameraID: selector,
             format: "1280x720:1", root: root, customSeconds: "60")
         setup.lighting = profile.lighting
         setup.position = profile.position
         setup.placement = profile.placement
         setup.distance = String(profile.distance)
         setup.collectionID = profile.id
+        return setup
+    }
+
+    private func segment(
+        _ root: URL, profile: CollectionProfile, index: Int, mode: String = "hd", remaining: Int = 45
+    ) throws {
+        let setup = try selection(root, profile: profile, index: index)
         let folder = try setup.prepareFolder()
         let plan = try #require(setup.plan.scenario)
         let session = folder.appendingPathComponent("time")
@@ -175,7 +188,7 @@ struct CollectionProgramTests {
             selector: selector, configuration: mode, hostClock: true,
             started: Date().formatted(Date.ISO8601FormatStyle(timeZone: .current)), seconds: 60, plannedTargets: 1)
         try context.configure(setup.launch(folder: folder, day: GuidedCatalog.today))
-        context.remainingSeconds = 45
+        context.remainingSeconds = remaining
         try writer.close(targetsSHA256: log.close(), context: context)
         let report = try RecordingReport.verify(stream, plan: plan, folder: folder)
         try GuidedCatalog.finish(report, stream: stream, scenario: plan, day: GuidedCatalog.today)
@@ -274,5 +287,36 @@ extension CollectionProgramTests {
         #expect(CollectionProgram.next(in: queue, split: nil, today: today)?.profile.id == test.id)
         program.profiles[1].dates = ["pilot": today]
         #expect(throws: RecorderError.self) { try program.tasks([]) }
+    }
+}
+
+extension CollectionProgramTests {
+    @Test @MainActor func resumeMultiDaySelection() throws {
+        let root = try localRoot()
+        defer { try? FileManager.default.removeItem(at: root.deletingLastPathComponent()) }
+        let profile = CollectionProfile(
+            camera: CameraModeKey.key(selector), split: "evaluator", seed: 27, scenarios: [.fine],
+            quotas: ["fine": CollectionQuota(visits: 2, days: 2)])
+        let program = CollectionProgram(profiles: [profile])
+        try program.save(root, replacing: .init())
+        try segment(root, profile: profile, index: 0, remaining: 1)
+        let rows = try LibrarySession.scan(root)
+        let tasks = try CollectionProgram.load(root).tasks(rows + rows)
+        let item = try #require(tasks.first)
+        #expect(item.completed == 1 && item.remaining.count == 35)
+        #expect(item.available == Array(1..<18))
+        let later = item.available(on: "9999-12-31")
+        #expect(later.count == 18 && later.starts(with: item.available))
+        let repeatIndex = try #require(later.last)
+        #expect(item.steps[repeatIndex].target.x == item.steps[0].target.x)
+        #expect(item.steps[repeatIndex].target.y == item.steps[0].target.y)
+        let wizard = RecordingWizard()
+        wizard.prepareCollection(item, root: root, cameraID: selector, minutes: 10)
+        #expect(wizard.hasDraft && wizard.setup.validDuration && wizard.setup.customSeconds == nil)
+        #expect(wizard.setup.plan.sourceSteps == item.available)
+        #expect(wizard.setup.plan.seed == 27 && wizard.setup.plan.rounds == 2)
+        #expect(wizard.setup.collectionID == profile.id)
+        #expect(item.estimatedSeconds(on: GuidedCatalog.today) == wizard.setup.suggestedSeconds)
+        #expect(item.estimatedSeconds > wizard.setup.suggestedSeconds)
     }
 }

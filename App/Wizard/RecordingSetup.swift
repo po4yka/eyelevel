@@ -83,9 +83,10 @@ struct RecordingSetup {
         guard let request = try? CaptureRequest(arguments: cameraOptions), let duration = Int(seconds),
             (1...86400).contains(duration)
         else { return nil }
-        return RecordingSpace.required(size: request.mode.size, seconds: Double(duration))
-            + (recordScreen ? ScreenTrack.budget(Double(duration)) : 0)
+        let extra =
+            (recordScreen ? ScreenTrack.budget(Double(duration)) : 0)
             + RecordingAudio.budget(Double(duration), count: sources.count)
+        return RecordingSpace.required(size: request.mode.size, seconds: Double(duration), additionalBytes: extra)
     }
 
     func validate() throws -> RecordingContext {
@@ -105,9 +106,7 @@ struct RecordingSetup {
         }
         try RecordingSpace.check(path, required: bytes)
         let gaze = path.appendingPathComponent("gaze")
-        if FileManager.default.fileExists(atPath: gaze.path) {
-            try GuidedCatalog.check(gaze, day: GuidedCatalog.today, split: plan.split)
-        }
+        try GuidedCatalog.check(gaze, day: GuidedCatalog.today, split: plan.split, seconds: Double(duration))
         var context = RecordingContext(
             selector: cameraID, configuration: "", hostClock: false, started: "",
             seconds: Double(duration), plannedTargets: scenario.steps.count)
@@ -122,6 +121,11 @@ struct RecordingSetup {
     func launch(folder: URL, day: String) -> [String] {
         ["--record", folder.path, seconds, "--session-day", day, "--scenario"] + plan.options + cameraOptions + metadata
             + (recordScreen ? ["--record-screen"] : []) + sources.map(\.flag)
+    }
+
+    static func removeEmptyAttempt(_ folder: URL) {
+        // rmdir is atomic and cannot remove a recording, even if a child started to write.
+        _ = rmdir(folder.path)
     }
 
     func prepareFolder() throws -> URL {

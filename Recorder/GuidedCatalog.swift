@@ -17,8 +17,32 @@ enum GuidedCatalog {
         Date().formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
     }
 
-    static func check(_ root: URL, day: String, split: String) throws {
-        guard day == today else { throw RecorderError.file("The day changed. Prepare a new session.") }
+    static func checkDay(_ day: String, seconds: Double, now: Date = Date(), zone: TimeZone = .current) throws {
+        let format = Date.ISO8601FormatStyle(timeZone: zone).year().month().day()
+        guard now.formatted(format) == day else {
+            throw RecorderError.file("The day changed. Prepare a new session.")
+        }
+        guard now.addingTimeInterval(seconds).formatted(format) == day else {
+            throw RecorderError.file("The recording would cross midnight. Shorten it or start tomorrow.")
+        }
+    }
+
+    static func check(_ directory: URL, day: String, split: String, seconds: Double = 0) throws {
+        try checkDay(day, seconds: seconds)
+        if let assigned = try assignments(directory)[day], assigned != split {
+            throw RecorderError.file("Today belongs to \(assigned). Choose that split or another day.")
+        }
+    }
+
+    static func assignments(_ directory: URL) throws -> [String: String] {
+        let parent = directory.deletingLastPathComponent()
+        let root = directory.lastPathComponent == "gaze" && parent.lastPathComponent == "data" ? parent : directory
+        var info = stat()
+        guard lstat(root.path, &info) == 0 else {
+            if errno == ENOENT { return [:] }
+            throw RecorderError.file("Cannot read the session folder.")
+        }
+        guard (info.st_mode & S_IFMT) == S_IFDIR else { throw RecorderError.file("Expected a session folder.") }
         var failure: Error?
         guard
             let files = FileManager.default.enumerator(
@@ -28,13 +52,27 @@ enum GuidedCatalog {
                     return false
                 })
         else { throw RecorderError.file("Cannot read the session folder.") }
+        var result = [String: String]()
+        let format = Date.ISO8601FormatStyle().year().month().day()
         for case let file as URL in files where file.lastPathComponent == "catalog.json" {
-            let rows = try JSONDecoder().decode([Assignment].self, from: CameraMetadata.readFile(file))
-            if let conflict = rows.first(where: { $0.day == day && $0.split != split }) {
-                throw RecorderError.file("Today belongs to \(conflict.split). Choose that split or another day.")
+            try Task.checkCancellation()
+            let rows: [Assignment]
+            do {
+                rows = try JSONDecoder().decode([Assignment].self, from: CameraMetadata.readFile(file, limit: 1 << 20))
+            } catch {
+                throw RecorderError.file("Cannot check split assignments in \(file.path). Repair the catalog first.")
+            }
+            for row in rows {
+                guard row.day.count == 10, !row.day.hasPrefix("0000"), let date = try? format.parse(row.day),
+                    date.formatted(format) == row.day,
+                    ["train", "validation", "test", "evaluator", "auxiliary_only"].contains(row.split),
+                    result[row.day] == nil || result[row.day] == row.split
+                else { throw RecorderError.file("Invalid or conflicting split assignment in \(file.path).") }
+                result[row.day] = row.split
             }
         }
         if let failure { throw failure }
+        return result
     }
 
     static func finish(_ report: FrameStreamReader.Report, stream: URL, scenario: RecordingScenario, day: String) throws
@@ -64,13 +102,6 @@ enum GuidedCatalog {
         encoder.keyEncodingStrategy = .convertToSnakeCase
         let data = try encoder.encode([entry])
         let url = folder.appendingPathComponent("catalog.json")
-        let temporary = folder.appendingPathComponent(".catalog-\(UUID().uuidString)")
-        let file = try createRecordingFile(temporary)
-        defer { try? FileManager.default.removeItem(at: temporary) }
-        try file.write(contentsOf: data)
-        try closeRecordingFile(file)
-        guard renamex_np(temporary.path, url.path, UInt32(RENAME_EXCL)) == 0 else {
-            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
-        }
+        try publishRecordingFile(data, at: url)
     }
 }

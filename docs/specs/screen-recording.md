@@ -35,6 +35,12 @@ ScreenCaptureKit supplies 8-bit video-range 4:2:0 frames at up to 30 updates per
 
 Use the [frame format](recorder.md#format) in the camera stream's `display/` subdirectory. The display index has the same session UUID and no target log. Close it first. In `camera.json`, the optional `screen` object contains the original `pixels` pair and the display `indexSHA256`. The camera index digest covers these fields. A capture failure prevents camera completion.
 
+### Scenario: Start a paired recording with a warm camera
+
+Start the paired interval at the first display time. A camera callback can supply a frame that predates the first display image. Count earlier frames and drops separately in the recording report. Keep the first camera timestamp at or after that boundary and all subsequent timestamps unchanged. A later clock reversal or drop must still fail verification. Do not apply this boundary to a recording without display images. Tests: `RecordingStorageTests.pairedCameraStart` and `RecordingStorageTests.pairedStartRetainsDropsAndClockFailures`.
+
+Stop accepting display and system audio callbacks before draining either output. On failure, stop the display stream and drain accepted writes even if capture startup timed out. Do not complete the display index on abort.
+
 ### Scenario: Reject a broken clock or stream
 
 `ScreenTrackTests.hostClock` checks the clock conversion, startup, idle, blank, suspended and stopped states. It rejects missing images, missing times, future times and duplicate times. `ScreenTrackTests.displayGeometry` checks landscape and portrait dimensions. `PlayerReviewTests.verifiedSteps` checks loss of a display file and changed pixel data.

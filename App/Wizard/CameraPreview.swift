@@ -63,6 +63,7 @@ enum CameraPreview {
         try capture.start(cameraID: setup.cameraID, mode: mode)
         defer { capture.stop() }
         guard capture.usesHostClock else { throw LocalFailure("Select a camera that uses the host clock.") }
+        let lens = try checkedLens(settings, capture: capture, size: mode.size)
         let context = CIContext()
         var analysis = PreviewAnalysis()
         var hold = PositionHold()
@@ -77,7 +78,9 @@ enum CameraPreview {
                 continue
             }
             let effects = capture.observedEffects
-            try check(settings, capture: capture, size: mode.size, effects: effects)
+            if let lens, CameraModeKey.lensEffects(effects) != lens {
+                throw LocalFailure("Camera effects changed. Restart the preview.")
+            }
             let image = try render(sample.buffer, size: mode.size, context: context)
             let faces = try await DetectFaceLandmarksRequest(.revision3).perform(on: image)
             try Task.checkCancellation()
@@ -103,16 +106,15 @@ enum CameraPreview {
         return result
     }
 
-    private static func check(
-        _ settings: RecordingContext, capture: CameraCapture, size: CaptureSize,
-        effects: [String: Bool]
-    ) throws {
-        if let profile = settings.profile {
-            let key = CameraModeKey(
-                cameraKey: CameraModeKey.key(settings.selector), configuration: capture.configuration,
-                width: size.width, height: size.height, pixelFormat: VirtualCamera.pixelFormat, effects: effects,
-                zoom: settings.zoom, activeFormat: capture.activeFormat)
-            try LensProfile.check(profile, mode: key)
-        }
+    private static func checkedLens(
+        _ settings: RecordingContext, capture: CameraCapture, size: CaptureSize
+    ) throws -> [String: Bool]? {
+        guard let profile = settings.profile else { return nil }
+        let key = CameraModeKey(
+            cameraKey: CameraModeKey.key(settings.selector), configuration: capture.configuration,
+            width: size.width, height: size.height, pixelFormat: VirtualCamera.pixelFormat,
+            effects: capture.observedEffects, zoom: settings.zoom, activeFormat: capture.activeFormat)
+        try LensProfile.check(profile, mode: key)
+        return CameraModeKey.lensEffects(key.effects)
     }
 }

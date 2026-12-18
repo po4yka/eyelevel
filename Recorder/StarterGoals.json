@@ -1,0 +1,6 @@
+[
+  "train:grid", "train:head", "train:eyelids", "train:camera:10:2", "train:occlusions",
+  "validation:grid", "validation:head",
+  "evaluator:fine:2:2",
+  "test:grid", "test:head", "test:occlusions", "test:free"
+]

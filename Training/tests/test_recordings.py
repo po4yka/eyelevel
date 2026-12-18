@@ -214,35 +214,28 @@ def test_targets(tmp_path: Path):
 
 
 def test_compressed_plane():
-    import ctypes
     from io import BytesIO
 
     from eyelevel_data.planes import decode
 
-    encode = ctypes.CDLL("/usr/lib/libcompression.dylib").compression_encode_buffer
-    encode.argtypes = [
-        ctypes.c_void_p,
-        ctypes.c_size_t,
-        ctypes.c_char_p,
-        ctypes.c_size_t,
-        ctypes.c_void_p,
-        ctypes.c_int,
-    ]
-    encode.restype = ctypes.c_size_t
-    raw = bytes(range(256)) * 16
-    buf = ctypes.create_string_buffer(len(raw))
-    size = encode(buf, len(raw), raw, len(raw), None, 0x801)
-    assert 0 < size < len(raw)
-    plane = {"storedLength": size, "rawLength": len(raw), "width": 64, "height": 64}
+    # macOS Compression output for the ascending byte sequence below.
+    raw = bytes(range(16)) * 64
+    packed = bytes.fromhex(
+        "6276786e0004000028000000e000000102030405060708090a0b0c0d0e0f"
+        "3810f0fff0fff0fff0a6e30d0e0f060000000000000062767824"
+    )
+    plane = {"storedLength": len(packed), "rawLength": len(raw), "width": 32, "height": 32}
     entry = {
         "pixelFormat": int.from_bytes(b"420v", "big"),
         "planes": [plane],
         "sha256": hashlib.sha256(raw).hexdigest(),
     }
-    assert decode(BytesIO(buf.raw), entry)[0].tobytes() == raw
+    assert decode(BytesIO(packed), entry)[0].tobytes() == raw
+    with pytest.raises(ValueError, match="LZFSE"):
+        decode(BytesIO(b"bad!" + packed[4:]), entry)
     plane["rawLength"] -= 1
     with pytest.raises(ValueError, match="LZFSE"):
-        decode(BytesIO(buf.raw), entry)
+        decode(BytesIO(packed), entry)
 
 
 def test_day_leak(tmp_path: Path):

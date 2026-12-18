@@ -1,27 +1,18 @@
 """Compare verified visits with a collection plan fixed before detector analysis."""
 
+import json
 from collections import Counter, defaultdict
 from dataclasses import asdict, dataclass, field
 from datetime import date
 from math import ceil
+from pathlib import Path
 
 from .coverage_scan import Cell, Scan, Visit, setup
 from .files import Record
 from .scenario import SPLITS, expected_steps
 
-STARTER = (
-    "train:grid",
-    "train:head",
-    "train:eyelids",
-    "train:camera:10:2",
-    "train:occlusions",
-    "validation:grid",
-    "validation:head",
-    "evaluator:fine:2:2",
-    "test:grid",
-    "test:head",
-    "test:occlusions",
-    "test:free",
+STARTER: tuple[str, ...] = tuple(
+    json.loads((Path(__file__).resolve().parents[2] / "Recorder" / "StarterGoals.json").read_text())
 )
 
 

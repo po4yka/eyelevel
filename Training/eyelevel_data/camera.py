@@ -12,10 +12,15 @@ from .files import Record, _unique, child, integer, number
 from .normalization import Camera
 
 
+def _lens_mode(mode: Record) -> Record:
+    effects = {k: v for k, v in mode["effects"].items() if k != "edgeLight"}
+    return {**mode, "effects": effects}
+
+
 def profile_camera(profile: Record, mode: Record) -> Camera:
     if (
         integer(profile["version"]) != 1
-        or profile["mode"] != mode
+        or _lens_mode(profile["mode"]) != _lens_mode(mode)
         or mode["zoom"] == "unknown"
         or profile["source"] != "checkerboard"
         or mode["effects"].get("centerStage")

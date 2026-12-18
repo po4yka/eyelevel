@@ -65,10 +65,11 @@ struct DashboardBanner: View {
             let root = library.root
         {
             let details = "\(task.profile.label) · \(AppText.text(task.profile.split))"
-            let estimate = DashboardData.time(Double(task.estimatedSeconds))
+            let estimate = DashboardData.time(Double(task.estimatedSeconds(on: GuidedCatalog.today)))
             content(
-                task.remainingSeconds == nil ? "Next in program" : "Paused in program", task.name.title,
-                details + "\n" + AppText.format("%lld steps left · Est. %@", task.remaining.count, estimate),
+                task.resumeSeconds(for: task.recordingPlan) == nil ? "Next in program" : "Paused in program",
+                task.name.title,
+                details + "\n" + AppText.format("%lld steps left · Est. %@", task.available.count, estimate),
                 "Continue program"
             ) {
                 guard let current = library.nextTask, current.id == task.id, library.root == root,

@@ -51,7 +51,7 @@ For multiple sessions, open [Recording planner](recording-program.md) in Record.
 
 #### Scenario: continue the next task
 
-Open Overview. Return to an active wizard or resume the current draft first. Otherwise show the next [program task](recording-program.md) permitted for this day, its conditions, split, remaining steps and estimated time. Continue program opens camera setup with those original steps. Never start preview automatically. If the camera is absent, offer the program view. Open Recording planner to schedule tasks. If no task is available, show the next planned date, a split conflict or a complete program. With no program, offer the latest paused session, a current coverage suggestion or manual setup. Show stale reports for review only. Tests: `CollectionProgramTests.calendarAndQueue`, `CollectionProgramTests.resumeAfterRestart`, `CollectionProgramTests.completedDashboardTask` and the manual window check.
+Open Overview. Return to an active wizard or resume the current draft first. Otherwise show the next [program task](recording-program.md) permitted for this day, its conditions, split and the number and estimated duration of steps available today. Read the split from the [session library](session-library.md#scenario-check-all-split-assignments). Continue program opens camera setup with those original steps. Never start preview automatically. If the camera is absent, offer the program view. Open Recording planner to schedule tasks. If no task is available, show the next planned date, a split conflict or a complete program. With no program, offer the latest paused session, a current coverage suggestion or manual setup. Show stale reports for review only. Tests: `RecordingAuditTests.plannerUsesAllCatalogs`, `CollectionProgramTests.resumeMultiDaySelection`, `CollectionProgramTests.calendarAndQueue`, `CollectionProgramTests.resumeAfterRestart`, `CollectionProgramTests.completedDashboardTask` and the manual window check.
 
 #### Scenario: inspect personal activity
 
@@ -59,7 +59,7 @@ Count fully completed scenarios and show the total, remaining count and percenta
 
 #### Scenario: plan storage for the remaining program
 
-Show available space on the selected recording volume. Refresh it while Overview is visible. Estimate HD and Full HD camera storage from unfinished steps only. Use a valid remaining time after a pause or the wizard estimate. Include the recorder reserve once. Exclude optional audio, screen recording and further retries. Warn about insufficient space without blocking shorter sessions. The recording preflight still checks actual settings. Tests: `DashboardTests.oneReserveForAllRemainingTasks` and `CollectionProgramTests.completedDashboardTask`.
+Show available space on the selected recording volume. Refresh it while Overview is visible. Estimate HD and Full HD camera storage from all unfinished steps, including visits reserved for later days. Use a valid remaining time after a pause or the wizard estimate. Include the recorder reserve once. Exclude optional audio, screen recording and further retries. Warn about insufficient space without blocking shorter sessions. The recording preflight still checks actual settings. Tests: `DashboardTests.oneReserveForAllRemainingTasks` and `CollectionProgramTests.completedDashboardTask`.
 
 ## Requirement: review local reports
 

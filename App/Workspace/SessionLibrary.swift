@@ -3,6 +3,13 @@ import SwiftUI
 @Observable @MainActor
 final class SessionLibrary {
     private let key = "sessionLibraryRoot"
+    private let preferences: UserDefaults
+    private var assignments = [String: String]()
+
+    init(preferences: UserDefaults = .standard) {
+        self.preferences = preferences
+    }
+
     private(set) var root: URL?
     private(set) var rows = [LibrarySession]()
     private(set) var loading = false
@@ -16,7 +23,7 @@ final class SessionLibrary {
     @ObservationIgnored private var task: Task<Void, Never>?
 
     func restore() {
-        if root == nil, let path = UserDefaults.standard.string(forKey: key) {
+        if root == nil, let path = preferences.string(forKey: key) {
             refresh(URL(fileURLWithPath: path))
         }
     }
@@ -32,8 +39,9 @@ final class SessionLibrary {
 
     func close() {
         task?.cancel()
-        UserDefaults.standard.removeObject(forKey: key)
+        preferences.removeObject(forKey: key)
         root = nil
+        assignments = [:]
         dashboard = DashboardData()
         program = CollectionProgram()
         tasks = []
@@ -71,12 +79,16 @@ final class SessionLibrary {
         updateTasks()
     }
 
-    func refresh(_ url: URL) {
+    @discardableResult func refresh(_ url: URL) -> Task<Void, Never> {
         task?.cancel()
         loading = true
         problem = nil
-        task = Task {
-            let work = Task.detached(priority: .utility) { try LibrarySession.scan(url) }
+        let refresh = Task {
+            let work = Task.detached(priority: .utility) {
+                let items = try LibrarySession.scan(url)
+                let plan = Result { (try CollectionProgram.load(url), try GuidedCatalog.assignments(url)) }
+                return (items, plan)
+            }
             let result = await withTaskCancellationHandler {
                 await work.result
             } onCancel: {
@@ -85,16 +97,20 @@ final class SessionLibrary {
             guard !Task.isCancelled else { return }
             loading = false
             switch result {
-            case .success(let items):
+            case .success(let (items, plan)):
                 if root != url { filter = .init() }
-                apply(items, root: url)
+                apply(items, root: url, plan: plan)
             case .failure(let error):
                 problem = AppText.format("Could not refresh %@.", url.path) + " " + error.localizedDescription
             }
         }
+        task = refresh
+        return refresh
     }
 
-    private func apply(_ items: [LibrarySession], root url: URL) {
+    private func apply(
+        _ items: [LibrarySession], root url: URL, plan: Result<(CollectionProgram, [String: String]), Error>
+    ) {
         selection = nil
         let failed = Dictionary(
             uniqueKeysWithValues: rows.compactMap { row in
@@ -110,14 +126,37 @@ final class SessionLibrary {
         self.root = url
         programError = nil
         do {
-            program = try CollectionProgram.load(url)
+            (program, assignments) = try plan.get()
             updateTasks()
         } catch {
+            assignments = [:]
             program = CollectionProgram()
             tasks = []
             dashboard = DashboardData(rows: rows)
             programError = error.localizedDescription
         }
-        UserDefaults.standard.set(url.path, forKey: key)
+        preferences.set(url.path, forKey: key)
+    }
+}
+
+extension SessionLibrary {
+    var todaySplit: String? {
+        assignments[GuidedCatalog.today]
+    }
+
+    var plannedSplit: String? {
+        todaySplit ?? tasks.first { $0.day == GuidedCatalog.today && !$0.remaining.isEmpty }?.profile.split
+    }
+
+    var planSummary: String {
+        let dates = tasks.compactMap { $0.remaining.isEmpty ? nil : $0.day }.filter { $0 > GuidedCatalog.today }
+        if let first = dates.min() { return AppText.format("Next planned date · %@", first) }
+        return AppText.format(
+            "Today's split is %@. Keep each day in one split.", AppText.text(plannedSplit ?? "unavailable"))
+    }
+
+    var nextTask: CollectionTask? {
+        guard !loading, problem == nil, programError == nil else { return nil }
+        return CollectionProgram.next(in: tasks, split: todaySplit)
     }
 }

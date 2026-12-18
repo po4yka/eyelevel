@@ -13,6 +13,11 @@ struct CollectionProfile: Codable, Identifiable, Equatable {
     var scenarios: [RecordingScenario.Name] = [.grid, .head, .eyelids, .camera]
 
     var dates: [String: String]?
+    var quotas: [String: CollectionQuota]?
+
+    func quota(_ name: RecordingScenario.Name) -> CollectionQuota {
+        quotas?[name.rawValue] ?? CollectionQuota()
+    }
 
     var label: String { "\(lighting) · \(position) · \(distance) mm" }
 
@@ -24,10 +29,11 @@ struct CollectionProfile: Codable, Identifiable, Equatable {
                     && $0 == $0.trimmingCharacters(in: .whitespacesAndNewlines)
             } && distance > 0 && camera.count == 64 && camera.allSatisfy(\.isHexDigit)
             && !scenarios.isEmpty && Set(scenarios).count == scenarios.count
-            && scenarios.allSatisfy { $0.splits.contains(split) }
+            && scenarios.allSatisfy { $0.splits.contains(split) && quota($0).valid }
+            && Set(quotas?.keys.map { $0 } ?? []).isSubset(of: Set(scenarios.map(\.rawValue)))
     }
 
-    static func starter(camera: String) -> [Self] {
+    static func lightingSeries(camera: String) -> [Self] {
         let values = [
             ("day", "front", 600), ("day", "front", 800), ("evening", "front", 600),
             ("lamp", "front", 600), ("left light", "left", 600), ("right light", "right", 600),
@@ -78,6 +84,7 @@ struct CollectionContribution: Sendable {
     let id: UUID
     let scenario: RecordingScenario.Name
     let seed: UInt32
+    let rounds: Int
     let split, camera, position, lighting: String
     let distance: Double
     let accepted: Set<Int>
@@ -88,7 +95,7 @@ struct CollectionContribution: Sendable {
         let meta = detail.metadata
         guard let id = meta.collectionID, let position = meta.position, let lighting = meta.lighting,
             let distance = meta.distanceMM, !meta.synthetic, meta.hostClock,
-            detail.issue == nil, let report = detail.report, report.usable, report.scenario.rounds == 1,
+            detail.issue == nil, let report = detail.report, report.usable,
             report.sessionID == meta.sessionID, report.scenario.split == detail.split
         else { return nil }
         let geometry = CollectionGeometry(detail)
@@ -108,6 +115,7 @@ struct CollectionContribution: Sendable {
         camera = meta.mode.cameraKey
         split = detail.split
         seed = report.scenario.seed
+        rounds = report.scenario.rounds
         scenario = report.scenario.name
         remainingSeconds = report.remainingSeconds
         started = report.started
@@ -115,7 +123,8 @@ struct CollectionContribution: Sendable {
     }
 
     func matches(_ profile: CollectionProfile, name: RecordingScenario.Name) -> Bool {
-        id == profile.id && name == scenario && seed == profile.seed && split == profile.split
+        id == profile.id && name == scenario && rounds == profile.quota(name).visits && seed == profile.seed
+            && split == profile.split
             && camera == profile.camera && position == profile.position && lighting == profile.lighting
             && placement == profile.placement && distance == Double(profile.distance)
     }
@@ -126,6 +135,15 @@ struct CollectionTask: Identifiable {
     let name: RecordingScenario.Name
     let steps: [ScenarioStep]
     let remaining: [Int]
+    private let acceptedDates: [Int: Set<String>]
+    var available: [Int] { available(on: GuidedCatalog.today) }
+
+    func available(on day: String) -> [Int] {
+        let quota = profile.quota(name)
+        if quota.days == 1 { return remaining }
+        let progress = quota.progress(steps, dates: acceptedDates, today: day)
+        return remaining.filter { progress.available.contains($0) }
+    }
     let prior: CollectionContribution?
     var remainingSeconds: Int? { prior?.remainingSeconds }
     let setupCount: Int
@@ -137,24 +155,33 @@ struct CollectionTask: Identifiable {
     init(profile: CollectionProfile, name: RecordingScenario.Name, contributions: [CollectionContribution]) throws {
         self.profile = profile
         self.name = name
-        let plan = try RecordingScenario.make(name: name, seed: profile.seed, split: profile.split, rounds: 1)
+        let quota = profile.quota(name)
+        let plan = try RecordingScenario.make(
+            name: name, seed: profile.seed, split: profile.split, rounds: quota.visits)
         steps = plan.steps
-        var done = Set<Int>()
         let matches = contributions.filter { $0.matches(profile, name: name) }
         let groups = Dictionary(grouping: matches, by: \.geometry)
         setupCount = groups.count
+        let today = GuidedCatalog.today
+        var progress = quota.progress(steps, dates: [:], today: today)
         var best: CollectionContribution?
+        var bestDates = [Int: Set<String>]()
         for group in groups.values {
-            var accepted = Set<Int>()
-            for item in group { accepted.formUnion(item.accepted) }
+            var dates = [Int: Set<String>]()
+            for item in group {
+                for index in item.accepted { dates[index, default: []].insert(String(item.started.prefix(10))) }
+            }
+            let candidate = quota.progress(steps, dates: dates, today: today)
             guard let latest = group.max(by: { $0.started < $1.started }) else { continue }
-            if accepted.count > done.count || (accepted.count == done.count && latest.started > (best?.started ?? "")) {
-                done = accepted
+            if (candidate.done.count, latest.started) > (progress.done.count, best?.started ?? "") {
+                progress = candidate
                 best = latest
+                bestDates = dates
             }
         }
         prior = best
-        remaining = plan.steps.indices.filter { !done.contains($0) }
+        remaining = plan.steps.indices.filter { !progress.done.contains($0) }
+        acceptedDates = bestDates
     }
 
     func counts(pose: String) -> (done: Int, total: Int)? {
@@ -189,7 +216,8 @@ struct CollectionProgram: Codable, Equatable {
     {
         let reserved = split ?? tasks.first { $0.day == today && !$0.remaining.isEmpty }?.profile.split
         return tasks.filter {
-            !$0.remaining.isEmpty && ($0.day ?? today) <= today && (reserved == nil || reserved == $0.profile.split)
+            !$0.available(on: today).isEmpty && ($0.day ?? today) <= today
+                && (reserved == nil || reserved == $0.profile.split)
         }.min { ($0.day ?? "~") < ($1.day ?? "~") }
     }
 
@@ -260,7 +288,6 @@ struct CollectionProgram: Codable, Equatable {
         let file = try Self.file(root)
         let data = try JSONEncoder().encode(self)
         guard data.count <= 65536 else { throw RecorderError.file("The collection is too large.") }
-        try data.write(to: file, options: .atomic)
-        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        try publishRecordingFile(data, at: file, replacing: true)
     }
 }

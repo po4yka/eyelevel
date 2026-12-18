@@ -1,20 +1,33 @@
 import Foundation
 
 extension CollectionTask {
-    var recordingPlan: SessionPlan {
+    var recordingPlan: SessionPlan { plan(for: available) }
+
+    private func plan(for indices: [Int]) -> SessionPlan {
         SessionPlan(
             name: name, split: profile.split, seed: profile.seed,
-            sourceSteps: completed == 0 ? nil : remaining)
+            rounds: profile.quota(name).visits, sourceSteps: indices.count == steps.count ? nil : indices)
+    }
+
+    func resumeSeconds(for selection: SessionPlan) -> Int? {
+        guard let remainingSeconds, let scenario = selection.scenario,
+            Double(remainingSeconds) > scenario.minimumSeconds
+        else { return nil }
+        return remainingSeconds
+    }
+
+    func estimatedSeconds(on day: String) -> Int {
+        let indices = available(on: day)
+        guard !indices.isEmpty else { return 0 }
+        let selection = plan(for: indices)
+        return resumeSeconds(for: selection) ?? selection.suggestedSeconds
     }
 
     var estimatedSeconds: Int {
         guard !remaining.isEmpty else { return 0 }
-        if let remainingSeconds, remainingSeconds > 0,
-            let scenario = recordingPlan.scenario, Double(remainingSeconds) > scenario.minimumSeconds
-        {
-            return remainingSeconds
-        }
-        return recordingPlan.suggestedSeconds
+        let selection = plan(for: remaining)
+        if remaining == available, let limit = resumeSeconds(for: selection) { return limit }
+        return selection.suggestedSeconds
     }
 }
 
@@ -50,9 +63,7 @@ struct DashboardData {
 
     static func required(estimate: [Int], size: CaptureSize) -> Int64 {
         guard !estimate.isEmpty else { return 0 }
-        return estimate.reduce(RecordingSpace.reserve) {
-            $0 + (RecordingSpace.required(size: size, seconds: Double($1)) - RecordingSpace.reserve)
-        }
+        return RecordingSpace.required(size: size, seconds: estimate.reduce(0.0) { $0 + Double($1) })
     }
 
     static func time(_ seconds: Double) -> String {

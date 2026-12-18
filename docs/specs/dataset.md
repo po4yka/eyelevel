@@ -25,7 +25,7 @@ This reader does not train a model, calibrate gaze, choose a split, decode a mov
 
 ## Use
 
-Run these commands from `Training/` after `uv sync --locked`. The first command reads the local auxiliary dataset. The second reads a recorder catalog on macOS. Both commands verify the selected input to the end. Use `--day YYYY-MM-DD`, `--session ID` or `--camera NAME` to select a subset. Use `--blinks`, `--irises`, `--tracking` or `--reliability` with a file of the `--frames` output of the same host check to join that output to the selected frames. The reliability output has the tracking rows, so do not use `--tracking` with `--reliability`. A join stops the command when the host and the package disagree. CI runs these joins on a synthetic stream.
+Run these commands from `Training/` after `uv sync --locked`. The first command reads the local auxiliary dataset. The second reads a recorder catalog on macOS or Linux. Both commands verify the selected input to the end. Use `--day YYYY-MM-DD`, `--session ID` or `--camera NAME` to select a subset. Use `--blinks`, `--irises`, `--tracking` or `--reliability` with a file of the `--frames` output of the same host check to join that output to the selected frames. The reliability output has the tracking rows, so do not use `--tracking` with `--reliability`. A join stops the command when the host and the package disagree. CI runs these joins on a synthetic stream.
 
 ```sh
 uv run python -m eyelevel_data --auxiliary ../data/auxiliary/legacy --split auxiliary_only --length 8 --stride 1
@@ -97,6 +97,7 @@ Use `manifest.json` with a relative movie path, clip ID, group day, intent, spli
 #### Scenario: keep sessions together
 
 - Check all three group ends against the manifest. Reject missing or changed streams, drops in a group, duplicate streams and conflicting session or day assignments. Never join cameras into one sequence.
+- Treat a single stream named `a`, `b` or `c` as an independent camera only if its index binds verified camera metadata and no group manifest exists. Reject a partial group. Tests include `test_short_camera_name` and `test_unbound_group_member`.
 - Tests: `test_group`, `test_split_leak`, `test_day_leak`. CI also reads the streams from `--synthetic-rig`.
 
 ### Requirement: form causal windows
@@ -146,3 +147,7 @@ In `test_moved_camera_and_catalog_tamper`, verify the [camera file](recorder.md#
 ### Scenario: read a spatial camera setup
 
 When camera metadata contains a [camera placement](camera-placement.md), check the label, source, coordinates and angles. Keep those values with the camera metadata. They cannot establish the direction of gaze. Test: `test_validate_placement`.
+
+### Scenario: read compressed planes on Linux
+
+On macOS use the system Compression library. On Linux install the shared library from [Apple LZFSE](https://github.com/lzfse/lzfse) and make liblzfse.so available to the system loader. The library is required only for compressed planes. Use a destination with one byte more than the expected plane length. Reject a different decoded length, a damaged stream or a digest mismatch. Test `test_compressed_plane` uses the same macOS-encoded bytes on both systems. This support does not authorize transfer of recordings to another system.

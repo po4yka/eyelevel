@@ -72,7 +72,7 @@
 "Add custom profile…" = "Добавить свой профиль…";
 "Add light in front of your face." = "Добавьте свет перед лицом.";
 "Add report…" = "Добавить отчёт…";
-"Add starter program · 8 profiles × 4 scenarios" = "Добавить программу · 8 профилей × 4 сценария";
+"Add starter program for all splits" = "Добавить программу для всех выборок";
 "Additional sources" = "Дополнительные источники";
 "Adjust the time limit in camera setup. Suggested limit: %lld seconds." = "Измените лимит в настройках камеры. Рекомендуется %lld с.";
 "Algorithm" = "Алгоритм";
@@ -253,7 +253,7 @@
 "Cursor" = "Курсор";
 "Dark appearance" = "Тёмная";
 "Data from all pages · UTF-8" = "Данные всех страниц · UTF-8";
-"Day, evening, lamp, side light, diffuse and dim light. Check the distance and placement before each recording." = "День, вечер, лампа, боковой, рассеянный и слабый свет. Перед каждой записью проверяйте расстояние и положение камеры.";
+"Keep the camera and display fixed. Use different days for each split. Add custom profiles for other lighting." = "Сохраняйте положение камеры и экрана. Записывайте разные выборки в разные дни. Для другого освещения добавьте профили.";
 "Deactivate" = "Деактивировать";
 "Decode %.1f ms   Process %.1f ms" = "Декодирование %.1f мс   Обработка %.1f мс";
 "Default microphone" = "Основной микрофон";
@@ -1086,3 +1086,5 @@
 "Could not save the lighting report." = "Не удалось сохранить отчёт об освещении.";
 " · Scene %lld/255" = " · Кадр %lld/255";
 "Eye brightness %.0f / %.0f of 255 · Detail %.1f / %.1f · Clipped dark %.1f%% · Bright %.1f%%" = "Яркость глаз %.0f / %.0f из 255 · Детализация %.1f / %.1f · Потеря в тенях %.1f%% · Засветка %.1f%%";
+"Continue on a different day" = "Продолжите в другой день";
+"Add lighting series · 8 training profiles" = "Добавить серию освещения · 8 профилей для обучения";

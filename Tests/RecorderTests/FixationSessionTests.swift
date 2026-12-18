@@ -49,13 +49,15 @@ struct FixationSessionTests {
         #expect(wrong?.isCorrect == false && wrong?.answer == .right && !session.isFinished)
         #expect(session.tick(at: 13.7)?.target == targets[2] && session.tick(at: 18.6) == nil)
         #expect(session.tick(at: 18.7) == TargetEvent(kind: .timeout, hostSeconds: 18.7, target: targets[2]))
-        #expect(session.isFinished && session.tick(at: 30) == nil && session.finish(at: 31) == nil)
+        #expect(session.isFinished && session.tick(at: 30) == nil && session.finish(at: 31, cutoff: 31) == nil)
 
         // An answer after the time for an answer is a timeout. The end of a recording removes a symbol with an event.
         var late = FixationSession(targets: targets, start: 0)
         #expect(late.tick(at: 0.7)?.kind == .shown && late.answer(.up, at: 5.7)?.kind == .timeout)
         #expect(late.tick(at: 6.4)?.target == targets[1])
-        #expect(late.finish(at: 7) == TargetEvent(kind: .ended, hostSeconds: 7, target: targets[1]))
+        #expect(
+            late.finish(at: 7, cutoff: 6.9)
+                == TargetEvent(kind: .ended, hostSeconds: 7, target: targets[1], captureCutoffSeconds: 6.9))
         #expect(late.isFinished && late.visible == nil && late.tick(at: 20) == nil)
 
         // A window without the keyboard removes the symbol with an event. The next target comes after the pause.

@@ -112,7 +112,7 @@ def test_eyelid_interval(tmp_path: Path):
         "targetsSHA256": hashlib.sha256(file.read_bytes()).hexdigest(),
     }
     with pytest.raises(ValueError, match="timed step"):
-        targets(path.parent, end, 0, 7)
+        targets(path.parent, end, 0, 7, 7)
 
 
 def test_neutral_task():

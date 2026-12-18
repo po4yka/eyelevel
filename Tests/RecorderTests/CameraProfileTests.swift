@@ -65,3 +65,18 @@ struct CameraProfileTests {
         #expect(throws: RecorderError.self) { try CameraMetadata.validateScreen(Array(repeating: 0, count: 9)) }
     }
 }
+
+extension CameraProfileTests {
+    @Test func screenLighting() {
+        func mode(_ effects: [String: Bool]) -> CameraModeKey {
+            CameraModeKey(
+                cameraKey: "camera", configuration: "mode", width: 640, height: 480,
+                pixelFormat: 875_704_438, effects: effects, zoom: "fixed")
+        }
+        let off = mode(["edgeLight": false])
+        let on = mode(["edgeLight": true])
+        #expect(off != on)
+        #expect(off.matchesLens(on))
+        #expect(!off.matchesLens(mode(["portrait": true])))
+    }
+}

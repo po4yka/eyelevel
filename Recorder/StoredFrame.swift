@@ -93,3 +93,15 @@ func closeRecordingFile(_ handle: FileHandle) throws {
     }
     try handle.close()
 }
+
+/// Publish a complete private file. Only the collection program can replace a previous revision.
+func publishRecordingFile(_ bytes: Data, at url: URL, replacing: Bool = false) throws {
+    let temporary = url.deletingLastPathComponent().appendingPathComponent(".recording-\(UUID().uuidString)")
+    let handle = try createRecordingFile(temporary)
+    defer { try? FileManager.default.removeItem(at: temporary) }
+    try handle.write(contentsOf: bytes)
+    try closeRecordingFile(handle)
+    guard renamex_np(temporary.path, url.path, replacing ? 0 : UInt32(RENAME_EXCL)) == 0 else {
+        throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+    }
+}

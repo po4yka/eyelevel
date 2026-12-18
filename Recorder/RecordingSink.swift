@@ -3,13 +3,14 @@ import Foundation
 
 /// The capture queue submits immutable samples. Only the storage queue writes until finish drains it.
 final class RecordingSink: @unchecked Sendable {
-    private let storage = DispatchQueue(label: "eyelevel.recording", qos: .userInitiated)
+    private let storage: RecordingStorage
     // Reserve before copying. The minimum charge bounds closures and drop records too.
     static let minimumCharge = 1 << 20
     static let storageLimit = 32 * minimumCharge
-    private var reserved = 0
-    private(set) var peakReservation = 0
-    private let limit: Int
+    var peakReservation: Int { storage.peak }
+    private var firstDisplayTime: CMTime?
+    private(set) var preRollFrames = 0
+    private(set) var preRollDrops = 0
     private let directory: URL
     let writer: FrameStreamWriter
     let monitor: LiveRecordingQuality?
@@ -54,14 +55,24 @@ final class RecordingSink: @unchecked Sendable {
         throws
     {
         self.monitor = monitor
-        self.limit = min(limit, Self.storageLimit)
+        storage = RecordingStorage(label: "eyelevel.recording", limit: min(limit, Self.storageLimit), items: 32)
         try RecordingSpace.check(directory, required: RecordingSpace.reserve)
         self.directory = directory
         self.window = window
         writer = try FrameStreamWriter(directory: directory, sessionID: sessionID)
     }
 
-    func drain() { storage.sync {} }
+    func drain() { storage.drain() }
+
+    /// Read only after capture stops and the storage queue drains.
+    var targetBoundary: (lastFrame: Double, cutoff: Double)? {
+        writer.lastTime.map { ($0.seconds, window.deadline) }
+    }
+
+    func abort() {
+        drain()
+        writer.abort()
+    }
 
     func makeCapture() -> CameraCapture {
         let camera = CameraCapture(onFrame: { sample, _ in self.frame(sample) }, onDrop: { self.drop($0) })
@@ -78,34 +89,30 @@ final class RecordingSink: @unchecked Sendable {
         }
     }
 
-    private func reserve(_ charge: Int) throws {
-        try lock.withLock {
-            guard charge <= limit - reserved else {
-                throw RecorderError.incomplete("Recording queue full at \(reserved) reserved bytes. Capture stopped.")
-            }
-            reserved += charge
-            peakReservation = max(peakReservation, reserved)
-        }
+    func submit(bytes: Int = 0, _ prepare: () throws -> @Sendable () throws -> Void) {
+        storage.submit(to: self, bytes: max(bytes, Self.minimumCharge), prepare)
     }
 
-    func submit(bytes: Int = 0, _ prepare: () throws -> @Sendable () throws -> Void) {
-        store {
-            let charge = max(bytes, Self.minimumCharge)
-            try reserve(charge)
-            do {
-                let write = try prepare()
-                storage.async { [self] in
-                    defer { lock.withLock { reserved -= charge } }
-                    autoreleasepool { store(write) }
-                }
-            } catch {
-                lock.withLock { reserved -= charge }
-                throw error
-            }
+    /// Set once before camera startup. Only the serial camera callback changes it after startup.
+    func pairWithDisplay(at time: CMTime) { firstDisplayTime = time }
+
+    private func inPairedInterval(_ time: CMTime, drop: Bool) -> Bool {
+        guard let firstDisplayTime else { return true }
+        guard time.isNumeric, time.seconds >= 0 else {
+            store { throw RecorderError.file("Invalid camera time during display startup.") }
+            return false
         }
+        if time < firstDisplayTime {
+            if drop { preRollDrops += 1 } else { preRollFrames += 1 }
+            return false
+        }
+        // All later timestamps must pass the usual order and continuity checks, even if the clock goes back.
+        self.firstDisplayTime = nil
+        return true
     }
 
     func enqueue(_ buffer: CVPixelBuffer, time: CMTime, arrival: Double, effects: [String: Bool]) {
+        guard inPairedInterval(time, drop: false) else { return }
         let width = CVPixelBufferGetWidth(buffer)
         let height = CVPixelBufferGetHeight(buffer)
         guard (1...8192).contains(width), (1...8192).contains(height),
@@ -133,7 +140,7 @@ final class RecordingSink: @unchecked Sendable {
                     try writer.checkpoint(in: directory)
                 }
                 if let monitor {
-                    let fraction = lock.withLock { Double(reserved) / Double(limit) }
+                    let fraction = storage.fraction
                     monitor.store(frame, directory: directory, quality: writer.quality, queue: fraction, free: free)
                 }
                 arrivals = (arrivals?.first ?? arrival, arrival)
@@ -158,6 +165,7 @@ final class RecordingSink: @unchecked Sendable {
     }
 
     func enqueueDrop(time: CMTime, reason: String) {
+        guard inPairedInterval(time, drop: true) else { return }
         submit {
             { [self] in
                 try writer.appendDrop(time: time, reason: reason)
@@ -172,5 +180,62 @@ final class RecordingSink: @unchecked Sendable {
             CMGetAttachment(sampleBuffer, key: kCMSampleBufferAttachmentKey_DroppedFrameReason, attachmentModeOut: nil)
             as? String ?? "unknown"
         enqueueDrop(time: sampleBuffer.presentationTimeStamp, reason: reason)
+    }
+}
+
+/// Each source has its own serial writer. Only failure state is shared with the camera.
+final class RecordingStorage: @unchecked Sendable {
+    private let queue: DispatchQueue
+    private let limit: Int
+    private let items: Int
+    private let lock = NSLock()
+    private var reserved = 0
+    private var count = 0
+    private var highWater = 0
+
+    init(label: String, limit: Int, items: Int) {
+        queue = DispatchQueue(label: label, qos: .userInitiated)
+        self.limit = limit
+        self.items = items
+    }
+
+    var peak: Int { lock.withLock { highWater } }
+    var fraction: Double { lock.withLock { Double(reserved) / Double(limit) } }
+
+    func drain() { queue.sync {} }
+
+    private func reserve(_ bytes: Int) throws {
+        try lock.withLock {
+            guard bytes > 0, bytes <= limit - reserved, count < items else {
+                throw RecorderError.incomplete(
+                    "\(queue.label) queue full at \(reserved) reserved bytes and \(count) items. Capture stopped.")
+            }
+            reserved += bytes
+            count += 1
+            highWater = max(highWater, reserved)
+        }
+    }
+
+    private func release(_ bytes: Int) {
+        lock.withLock {
+            reserved -= bytes
+            count -= 1
+        }
+    }
+
+    func submit(to sink: RecordingSink, bytes: Int, _ prepare: () throws -> @Sendable () throws -> Void) {
+        sink.store {
+            try reserve(bytes)
+            do {
+                let write = try prepare()
+                queue.async { [self] in
+                    defer { release(bytes) }
+                    autoreleasepool { sink.store(write) }
+                }
+            } catch {
+                release(bytes)
+                throw error
+            }
+        }
     }
 }

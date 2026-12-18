@@ -9,6 +9,26 @@ struct TargetTiming: Codable, Equatable {
     let presentedSeconds: Double
     let confirmedSeconds: Double
 
+    /// Measure the clock offset in a short interval. A delayed handler still uses the original key time.
+    static func keyTime(
+        _ stamp: Double, host: () -> Double = hostSeconds,
+        uptime: () -> Double = { ProcessInfo.processInfo.systemUptime }
+    ) -> Double? {
+        guard stamp.isFinite, stamp >= 0 else { return nil }
+        let tolerance = 0.001
+        for _ in 0..<3 {
+            let before = host()
+            let now = uptime()
+            let after = host()
+            guard (0...tolerance).contains(after - before) else { continue }
+            let age = now - stamp
+            guard age.isFinite, age >= -tolerance else { return nil }
+            let time = before + (after - before) / 2 - max(age, 0)
+            return time >= 0 ? time : nil
+        }
+        return nil
+    }
+
     func valid(after trigger: Double) -> Bool {
         trigger.isFinite && trigger >= 0 && trigger <= requestedSeconds && presentedSeconds > 0
             && requestedSeconds <= presentedSeconds && presentedSeconds <= confirmedSeconds

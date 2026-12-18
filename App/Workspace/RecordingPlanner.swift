@@ -129,9 +129,9 @@ extension RecordingPlanner {
 
     private func dayButton(_ date: Date) -> some View {
         let stamp = key(date)
-        let items = library.tasks.filter { $0.day == stamp && !$0.remaining.isEmpty }
+        let items = library.tasks.filter { $0.day == stamp && !$0.available(on: stamp).isEmpty }
         let selected = stamp == key(day)
-        let duration = items.reduce(0) { $0 + $1.estimatedSeconds }
+        let duration = items.reduce(0) { $0 + $1.estimatedSeconds(on: stamp) }
         return Button {
             day = date
             filter = .date
@@ -196,10 +196,13 @@ extension RecordingPlanner {
             Text("\(task.completed) of \(task.steps.count) accepted · \(task.day ?? AppText.text("Unscheduled"))").font(
                 .caption)
             if !task.remaining.isEmpty {
-                Text(
-                    "Est. \(DashboardData.time(Double(task.estimatedSeconds))) · Rest every \(library.program.breakMinutes) min"
-                )
-                .font(.caption)
+                let seconds = task.estimatedSeconds(on: max(task.day ?? "", GuidedCatalog.today))
+                if seconds > 0 {
+                    Text(
+                        "Est. \(DashboardData.time(Double(seconds))) · Rest every \(library.program.breakMinutes) min"
+                    )
+                    .font(.caption)
+                }
                 TaskButton(
                     workspace: workspace, model: model, item: task,
                     label: task.prior == nil ? "Prepare recording" : "Continue recording"

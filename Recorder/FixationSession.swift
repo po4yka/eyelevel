@@ -26,6 +26,7 @@ struct TargetEvent: Codable, Equatable {
     let target: FixationTarget
     var answer: Orientation?
     var timing: TargetTiming?
+    var captureCutoffSeconds: Double?
 
     /// The answer is the orientation of the target. A wrong answer rejects the fixation.
     var isCorrect: Bool { answer == target.orientation }
@@ -144,11 +145,11 @@ struct FixationSession {
     }
 
     /// Ends the session. A symbol on the screen gets an event, so that each `shown` event has the time when its symbol went away.
-    mutating func finish(at now: Double) -> TargetEvent? {
+    mutating func finish(at now: Double, cutoff: Double) -> TargetEvent? {
         remaining = []
         guard let target = visible else { return nil }
         visible = nil
-        return TargetEvent(kind: .ended, hostSeconds: now, target: target)
+        return TargetEvent(kind: .ended, hostSeconds: now, target: target, captureCutoffSeconds: cutoff)
     }
 }
 

@@ -8,7 +8,7 @@ Record system audio and the default microphone on the camera clock. Keep the two
 
 - Start with both sources off. Preview stores no sound. Record only the selected sources, including startup and Space prompts. A [capture pause](recording-program.md#requirement-take-a-break) closes the audio tracks. A microphone can also pick up sound from speakers.
 - Keep all samples and exports in local [data storage](../DATA_AND_TRAINING.md#1-privacy-rules). Do not send audio to training, the virtual camera or a service.
-- Use the camera host clock. Never align samples by callback order or by the nominal camera rate. Reserve space on the bounded recording queue before copying each block.
+- Use the camera host clock. Never align samples by callback order or by the nominal camera rate. Use one bounded serial storage queue per audio source. Keep the camera and display queues separate.
 - Bind each file to the camera index through the audio list in camera.json. Each source can occur only once.
 
 ## Non-goals
@@ -28,6 +28,12 @@ In **Record**, select **System audio**, **Default microphone** or both. For the 
 Convert each presentation time to host time and round it to a tick at 48 kHz. Store interleaved little-endian Float32 stereo in `system.f32` and `microphone.f32`. Copy mono to both channels. Clip to the recording window. Write zeros for a gap of at most one second. Remove a partial overlap. Reject a longer gap, a block that makes no progress, invalid samples and an empty source.
 
 Store the source, first tick, frame count, inserted silence count, trimmed frame count and SHA-256 digest. A frame contains one sample per channel. Require overlap with camera time. Reject a missing interval of more than one second at either end before closing the recording and during verification. Check the file type, length and digest during verification.
+
+### Scenario: Keep audio independent of video storage
+
+Reserve the stereo byte count before copying the input. Each source permits at most 1 MiB of queued stereo samples and 256 blocks. Include copies in progress and the active write in both limits. Stop the recording on overflow or a copy or write error. Stop both input callbacks and drain each queue before closing its file. Close all files on failure. Do not complete the camera index after a failure.
+
+In `RecordingStorageTests.audioDuringVideoStall`, hold the camera writer with eight Full HD frames queued. Both audio sources must store all samples before the camera writer resumes. `RecordingStorageTests.audioLimitsBeforeCopy` checks both limits. `RecordingStorageTests.failedAudioPreparationReleasesReservation` checks cleanup after an invalid clock.
 
 ### Scenario: Stop before the time limit
 

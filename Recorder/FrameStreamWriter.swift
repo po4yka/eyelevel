@@ -39,7 +39,7 @@ final class FrameStreamWriter {
 
     private let directory: URL
     private var first: StoredFrame?
-    private var lastTime: CMTime?
+    private(set) var lastTime: CMTime?
     private(set) var quality = RecordingQuality()
     private let data: FileHandle
     private let index: FileHandle
@@ -110,6 +110,12 @@ final class FrameStreamWriter {
         try file.write(contentsOf: encoder.encode(prefix))
         try file.synchronize()
         try file.close()
+    }
+
+    /// Close both descriptors after a failure. Never append an end record during cleanup.
+    func abort() {
+        try? index.close()
+        try? data.close()
     }
 
     /// Writes the end record. Call it only after a recording without an error.

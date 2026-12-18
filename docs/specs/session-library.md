@@ -27,6 +27,10 @@ The library does not import arbitrary movies, run detectors, assign splits or re
 
 Open Sessions with Command–4. Choose the data folder. List the immediate session folders in gaze, newest first. Restore the folder after restart. Refresh with Command–R or after the wizard finishes. Show recent recordings in Overview. Keep the current list and show the error if a new location fails. Tests: `LibraryTests.folderBoundary`, manual folder and navigation check.
 
+#### Scenario: check all split assignments
+
+On refresh, read the split assignments from every catalog in the selected data folder in the background. A catalog outside gaze can reserve a day without adding a row to Sessions. Require a Gregorian date in YYYY-MM-DD format and a [dataset split](dataset.md), including auxiliary_only. Reject conflicting splits for the same day. If the check fails, keep the session list available and show the error in the planner. Do not suggest a program task until a refresh succeeds. Tests include `RecordingAuditTests.plannerUsesAllCatalogs` and `RecordingAuditTests.validateCatalogAssignments`.
+
 #### Scenario: find a session
 
 Search by date, folder, scenario, split, camera key or lighting. Match all words across fields. Combine the search with camera, scenario, split and status filters. Reverse the order or reset the filters. Show the result count and the total size of the frame files that the library could read. Test: `LibraryTests.filters`.

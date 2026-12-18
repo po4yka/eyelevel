@@ -72,7 +72,7 @@
 "Add custom profile…" = "Add custom profile…";
 "Add light in front of your face." = "Add light in front of your face.";
 "Add report…" = "Add report…";
-"Add starter program · 8 profiles × 4 scenarios" = "Add starter program · 8 profiles × 4 scenarios";
+"Add starter program for all splits" = "Add starter program for all splits";
 "Additional sources" = "Additional sources";
 "Adjust the time limit in camera setup. Suggested limit: %lld seconds." = "Adjust the time limit in camera setup. Suggested limit: %lld seconds.";
 "Algorithm" = "Algorithm";
@@ -253,7 +253,7 @@
 "Cursor" = "Cursor";
 "Dark appearance" = "Dark appearance";
 "Data from all pages · UTF-8" = "Data from all pages · UTF-8";
-"Day, evening, lamp, side light, diffuse and dim light. Check the distance and placement before each recording." = "Day, evening, lamp, side light, diffuse and dim light. Check the distance and placement before each recording.";
+"Keep the camera and display fixed. Use different days for each split. Add custom profiles for other lighting." = "Keep the camera and display fixed. Use different days for each split. Add custom profiles for other lighting.";
 "Deactivate" = "Deactivate";
 "Decode %.1f ms   Process %.1f ms" = "Decode %.1f ms   Process %.1f ms";
 "Default microphone" = "Default microphone";
@@ -1086,3 +1086,5 @@
 "Could not save the lighting report." = "Could not save the lighting report.";
 " · Scene %lld/255" = " · Scene %lld/255";
 "Eye brightness %.0f / %.0f of 255 · Detail %.1f / %.1f · Clipped dark %.1f%% · Bright %.1f%%" = "Eye brightness %.0f / %.0f of 255 · Detail %.1f / %.1f · Clipped dark %.1f%% · Bright %.1f%%";
+"Continue on a different day" = "Continue on a different day";
+"Add lighting series · 8 training profiles" = "Add lighting series · 8 training profiles";

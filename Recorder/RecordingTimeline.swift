@@ -40,10 +40,18 @@ struct RecordingTimeline {
         }
         // Compare the confirmed onset with frame PTS, never with callback arrival.
         for index in stride(from: 0, to: contents.events.count, by: 2) {
+            let stop = contents.events[index + 1]
             guard let firstFrame, let lastFrame, let onset = contents.events[index].timing?.presentedSeconds,
-                onset <= lastFrame,
-                contents.events[index + 1].hostSeconds >= firstFrame
+                stop.hostSeconds >= firstFrame
             else { throw RecorderError.file("target outside capture") }
+            if let cutoff = stop.captureCutoffSeconds {
+                // An answer or interruption can carry the cutoff only when there is no camera frame for it.
+                guard stop.kind == .ended || onset > lastFrame, index + 2 == contents.events.count,
+                    let lastArrival, lastArrival < cutoff, lastFrame < cutoff
+                else { throw RecorderError.file("invalid target cutoff") }
+            } else if onset > lastFrame {
+                throw RecorderError.file("target outside capture")
+            }
         }
         return contents
     }

@@ -38,6 +38,8 @@ final class TargetLog {
     private let encoder = JSONEncoder()
     private var hash = SHA256()
     private var events = 0
+    private var onset: Double?
+    private var pendingRemoval: TargetEvent?
 
     init(directory: URL, session: TargetSession) throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -47,15 +49,43 @@ final class TargetLog {
     }
 
     func append(_ event: TargetEvent) throws {
-        try write(TargetLine(event: event))
+        try flushRemoval()
+        if event.kind == .answered || event.kind == .interrupted {
+            // The last answer or interruption can precede delivery of the first frame for a target.
+            pendingRemoval = event
+        } else {
+            onset = event.timing?.presentedSeconds
+            try write(TargetLine(event: event))
+        }
         events += 1
+    }
+
+    private func flushRemoval(boundary: (lastFrame: Double, cutoff: Double)? = nil) throws {
+        guard var event = pendingRemoval else { return }
+        if let boundary, let onset, onset > boundary.lastFrame {
+            event.captureCutoffSeconds = boundary.cutoff
+        }
+        try write(TargetLine(event: event))
+        pendingRemoval = nil
+    }
+
+    /// A failed capture has no complete target log.
+    func abort() {
+        try? handle.close()
     }
 
     /// Writes the end record. A log that stopped before its end does not have it.
     @discardableResult
-    func close() throws -> String {
-        try write(TargetLine(end: events))
-        try closeRecordingFile(handle)
+    func close(boundary: (lastFrame: Double, cutoff: Double)? = nil) throws -> String {
+        try flushRemoval(boundary: boundary)
+        let endOffset = try handle.offset()
+        do {
+            try write(TargetLine(end: events))
+            try closeRecordingFile(handle)
+        } catch {
+            try? handle.truncate(atOffset: endOffset)
+            throw error
+        }
         return hash.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
@@ -133,6 +163,7 @@ final class TargetLog {
             timing.requestedSeconds >= (previous?.timing?.confirmedSeconds ?? 0),
             (event.kind == .answered) == (event.answer != nil)
         else { return false }
+        guard validCutoff(event, after: previous) else { return false }
         if event.kind == .shown {
             guard let previous else { return true }
             guard let removed = previous.timing else { return false }
@@ -143,6 +174,17 @@ final class TargetLog {
             return false
         }
         return validFinish(event, shown: shown, step: scenario?.steps[index])
+    }
+
+    private static func validCutoff(_ event: TargetEvent, after previous: TargetEvent?) -> Bool {
+        guard previous?.captureCutoffSeconds == nil else { return false }
+        guard let cutoff = event.captureCutoffSeconds else { return true }
+        guard let previous, previous.hostSeconds < cutoff else { return false }
+        switch event.kind {
+        case .ended: return cutoff <= event.hostSeconds
+        case .answered, .interrupted: return event.hostSeconds < cutoff
+        default: return false
+        }
     }
 
     private static func validFinish(_ event: TargetEvent, shown: TargetTiming, step: ScenarioStep?) -> Bool {

@@ -24,7 +24,7 @@ This report cannot confirm gaze, eyelid state or head pose. It does not run a de
 
 #### Scenario: finish a guided session
 
-Write recording-report.json once beside the wizard catalog. For a direct recording without a session day, write it in the dated session directory. Include the relative stream path, session ID, camera key, plan, capture statistics and ordered step results. Before display, check the wizard plan, original indices, camera key, stream path and session identity. If verification stops before a result is available, show the error and keep access to the folder. Test: `WizardTests.sessionHandoff`. The [session library](session-library.md) checks both locations against the catalog and the target log. Reject inconsistent start times, invalid frame counts and mismatched original indices.
+Write recording-report.json once beside the wizard catalog. Create a private temporary file, flush it and publish it without replacing an existing file. Test `RecordingAuditTests.privatePublicationAndEmptyFolder` checks publication and cleanup. For a direct recording without a session day, write it in the dated session directory. Include the relative stream path, session ID, camera key, plan, capture statistics and ordered step results. Before display, check the wizard plan, original indices, camera key, stream path and session identity. If verification stops before a result is available, show the error and keep access to the folder. Test: `WizardTests.sessionHandoff`. The [session library](session-library.md) checks both locations against the catalog and the target log. Reject inconsistent start times, invalid frame counts and mismatched original indices.
 
 #### Scenario: inspect an incomplete session
 

@@ -17,6 +17,17 @@ struct RecordingLimits {
         }
     }
 
+    /// The wizard publishes in the recorder. The Python launcher publishes after its own verification.
+    func checkDay(arguments: [String]) throws {
+        for flag in ["--session-day", "--capture-day"] {
+            guard let index = arguments.firstIndex(of: flag) else { continue }
+            guard let day = arguments.dropFirst(index + 1).first else {
+                throw RecorderError.file("Missing capture day.")
+            }
+            try GuidedCatalog.checkDay(day, seconds: seconds)
+        }
+    }
+
     /// Check the physical path, including a symbolic link above a directory that does not exist yet.
     static func directory(_ path: String) throws -> URL {
         guard path.hasPrefix("/"), !path.split(separator: "/").contains("..") else {

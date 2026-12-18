@@ -107,7 +107,9 @@ struct SoundBlock: Sendable {
 /// One serial storage queue owns this file. The host clock sets each block's position.
 final class SoundWriter: @unchecked Sendable {
     let source: SoundSource
+    let storage: RecordingStorage
     private let file: FileHandle
+    private var closed = false
     private var hash = SHA256()
     private var first: Int64?
     private var frames: Int64 = 0
@@ -116,7 +118,22 @@ final class SoundWriter: @unchecked Sendable {
 
     init(_ source: SoundSource, directory: URL) throws {
         self.source = source
+        storage = RecordingStorage(label: "eyelevel.audio.\(source.rawValue)", limit: 1 << 20, items: 256)
         file = try createRecordingFile(directory.appendingPathComponent(source.filename))
+    }
+
+    func enqueue(_ sample: CMSampleBuffer, clock: CMClock?, sink: RecordingSink, window: RecordingWindow) {
+        let count = sample.numSamples
+        guard (1...Int(RecordingAudio.rate)).contains(count) else {
+            sink.store { throw RecorderError.incomplete("Invalid audio packet length.") }
+            return
+        }
+        storage.submit(to: sink, bytes: count * RecordingAudio.stride) {
+            guard let clock else { throw RecorderError.incomplete("Missing audio clock.") }
+            let time = CMSyncConvertTime(sample.presentationTimeStamp, from: clock, to: CMClockGetHostTimeClock())
+            let block = try SoundBlock(sample, hostTime: time)
+            return { [self] in try append(block, window: window) }
+        }
     }
 
     func append(_ block: SoundBlock, window: RecordingWindow) throws {
@@ -146,8 +163,15 @@ final class SoundWriter: @unchecked Sendable {
         hash.update(data: bytes)
     }
 
+    func abort() {
+        guard !closed else { return }
+        try? file.close()
+        closed = true
+    }
+
     func close() throws -> RecordingAudio {
         try closeRecordingFile(file)
+        closed = true
         guard let first else { throw RecorderError.incomplete("No samples from \(source.title).") }
         return RecordingAudio(
             source: source, start: first, frames: frames, silence: silence, trimmed: trimmed,

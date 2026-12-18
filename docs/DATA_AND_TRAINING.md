@@ -77,7 +77,7 @@ A fixation frame has a known gaze label only if the user really looked at the ta
 - The user answers with the four arrow keys, without a look at the keyboard. A free text answer is not used, because a person looks at the keyboard to type it, and the key presses shake the MacBook.
 - A wrong answer rejects the fixation.
 - Only frames in which the symbol is visible are used. Frames in a time window after the target appears are rejected, because the eyes are still moving. Frames from the moment when the symbol disappears or a key is pressed are rejected too.
-- A fixation whose iris position is far from the other fixations at the same target is rejected and reviewed by hand.
+- A fixation whose iris position is far from the other fixations at the same target is rejected and reviewed by hand. Use the [training fixation review](specs/fixations.md#scenario-review-repeated-training-fixations) to try a preset deviation limit. Keep the original counts for coverage. The trial does not close open decision 6.
 
 Each label keeps an uncertainty. The screen coordinate of a target is not a 3D gaze vector until the camera, the display, and the eye rotation centers are calibrated. Background: v1.5 §13.1.
 
@@ -93,7 +93,7 @@ The camera does not see targets that are beside or behind the display plane. Thu
 
 Log the distribution of the real gaze and head pose during calls before you fix the mandatory test groups. The range of gaze directions in the fixation recordings sets the largest target envelope that the model can support.
 
-Use [automatic dataset coverage](specs/coverage.md) to check the collection plan. The starter plan in Training/eyelevel_data/coverage_plan.py covers training, validation, the independent evaluator and the final test. It is a planning aid. Set the required lights and cameras for each collection. Keep the final test independent of detector results.
+Use [automatic dataset coverage](specs/coverage.md) to check the collection plan. The starter plan in Recorder/StarterGoals.json covers training, validation, the independent evaluator and the final test. It is a planning aid. Set the required lights and cameras for each collection. Keep the final test independent of detector results.
 
 The start values for the recordings come from the project discussion. They are design values:
 

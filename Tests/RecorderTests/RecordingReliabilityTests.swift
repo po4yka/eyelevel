@@ -20,6 +20,12 @@ struct RecordingReliabilityTests {
     @Test func reserve() throws {
         let bytes = RecordingSpace.required(size: .fullHD, seconds: 1)
         #expect(bytes == 1920 * 1080 * 3 / 2 * 30 + RecordingSpace.reserve)
+        let tenBit = RecordingSpace.required(
+            size: .fullHD, seconds: 1, pixelFormat: kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange,
+            additionalBytes: 123)
+        #expect(tenBit - RecordingSpace.reserve - 123 == 2 * (bytes - RecordingSpace.reserve))
+        let invalid = RecordingSpace.required(size: .hd, seconds: 1, pixelFormat: kCVPixelFormatType_32BGRA)
+        #expect(throws: RecorderError.self) { try RecordingSpace.validate(available: .max, required: invalid) }
         try RecordingSpace.validate(available: bytes, required: bytes)
         #expect(throws: RecorderError.self) { try RecordingSpace.validate(available: bytes - 1, required: bytes) }
         try RecordingSpace.check(directory, required: 1)
