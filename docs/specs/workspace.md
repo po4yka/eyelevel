@@ -94,3 +94,7 @@ Localize [adaptive calibration](gaze-calibration.md) choices and live matching m
 #### Scenario: restore a placement from coverage
 
 Open a full report. Prepare a recommended session with the original camera. Restore the [camera placement](camera-placement.md), format, zoom and distance. Keep an existing draft intact when returning to setup. Test: `WorkspaceTests.spatialCoverage` and the manual draft check in [Recording wizard](recording-wizard.md).
+
+### Scenario: inspect tracking conditions
+
+In Accuracy, open a personal report and select [Compare tracking conditions](tracker-evaluation.md#requirement-compare-tracking-accuracy-by-camera-angle-and-lighting). Keep the original report separate from the comparison and the gaze distribution view. Use one bar scale for all visible conditions. Select Reset comparison to remove added reports. Tests are `AccuracyTests.conditionExport` and `AccuracyTests.compareConditions`.

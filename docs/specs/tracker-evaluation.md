@@ -116,3 +116,21 @@ Use the frame coordinates to [compare gaze distribution](area-study.md) across s
 Before processing frames, require the same recorded eye distance in all fit and evaluation sessions. Accept an absent distance only if all sessions omit it. Apply this rule to both pixel and angular reports. Evaluate different setups separately.
 
 For an angular report, use one measured geometry. Check its eye distance against the recorded distance when available. Reject a conflict. If all recordings omit the distance, use the supplied value. `test_multi_day` checks matching, absent and conflicting distances.
+
+## Requirement: compare tracking accuracy by camera angle and lighting
+
+### Scenario: keep the conditions of each independent evaluation
+
+Run a personal evaluation with one calibration placement and matching held-out placements. For another angle, fit and evaluate another profile. Keep the position, [camera placement](camera-placement.md), distance and operator lighting label of the fit and each evaluation. Include scene and face brightness means and counts from the [lighting report](lighting.md) only if its session, camera and relative stream path match. An absent or damaged summary leaves these values unavailable. Never infer the label from brightness.
+
+Write a comparison key from the camera mode, lens profile, display identity and point geometry, fit scenario and timing settings. Store a separate digest of the optional screen corners in camera coordinates. These coordinates can change when the camera moves. Tests are `test_condition_report` and `test_condition_identity`.
+
+### Scenario: compare independent reports
+
+Open Accuracy and select Compare tracking conditions. Select Add reports to include more personal reports. Require matching comparison keys, cameras, fit methods, calibration scenarios, pixel dimensions and measured viewing geometry. Reject a repeated evaluation session, shared fit and evaluation days or sessions, and reports with invalid placement, split or measurement fields. Keep the existing comparison if any new file fails. For a report without a comparison key, request a new evaluation. Tests are `AccuracyTests.comparisonGuards` and `AccuracyTests.compareConditions`.
+
+### Scenario: compare like conditions
+
+Select a scenario, an optional head pose, an eye, a metric and a reference condition. Group sessions by camera position, exact placement and source, screen arrangement, lighting label and distance. Keep sessions with missing position or lighting separate. For Camera angle, hold lighting and recorded distance constant. For Lighting, hold position, spatial placement, screen arrangement and recorded distance constant. An unspecified distance gives no evidence that the actual distances agree. Use All conditions to inspect all groups. Use Show each session separately to inspect variation within a group.
+
+Use original estimates. For each error metric, average the available session medians or session P95 values with equal session weights. This statistic differs from a percentile over pooled frames. For coverage, divide the total measured frames by the total eligible frames for the selected eye and pose. Use the larger eye error on paired frames. Show the number of sessions with values and the frame counts. Keep a missing metric and a difference with a missing operand unavailable. Subtract the reference value from each value. Use percentage points for coverage differences. Show the calibration day, session and lighting for each evaluation. Different profiles, days and target distributions can contribute to differences. This comparison cannot establish the cause of an error. Tests are `AccuracyTests.compareConditions` and `AccuracyTests.conditionExport`.

@@ -3,7 +3,7 @@
 import argparse
 from collections import defaultdict
 
-from . import gaze, gaze_profile, gaze_replay, head_gaze
+from . import gaze, gaze_conditions, gaze_profile, gaze_replay, head_gaze
 from .core import Array, Dataset, Source
 from .files import Record
 from .fixations import check_setup
@@ -88,6 +88,8 @@ def describe(source: Source) -> Record:
         "day": source.stream.day.isoformat(),
         "scenario": source.stream.intent,
         "split": source.stream.split,
+        "position": metadata.get("position"),
+        "placement": metadata.get("placement"),
         "lighting": metadata.get("lighting"),
         "distance_mm": metadata.get("distanceMM"),
     }
@@ -122,7 +124,7 @@ def run(args: argparse.Namespace) -> Record:
     models = gaze_profile.models(profile)
     sessions = []
     all_samples = []
-    for source in held:
+    for catalog, source in zip(args.held, held, strict=True):
         if mode or getattr(args, "events", False):
             samples, details = gaze_replay.analyze(source, args, profile, layout)
         else:
@@ -133,6 +135,7 @@ def run(args: argparse.Namespace) -> Record:
         sessions.append(
             {
                 **describe(source),
+                "measured_light": gaze_conditions.lighting(source, catalog),
                 **details,
                 **groups(samples, models, screen, args.instrument),
             }
@@ -154,6 +157,12 @@ def run(args: argparse.Namespace) -> Record:
         **({"stabilization": gaze_replay.summary(all_samples, screen, mode)} if mode else {}),
         "instrument": args.instrument,
         "camera": fit.stream.camera,
+        "comparison_key": gaze_conditions.comparison_key(fit, args),
+        "screen_arrangement": gaze_profile.digest(
+            {"corners": (fit.metadata or {}).get("screenCornersMM")}
+        )
+        if (fit.metadata or {}).get("screenCornersMM")
+        else None,
         "geometry_mm": args.geometry_mm,
         "display_pixels": screen.pixels,
         "fit": {**describe(fit), **profile["coverage"]},

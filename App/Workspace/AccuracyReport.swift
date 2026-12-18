@@ -111,6 +111,10 @@ struct AccuracyReport: Decodable, Identifiable, Sendable {
 
     struct Session: Decodable {
         let session, day, scenario: String
+        let split, position, lighting: String?
+        let placement: CameraPlacement?
+        let distanceMm: Double?
+        let measuredLight: AccuracyLight?
         let overall: Group
         let targets: [Group]
         let poses: [String: Group]
@@ -162,6 +166,7 @@ struct AccuracyReport: Decodable, Identifiable, Sendable {
     let fixedBaseline: Group?
     let pooled: Group
     let instrument: Bool
+    let method, comparisonKey, screenArrangement: String?
     let camera: String?
     let displayPixels: [Int]?
     let geometryMm: [Double]?
@@ -170,10 +175,15 @@ struct AccuracyReport: Decodable, Identifiable, Sendable {
 
     struct Fit: Decodable {
         let day, session: String
+        let split, position, lighting, scenario: String?
+        let placement: CameraPlacement?
+        let distanceMm: Double?
     }
 
     enum CodingKeys: CodingKey {
-        case pooled, camera, stabilization, fixedBaseline, instrument, displayPixels, geometryMm, sessions, fit
+        case pooled, method, comparisonKey, screenArrangement, camera, stabilization, fixedBaseline, instrument,
+            displayPixels, geometryMm,
+            sessions, fit
     }
 
     func validate() throws {
@@ -199,6 +209,7 @@ struct AccuracyReport: Decodable, Identifiable, Sendable {
             guard displayPixels == nil, fit == nil else { throw invalid }
             return
         }
+        try validateConditions(sessions)
         guard let displayPixels, displayPixels.count == 2, displayPixels.allSatisfy({ (1...65536).contains($0) }),
             !sessions.isEmpty, let fit, !fit.day.isEmpty, !fit.session.isEmpty,
             Set(sessions.map(\.session)).count == sessions.count,

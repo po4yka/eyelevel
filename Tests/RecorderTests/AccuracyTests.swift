@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 
 struct AccuracyTests {
@@ -174,5 +175,105 @@ struct AccuracyTests {
         ] {
             await #expect(throws: (any Error).self) { try await read(report.replacing(before, with: after)) }
         }
+    }
+}
+
+extension AccuracyTests {
+    private func conditions(_ id: String, light: String = "day", yaw: Int = 0) -> String {
+        let pose = """
+            "position":"desk","distance_mm":600,"placement":{"source":"measured","x":0,"y":0,"z":0,
+            "yaw":\(yaw),"pitch":0,"roll":0}
+            """
+        let metadata = """
+            "instrument":false,"method":"fixed_head_affine_iris_uv","camera":"cam",
+            "comparison_key":"\(String(repeating: "a", count: 64))"
+            """
+        return report.replacing(#""instrument":true"#, with: metadata)
+            .replacing(
+                #""session":"fit""#,
+                with: """
+                    "session":"map-\(yaw)","scenario":"grid","split":"train",\(pose)
+                    """
+            )
+            .replacing(
+                #""session":"held""#,
+                with: """
+                    "session":"\(id)","lighting":"\(light)","split":"evaluator",\(pose),
+                    "measured_light":{"scene":{"mean":140,"count":5},"face":{"mean":120,"count":4}}
+                    """)
+    }
+
+    @Test func compareConditions() async throws {
+        let one = try await read(conditions("a"))
+        var data = try AccuracyConditions(one)
+        let second = conditions("b").replacing(#""median":150"#, with: #""median":100"#)
+        try data.append(AccuracyConditions(try await read(second)))
+        try data.append(AccuracyConditions(try await read(conditions("c", light: "lamp"))))
+        try data.append(AccuracyConditions(try await read(conditions("d", yaw: 20))))
+        var selection = AccuracyConditions.Selection(scenario: "grid")
+        let rows = data.rows(selection)
+        try #require(rows.count == 3)
+        #expect(rows[0].days == 1 && rows[0].measured == 2)
+        #expect(rows[0].value == 125 && rows[0].face == 120)
+        #expect(rows[0].frames == 4 && rows[0].eligible == 6)
+        #expect(rows[1].delta(from: rows[0]) == 25)
+        selection.axis = .angle
+        #expect(selection.includes(rows[2].id, relativeTo: rows[0].id))
+        #expect(!selection.includes(rows[1].id, relativeTo: rows[0].id))
+        selection.axis = .light
+        #expect(!selection.includes(rows[2].id, relativeTo: rows[0].id))
+        #expect(selection.includes(rows[1].id, relativeTo: rows[0].id))
+        selection.separateSessions = true
+        let separate = data.rows(selection)
+        #expect(separate.count == 4 && separate[1].value == 100)
+        selection.separateSessions = false
+        selection.metric = .direction
+        selection.p95 = true
+        #expect(data.rows(selection).first?.value == 3)
+        selection.pose = "absent"
+        #expect(data.rows(selection).first?.value == nil)
+        #expect(data.rows(selection).first?.coverage == nil)
+    }
+
+    @Test func comparisonGuards() async throws {
+        let one = try await read(conditions("a"))
+        var data = try AccuracyConditions(one)
+        #expect(throws: LocalFailure.self) { try data.append(AccuracyConditions(one)) }
+        for bad in [
+            conditions("b").replacing("cam\"", with: "other\""),
+            conditions("b").replacing("2026-09-01", with: "2026-09-02").replacing(
+                "2026-09-02\",\"scenario", with: "2026-09-03\",\"scenario"),
+            conditions("b").replacing("2000,1000", with: "1000,500"),
+        ] {
+            let other = try await read(bad)
+            #expect(throws: LocalFailure.self) { try data.append(AccuracyConditions(other)) }
+        }
+        #expect(data.entries.count == 1)
+        for bad in [
+            conditions("a").replacing("evaluator", with: "test"),
+            conditions("a").replacing("120", with: "270"),
+        ] {
+            await #expect(throws: (any Error).self) { try await read(bad) }
+        }
+    }
+
+    @MainActor @Test func conditionExport() async throws {
+        var data = try AccuracyConditions(try await read(conditions("a")))
+        try data.append(AccuracyConditions(try await read(conditions("b", light: "lamp"))))
+        let selection = AccuracyConditions.Selection(scenario: "grid")
+        let rows = data.rows(selection)
+        let base = try #require(rows.first)
+        let book = ReportBook.conditions(data, rows: rows, base: base, selection: selection)
+        let csv = try await book.data(.csv, page: 0)
+        let text = try #require(String(data: csv, encoding: .utf8))
+        #expect(text.contains("lamp") && text.contains("120.0") && text.contains("map-0"))
+        let content = ConditionScores(rows: rows, base: base, selection: selection)
+            .padding().frame(width: 420).background(Color(nsColor: .windowBackgroundColor))
+        let image = try #require(ImageRenderer(content: content).cgImage)
+        #expect(image.height > 180)
+        let pdf = try await book.data(.pdf, page: 0)
+        let png = try await book.data(.png, page: 0)
+        #expect(pdf.starts(with: Data("%PDF".utf8)))
+        #expect(png.starts(with: [137, 80, 78, 71]))
     }
 }

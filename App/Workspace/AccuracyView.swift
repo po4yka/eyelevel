@@ -3,6 +3,7 @@ import SwiftUI
 struct AccuracyView: View {
     let report: AccuracyReport
     @State private var comparing = false
+    @State private var conditions = false
     @State private var sessionIndex = 0
     @State private var eye = AccuracyReport.Eye.binocular
     @State private var metric: AccuracyReport.Metric
@@ -15,22 +16,29 @@ struct AccuracyView: View {
     }
 
     var body: some View {
-        if !comparing {
+        if !comparing && !conditions {
             ReportExport(label: "Export accuracy…") { ReportBook.accuracy(report, eye: eye, metric: metric, p95: p95) }
         }
         if let sessions = report.sessions, let display = report.displayPixels {
             if !report.instrument {
                 Section {
-                    Toggle("Compare gaze distribution", isOn: $comparing)
+                    Toggle("Compare tracking conditions", isOn: $conditions).onChange(of: conditions) {
+                        if conditions { comparing = false }
+                    }
+                    Toggle("Compare gaze distribution", isOn: $comparing).onChange(of: comparing) {
+                        if comparing { conditions = false }
+                    }
                 }
             }
-            if comparing {
+            if conditions {
+                AccuracyConditionsView(report: report).id(report.id)
+            } else if comparing {
                 AreaComparison(report: report, display: display)
             } else {
                 analysis(sessions, display: display)
             }
         }
-        Section(comparing ? "Original report · Median / P95" : "All sessions · Median / P95") {
+        Section(comparing || conditions ? "Original report · Median / P95" : "All sessions · Median / P95") {
             if let fit = report.fit {
                 HStack {
                     Text("Fit · \(fit.day)").help(fit.session)

@@ -275,3 +275,9 @@ App/Workspace/GazeConditions.swift docs/specs/live-gaze.md
 App/Workspace/GazeSetupPicker.swift docs/specs/gaze-calibration.md
 Tests/RecorderTests/CollectionProgramTests.swift docs/specs/gaze-calibration.md
 Benchmarks/Player/DetectorComparison.swift docs/specs/live-gaze.md
+App/Workspace/AccuracyConditions.swift docs/specs/tracker-evaluation.md
+App/Workspace/AccuracyConditionsView.swift docs/specs/workspace.md
+App/Workspace/Exports/ConditionExport.swift docs/specs/report-export.md
+Tests/RecorderTests/AccuracyTests.swift docs/specs/report-export.md
+Training/eyelevel_data/gaze_conditions.py docs/specs/tracker-evaluation.md
+Training/tests/test_gaze_conditions.py docs/specs/tracker-evaluation.md

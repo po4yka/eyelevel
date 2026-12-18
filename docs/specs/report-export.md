@@ -45,3 +45,7 @@ Check the destination before the first write and before replacement. Reject a ne
 ### Scenario: read numerical data
 
 Read CSV as UTF-8 with comma delimiters and double-quoted text. Each table value has a report, page, section, context, item and metric. Coordinates appear in extra columns on Trace rows of gaze map exports. Use decimal points and preserve the numerical precision of the source values. Escape quotes and prefix text that can start a spreadsheet formula with an apostrophe. Keep negative measurements numeric. Test with `ReportExportTests.safeCSV`.
+
+### Scenario: export tracking conditions
+
+In [Compare tracking conditions](tracker-evaluation.md#requirement-compare-tracking-accuracy-by-camera-angle-and-lighting), select Export conditions. Keep the selected scenario, pose, eye, metric and reference. Include the differences, coverage and denominators. Link the camera coordinates, session scores, measured brightness and calibration records to each condition. Keep missing measurements empty in CSV. Test with `AccuracyTests.conditionExport` for CSV, PDF and PNG.
