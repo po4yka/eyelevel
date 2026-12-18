@@ -1,11 +1,26 @@
 import Foundation
 
 struct RecordingSetup {
-    var plan: SessionPlan
+    var plan: SessionPlan {
+        didSet {
+            if oldValue.options != plan.options { reportSeconds = nil }
+        }
+    }
     var cameraID: String
     var format: String
     var root: URL?
-    var seconds: String
+    var reportSeconds: Int?
+    var suggestedSeconds: Int { reportSeconds ?? plan.suggestedSeconds }
+    var customSeconds: String?
+    var seconds: String {
+        get { customSeconds ?? String(suggestedSeconds) }
+        set { customSeconds = newValue }
+    }
+
+    var validDuration: Bool {
+        guard let value = Int(seconds), (1...86400).contains(value), let scenario = plan.scenario else { return false }
+        return Double(value) > scenario.minimumSeconds
+    }
     var recordScreen = false
     var systemAudio = false
     var microphone = false
@@ -24,6 +39,16 @@ struct RecordingSetup {
         var configuration = self
         configuration.profileDigest = settings.profile.map(LensProfile.digest)
         return (configuration, settings)
+    }
+
+    mutating func prepareRepeat(_ indices: [Int]) {
+        plan.sourceSteps = indices
+        reportSeconds = nil
+        customSeconds = nil
+        recordScreen = false
+        systemAudio = false
+        microphone = false
+        profileDigest = nil
     }
 
     var metadata: [String] {
@@ -53,9 +78,7 @@ struct RecordingSetup {
 
     func validate() throws -> RecordingContext {
         guard let root, root.lastPathComponent == "data" else { throw LocalFailure("Choose a local data folder.") }
-        guard let scenario = plan.scenario, let duration = Int(seconds), let bytes,
-            Double(duration) > scenario.minimumSeconds
-        else {
+        guard validDuration, let scenario = plan.scenario, let duration = Int(seconds), let bytes else {
             throw LocalFailure("Allow time for all steps and breaks. Use a whole number of seconds up to 86400.")
         }
         let path = try RecordingLimits.directory(root.path)

@@ -4,7 +4,10 @@ import UniformTypeIdentifiers
 @Observable @MainActor
 final class Workspace {
     var destination = Destination.overview
-    var plan = SessionPlan()
+    var plan: SessionPlan {
+        get { wizard.setup.plan }
+        set { wizard.editPlan(newValue) }
+    }
     var report: SessionReport?
     var coverageID = UUID()
     var coverageStale = false
@@ -53,12 +56,23 @@ final class Workspace {
         report?.recommendation(on: GuidedCatalog.today, stale: coverageStale)
     }
 
+    func allowNewPlan(discard: Bool = false) -> Bool {
+        guard !wizard.busy else { return false }
+        guard wizard.hasDraft else { return true }
+        let alert = NSAlert()
+        alert.messageText = discard ? "Discard the current recording setup?" : "Replace the current recording setup?"
+        alert.informativeText = "This discards the draft. Saved sessions stay on disk."
+        alert.addButton(withTitle: "Keep draft").keyEquivalent = "\r"
+        alert.addButton(withTitle: discard ? "Discard draft" : "Replace draft")
+        return alert.runModal() == .alertSecondButtonReturn
+    }
+
     func prepare() {
-        guard !wizard.busy else {
+        guard !wizard.busy, !wizard.hasDraft else {
             destination = .record
             return
         }
-        wizard.reset()
+        wizard.newSession()
         if let next = recommendation {
             plan = SessionPlan(name: next.scenario, split: next.split, seed: next.seed, rounds: next.rounds)
         }

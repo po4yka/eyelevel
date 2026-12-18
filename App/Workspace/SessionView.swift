@@ -141,7 +141,7 @@ struct SessionView: View {
 
     private func repeatPlan(_ plan: RecordingScenario, item: SessionDetail, steps: [Int]?) {
         let wizard = workspace.wizard
-        guard !wizard.busy else { return }
+        guard workspace.allowNewPlan() else { return }
         let selection = SessionPlan(
             name: plan.name, split: plan.split, seed: plan.seed, rounds: plan.rounds, sourceSteps: steps)
         let camera = model.cameras.first { CameraModeKey.key($0.id) == item.metadata.mode.cameraKey }

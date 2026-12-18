@@ -45,7 +45,7 @@ struct LibraryView: View {
         } description: {
             Text("Choose a data folder to browse local recordings in gaze. Video stays on this Mac.")
         } actions: {
-            Button("Prepare session", action: workspace.prepare)
+            Button(workspace.wizard.hasDraft ? "Resume setup" : "Prepare session", action: workspace.prepare)
             if workspace.report != nil {
                 Button("View coverage report") { workspace.destination = .coverage }
             }

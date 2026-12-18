@@ -21,7 +21,7 @@ In **Record**, select **System audio**, **Default microphone** or both. For the 
 
 ### Scenario: Prepare a recording
 
-`WizardTests.sessionHandoff` checks the default, the microphone alone, both flags and the storage estimate. The estimate includes uncompressed samples for each selected source.
+`WizardTests.sessionHandoff` checks the default, the microphone alone, both flags and the storage estimate. Keep the source selection only within the [current draft](recording-wizard.md#requirement-keep-one-recording-draft-in-memory). Test: `RecordingDraftTests.repeatKeepsSubsetAndRequiresConsent`. The estimate includes uncompressed samples for each selected source.
 
 ## Requirement: Store and verify samples
 

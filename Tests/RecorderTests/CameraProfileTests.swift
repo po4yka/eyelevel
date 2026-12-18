@@ -46,7 +46,7 @@ struct CameraProfileTests {
         let root = file.deletingLastPathComponent()
         let setup = RecordingSetup(
             plan: SessionPlan(name: .pilot), cameraID: "camera", format: "1280x720:3",
-            root: root, seconds: "10", zoom: "fixed", profile: file)
+            root: root, customSeconds: "10", zoom: "fixed", profile: file)
         let (prepared, preview) = try await setup.preparePreview()
         let args = prepared.launch(folder: root, day: GuidedCatalog.today)
         #expect(preview.profile == profile)

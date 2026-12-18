@@ -5,7 +5,17 @@ import SwiftUI
 final class RecordingWizard {
     enum Stage { case scenario, setup, preview, stopping, recording, finished }
     private(set) var stage = Stage.scenario
-    var setup = RecordingSetup(plan: SessionPlan(), cameraID: "", format: "", seconds: "")
+    var setup = RecordingSetup(plan: SessionPlan(), cameraID: "", format: "")
+    private enum Draft { case empty, scenario, configured }
+    private var draft = Draft.empty
+    var hasDraft: Bool { draft != .empty }
+    var hasConfiguration: Bool { draft == .configured }
+
+    func editPlan(_ plan: SessionPlan) {
+        guard stage == .scenario else { return }
+        setup.plan = plan
+        if draft == .empty { draft = .scenario }
+    }
     private(set) var frame: PreviewFrame?
     private(set) var folder: URL?
     private(set) var saved = false
@@ -16,7 +26,7 @@ final class RecordingWizard {
 
     var busy: Bool { stage == .preview || stage == .stopping || stage == .recording }
     var formats: [String] {
-        guard let device = AVCaptureDevice(uniqueID: setup.cameraID) else { return [] }
+        guard !setup.cameraID.isEmpty, let device = AVCaptureDevice(uniqueID: setup.cameraID) else { return [] }
         return device.formats.enumerated().compactMap { index, item in
             CaptureMode.available(item).map { "\($0.rawValue):\(index)" }
         }
@@ -27,27 +37,55 @@ final class RecordingWizard {
         return choices.first { $0.hasPrefix(CaptureSize.hd.rawValue + ":") } ?? choices.first ?? ""
     }
 
+    func continueSetup(cameraID: String, next: SessionReport.Suggestion?) {
+        guard stage == .scenario else { return }
+        if hasConfiguration {
+            problem = nil
+            stage = .setup
+        } else {
+            configure(setup.plan, cameraID: cameraID, next: next)
+        }
+    }
+
     func configure(_ plan: SessionPlan, cameraID: String, next: SessionReport.Suggestion?) {
         guard !busy else { return }
-        problem = nil
-        setup = RecordingSetup(
-            plan: plan, cameraID: cameraID, format: "", root: setup.root, seconds: String(plan.suggestedSeconds))
+        clearResult()
+        setup = RecordingSetup(plan: plan, cameraID: cameraID, format: "", root: setup.root)
         setup.format = defaultFormat
         if next?.scenario == plan.name { setup.lighting = next?.lighting ?? "" }
+        draft = .configured
         stage = .setup
     }
 
-    func reset() {
-        guard !busy else { return }
+    func back() {
+        guard stage == .setup else { return }
         problem = nil
         stage = .scenario
     }
 
+    func newSession(resetPlan: Bool = false) {
+        guard !busy else { return }
+        clearResult()
+        var plan = resetPlan ? SessionPlan() : setup.plan
+        plan.sourceSteps = nil
+        setup = RecordingSetup(plan: plan, cameraID: "", format: "", root: setup.root)
+        draft = .empty
+        stage = .scenario
+    }
+
+    private func clearResult() {
+        problem = nil
+        report = nil
+        folder = nil
+        saved = false
+        requested = false
+    }
+
     func repeatMissing() {
         guard stage == .finished, let report, !report.missing.isEmpty else { return }
-        setup.plan.sourceSteps = report.missing
-        setup.seconds = String(setup.plan.suggestedSeconds)
-        problem = nil
+        setup.prepareRepeat(report.missing)
+        clearResult()
+        draft = .configured
         stage = .setup
     }
 
@@ -145,6 +183,7 @@ final class RecordingWizard {
                     result.1.split(separator: "\n").last(where: { $0.hasPrefix("FAIL:") }).map(String.init)
                     ?? "Recording or verification failed. Keep this folder separate and repeat the session."
             }
+            draft = .empty
             stage = .finished
         } catch {
             stage = .setup

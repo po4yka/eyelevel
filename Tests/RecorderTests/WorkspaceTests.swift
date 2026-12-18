@@ -19,7 +19,7 @@ struct WorkspaceTests {
                 let rehearsal = try RecordingScenario.parse([flag] + plan.options, flag: flag)
                 #expect(rehearsal == plan.scenario)
                 let setup = RecordingSetup(
-                    plan: plan, cameraID: "camera", format: "1280x720:1", seconds: String(plan.suggestedSeconds))
+                    plan: plan, cameraID: "camera", format: "1280x720:1", customSeconds: String(plan.suggestedSeconds))
                 let arguments = setup.launch(folder: FileManager.default.temporaryDirectory, day: GuidedCatalog.today)
                 let recording = try RecordingScenario.parse(arguments)
                 #expect(recording == rehearsal)

@@ -7,50 +7,75 @@ struct RecordPlan: View {
     var body: some View {
         Form {
             options
-            if let next = workspace.recommendation, next.scenario == workspace.plan.name {
+            if !workspace.wizard.hasConfiguration, let next = workspace.recommendation,
+                next.scenario == workspace.plan.name
+            {
                 Section("Report recommendation") {
                     if let camera = next.camera { LabeledContent("Camera key", value: camera).textSelection(.enabled) }
                     if let light = next.lighting { LabeledContent("Lighting", value: light) }
                 }
             }
-            Section("Time budget") {
-                LabeledContent("Suggested limit", value: "\(workspace.plan.suggestedSeconds) seconds")
-                LabeledContent(
-                    "HD storage including reserve",
-                    value: ByteCountFormatter.string(
-                        fromByteCount: RecordingSpace.required(
-                            size: .hd, seconds: Double(workspace.plan.suggestedSeconds)), countStyle: .file))
+            if workspace.wizard.hasConfiguration {
+                draftSummary
+            } else {
+                budget
             }
         }.formStyle(.grouped)
         HStack {
+            if workspace.wizard.hasDraft {
+                Button("Discard draft…") {
+                    if workspace.allowNewPlan(discard: true) { workspace.wizard.newSession(resetPlan: true) }
+                }
+            }
             Spacer()
             Button("Continue to camera setup") {
                 let next = workspace.recommendation
                 let camera = model.cameras.first { CameraModeKey.key($0.id) == next?.camera }
-                workspace.wizard.configure(workspace.plan, cameraID: camera?.id ?? model.cameraID, next: next)
+                workspace.wizard.continueSetup(cameraID: camera?.id ?? model.cameraID, next: next)
             }.buttonStyle(.borderedProminent).keyboardShortcut(.return, modifiers: .command).disabled(
                 workspace.rehearsing)
         }.padding()
     }
 
+    private var draftSummary: some View {
+        let setup = workspace.wizard.setup
+        let extra = (setup.recordScreen ? ["Main display"] : []) + setup.sources.map(\.title)
+        return Section("Current setup") {
+            LabeledContent("Camera", value: model.cameras.first { $0.id == setup.cameraID }?.name ?? "Select a camera")
+            LabeledContent("Additional sources", value: extra.isEmpty ? "None" : extra.joined(separator: " · "))
+            LabeledContent("Time limit", value: "\(setup.seconds) seconds")
+            if !setup.validDuration {
+                Text("Adjust the time limit in camera setup. Suggested limit: \(setup.suggestedSeconds) seconds.")
+            }
+            if let bytes = setup.bytes {
+                LabeledContent(
+                    "Storage including reserve",
+                    value: ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))
+            }
+        }
+    }
+
+    private var budget: some View {
+        Section("Time budget") {
+            LabeledContent("Suggested limit", value: "\(workspace.plan.suggestedSeconds) seconds")
+            LabeledContent(
+                "HD storage including reserve",
+                value: ByteCountFormatter.string(
+                    fromByteCount: RecordingSpace.required(
+                        size: .hd, seconds: Double(workspace.plan.suggestedSeconds)), countStyle: .file))
+        }
+    }
+
     @ViewBuilder private var options: some View {
         Section("Single-camera session") {
-            Picker(
-                "Scenario",
-                selection: Binding(
-                    get: { workspace.plan.name },
-                    set: { name in
-                        workspace.plan.name = name
-                        if !name.splits.contains(workspace.plan.split) { workspace.plan.split = name.splits[0] }
-                    })
-            ) {
-                ForEach(RecordingScenario.Name.allCases, id: \.self) { Text($0.title) }
+            if let steps = workspace.plan.sourceSteps {
+                LabeledContent(
+                    "Repeat",
+                    value: "\(steps.count) selected steps · \(workspace.plan.name.title) · \(workspace.plan.split)")
+                Button("Use full scenario") { workspace.plan.sourceSteps = nil }
+            } else {
+                scenarioOptions
             }
-            Picker("Split", selection: $workspace.plan.split) {
-                ForEach(workspace.plan.name.splits, id: \.self) { Text($0.capitalized) }
-            }
-            Stepper("Rounds  \(workspace.plan.rounds)", value: $workspace.plan.rounds, in: 1...10)
-            TextField("Seed", value: $workspace.plan.seed, format: .number.grouping(.never))
             if let plan = workspace.plan.scenario {
                 LabeledContent("Steps", value: String(plan.steps.count))
                 Text(plan.steps[0].task.instruction)
@@ -58,6 +83,25 @@ struct RecordPlan: View {
                     .disabled(workspace.rehearsing)
             }
         }
+    }
+
+    @ViewBuilder private var scenarioOptions: some View {
+        Picker(
+            "Scenario",
+            selection: Binding(
+                get: { workspace.plan.name },
+                set: { name in
+                    workspace.plan.name = name
+                    if !name.splits.contains(workspace.plan.split) { workspace.plan.split = name.splits[0] }
+                })
+        ) {
+            ForEach(RecordingScenario.Name.allCases, id: \.self) { Text($0.title) }
+        }
+        Picker("Split", selection: $workspace.plan.split) {
+            ForEach(workspace.plan.name.splits, id: \.self) { Text($0.capitalized) }
+        }
+        Stepper("Rounds  \(workspace.plan.rounds)", value: $workspace.plan.rounds, in: 1...10)
+        TextField("Seed", value: $workspace.plan.seed, format: .number.grouping(.never))
     }
 }
 

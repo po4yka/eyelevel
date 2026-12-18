@@ -91,7 +91,7 @@ struct WizardTests {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         var setup = RecordingSetup(
             plan: SessionPlan(name: .pilot), cameraID: "one camera", format: "1280x720:3",
-            root: root, seconds: "10", lighting: "desk lamp", distance: "620")
+            root: root, customSeconds: "10", lighting: "desk lamp", distance: "620")
         let folder = try setup.prepareFolder()
         let day = GuidedCatalog.today
         let arguments = setup.launch(folder: folder, day: day)
@@ -215,5 +215,100 @@ struct WizardTests {
         try FileManager.default.removeItem(at: frames)
         try FileManager.default.createSymbolicLink(at: frames, withDestinationURL: direct)
         #expect(throws: RecorderError.self) { try SessionDetail.load(folder) }
+    }
+}
+
+@MainActor
+struct RecordingDraftTests {
+    @Test func backPreservesDraft() throws {
+        let wizard = RecordingWizard()
+        wizard.continueSetup(cameraID: "", next: nil)
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("data")
+        wizard.setup.root = root
+        wizard.setup.cameraID = "selected"
+        wizard.setup.format = "1920x1080:2"
+        wizard.setup.seconds = "215"
+        wizard.setup.lighting = "side"
+        wizard.setup.distance = "600"
+        wizard.setup.zoom = "1"
+        wizard.setup.corners = "0,0,0,1,0,0,0,1,0"
+        wizard.setup.profile = root.appendingPathComponent("profile.json")
+        wizard.setup.recordScreen = true
+        wizard.setup.microphone = true
+        wizard.setup.systemAudio = true
+        let arguments = wizard.setup.launch(folder: root, day: "2026-12-18")
+        let bytes = try #require(wizard.setup.bytes)
+        wizard.back()
+        #expect(wizard.stage == .scenario && wizard.hasConfiguration)
+        wizard.continueSetup(cameraID: "other", next: nil)
+        #expect(wizard.stage == .setup)
+        #expect(wizard.setup.root == root && wizard.setup.seconds == "215")
+        #expect(wizard.setup.bytes == bytes)
+        #expect(wizard.setup.launch(folder: root, day: "2026-12-18") == arguments)
+        wizard.newSession()
+        #expect(!wizard.hasDraft && wizard.stage == .scenario)
+        #expect(wizard.setup.root == root && wizard.setup.metadata.isEmpty)
+        #expect(wizard.setup.sources.isEmpty && !wizard.setup.recordScreen)
+        #expect(wizard.setup.cameraID.isEmpty && wizard.setup.customSeconds == nil)
+    }
+
+    @Test func durationFollowsPlanUntilEdited() {
+        let wizard = RecordingWizard()
+        wizard.editPlan(SessionPlan(seed: 42))
+        #expect(wizard.hasDraft && !wizard.hasConfiguration)
+        wizard.continueSetup(cameraID: "", next: nil)
+        wizard.setup.reportSeconds = 240
+        wizard.back()
+        wizard.continueSetup(cameraID: "", next: nil)
+        let original = wizard.setup.seconds
+        #expect(original == "240")
+        wizard.back()
+        wizard.editPlan(SessionPlan(seed: 42, rounds: 2))
+        wizard.continueSetup(cameraID: "", next: nil)
+        #expect(wizard.setup.reportSeconds == nil)
+        #expect(wizard.setup.seconds != original && wizard.setup.validDuration)
+        for input in ["1", "", "86401", "abc"] {
+            wizard.setup.seconds = input
+            wizard.back()
+            wizard.editPlan(SessionPlan(seed: 43, rounds: 3))
+            wizard.continueSetup(cameraID: "", next: nil)
+            #expect(wizard.setup.seconds == input && !wizard.setup.validDuration)
+        }
+        wizard.setup.customSeconds = nil
+        #expect(wizard.setup.seconds == String(wizard.setup.plan.suggestedSeconds))
+        #expect(wizard.setup.validDuration)
+    }
+
+    @Test func discardRestoresInitialPlan() {
+        let wizard = RecordingWizard()
+        wizard.editPlan(SessionPlan(seed: 19, rounds: 3))
+        wizard.continueSetup(cameraID: "", next: nil)
+        wizard.setup.microphone = true
+        wizard.back()
+        wizard.newSession(resetPlan: true)
+        #expect(!wizard.hasDraft && !wizard.setup.microphone)
+        #expect(wizard.setup.plan.options == SessionPlan().options)
+    }
+
+    @Test func repeatKeepsSubsetAndRequiresConsent() {
+        let wizard = RecordingWizard()
+        let plan = SessionPlan(split: "evaluator", seed: 47, sourceSteps: [0, 2])
+        wizard.configure(plan, cameraID: "", next: nil)
+        wizard.back()
+        wizard.continueSetup(cameraID: "", next: nil)
+        #expect(wizard.setup.plan.options == plan.options)
+        #expect(wizard.setup.plan.scenario?.steps.count == 2)
+        wizard.setup.recordScreen = true
+        wizard.setup.microphone = true
+        wizard.setup.systemAudio = true
+        wizard.setup.seconds = "215"
+        wizard.setup.profileDigest = "previous"
+        wizard.setup.lighting = "daylight"
+        wizard.setup.prepareRepeat([2])
+        #expect(wizard.setup.plan.sourceSteps == [2] && wizard.setup.lighting == "daylight")
+        #expect(wizard.setup.customSeconds == nil && wizard.setup.profileDigest == nil)
+        #expect(wizard.setup.sources.isEmpty && !wizard.setup.recordScreen)
+        wizard.newSession()
+        #expect(wizard.setup.plan.sourceSteps == nil)
     }
 }

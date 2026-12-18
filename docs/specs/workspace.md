@@ -59,4 +59,4 @@ Use Command–8 and Open report, or start the host with `--accuracy-report <path
 
 #### Scenario: return to camera setup
 
-The [recording report](recording-report.md) can prepare a repeat in Record. Keep the original plan in the scenario selector. Pass the selected indices to the recorder only for the repeat. Test: `RecordingReportTests.repeatSelection`.
+The [recording report](recording-report.md) can prepare a repeat in Record. Show the selected step count. Keep the original indices for rehearsal and recording when the operator goes back. Select Use full scenario to remove the filter before editing the plan. Overview and the empty library can resume the [current draft](recording-wizard.md#requirement-keep-one-recording-draft-in-memory). Test: `RecordingReportTests.repeatSelection`.

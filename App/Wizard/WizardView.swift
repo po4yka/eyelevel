@@ -67,7 +67,7 @@ struct WizardView: View {
                 Text(folder.path).textSelection(.enabled).foregroundStyle(.secondary)
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([folder]) }
             }
-            Button("New session", action: wizard.reset)
+            Button("New session") { wizard.newSession() }
         }.padding().frame(maxHeight: .infinity)
     }
 }
@@ -96,12 +96,12 @@ private struct SetupView: View {
             if model.isRunning || model.isChanging { Text("Stop the live stream before preview.") }
         }.formStyle(.grouped)
         HStack {
-            Button("Back", action: wizard.reset)
+            Button("Back", action: wizard.back)
             Spacer()
             Button("Start camera preview", action: wizard.preview).buttonStyle(.borderedProminent)
                 .disabled(
                     model.isRunning || model.isChanging || wizard.setup.root == nil
-                        || !wizard.formats.contains(wizard.setup.format))
+                        || !wizard.formats.contains(wizard.setup.format) || !wizard.setup.validDuration)
         }.padding()
     }
 
@@ -116,6 +116,16 @@ private struct SetupView: View {
             Button("Choose data folder…") { select(folder: true) }
             space
             TextField("Time limit in seconds", text: $wizard.setup.seconds)
+            if !wizard.setup.validDuration {
+                Label(
+                    "Allow time for all steps and breaks. Use a whole number up to 86400.",
+                    systemImage: "exclamationmark.triangle")
+            }
+            if wizard.setup.customSeconds != nil {
+                Button("Use suggested limit (\(wizard.setup.suggestedSeconds) s)") {
+                    wizard.setup.customSeconds = nil
+                }
+            }
             if let bytes = wizard.setup.bytes {
                 LabeledContent(
                     "Required with reserve",
@@ -151,19 +161,23 @@ private struct SetupView: View {
         Section("One camera · 30 fps") {
             Picker("Camera", selection: $wizard.setup.cameraID) {
                 Text("Choose camera").tag("")
+                if !wizard.setup.cameraID.isEmpty, !model.cameras.contains(where: { $0.id == wizard.setup.cameraID }) {
+                    Text("Selected camera unavailable").tag(wizard.setup.cameraID)
+                }
                 ForEach(model.cameras) { Text($0.name).tag($0.id) }
             }.onChange(of: wizard.setup.cameraID) { wizard.setup.format = wizard.defaultFormat }
             if wizard.formats.isEmpty {
                 Text("Select a camera with a supported HD or Full HD format.")
                 Button("Refresh cameras", action: model.refreshCameras)
             } else {
+                if !wizard.formats.contains(wizard.setup.format) {
+                    Text("Select an available format before preview.")
+                }
                 Picker("Format and device index", selection: $wizard.setup.format) {
-                    if wizard.setup.format.isEmpty { Text("Choose format").tag("") }
+                    if !wizard.formats.contains(wizard.setup.format) { Text("Choose format").tag(wizard.setup.format) }
                     ForEach(wizard.formats, id: \.self) { Text($0) }
                 }
             }
-        }.onChange(of: model.cameras) {
-            if !model.cameras.contains(where: { $0.id == wizard.setup.cameraID }) { wizard.setup.cameraID = "" }
         }
     }
 

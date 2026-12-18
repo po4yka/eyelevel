@@ -224,7 +224,8 @@ struct GazeWizardView: View {
     }
 
     private func record(evaluation: Bool, motion: Bool = false) {
-        workspace.wizard.reset()
+        guard workspace.allowNewPlan() else { return }
+        workspace.wizard.newSession()
         workspace.wizard.setup.root = library.root
         workspace.plan = SessionPlan(
             name: motion ? .head : (model.instrument && !evaluation ? .fine : .grid),

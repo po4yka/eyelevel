@@ -40,7 +40,7 @@ struct RecordingResultView: View {
                 openWindow(id: "player")
             }.disabled(!report.intact || workspace.player.scanProgress != nil)
             Spacer()
-            Button("New session", action: workspace.wizard.reset)
+            Button("New session") { workspace.wizard.newSession() }
             if !report.missing.isEmpty {
                 Button(report.usable ? "Repeat missing" : "Repeat session", action: workspace.wizard.repeatMissing)
                     .buttonStyle(.borderedProminent)

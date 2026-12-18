@@ -230,6 +230,7 @@ struct CoverageView: View {
                     name: item.scenario, split: item.split, seed: item.seed, rounds: item.rounds)
             let camera = model.cameras.first { CameraModeKey.key($0.id) == item.camera }
             let wizard = workspace.wizard
+            guard workspace.allowNewPlan() else { return }
             wizard.configure(plan, cameraID: item.camera == nil ? model.cameraID : camera?.id ?? "", next: item)
             if let config = device.configuration, camera != nil {
                 let format = config.mode.split(separator: ",").first.map(String.init) ?? ""
@@ -237,7 +238,7 @@ struct CoverageView: View {
                 wizard.setup.format = wizard.formats.contains(selector) ? selector : ""
                 if config.zoom != "unknown" { wizard.setup.zoom = config.zoom }
             }
-            if !missing { wizard.setup.seconds = String(item.suggestedSeconds) }
+            if !missing { wizard.setup.reportSeconds = item.suggestedSeconds }
             if let root = workspace.library.root { wizard.setup.root = root }
             wizard.problem = "Confirm the report setup, lighting, calibration and day before recording."
             workspace.destination = .record

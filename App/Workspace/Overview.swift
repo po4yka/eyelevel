@@ -61,18 +61,24 @@ struct Overview: View {
     }
 
     private var banner: some View {
+        let resume = workspace.wizard.hasDraft && !workspace.wizard.busy
         let next = workspace.report?.next
         let done = workspace.report != nil && next == nil
         let review = workspace.report != nil && workspace.recommendation == nil
         let name = next?.scenario ?? workspace.plan.name
         return HStack(spacing: 20) {
             VStack(alignment: .leading, spacing: 12) {
-                Text(workspace.report == nil ? "GET STARTED" : done ? "COVERAGE" : "NEXT RECORDING")
-                    .font(.caption.bold()).tracking(1.6).foregroundStyle(.cyan)
-                Text(done ? "Plan complete" : name.title).font(.largeTitle.bold())
-                Text(subtitle).fixedSize(horizontal: false, vertical: true)
-                Button(review ? "Review coverage" : "Prepare session") {
-                    if review { workspace.destination = .coverage } else { workspace.prepare() }
+                Text(
+                    resume
+                        ? "RECORDING DRAFT"
+                        : workspace.report == nil ? "GET STARTED" : done ? "COVERAGE" : "NEXT RECORDING"
+                )
+                .font(.caption.bold()).tracking(1.6).foregroundStyle(.cyan)
+                Text(resume ? workspace.plan.name.title : done ? "Plan complete" : name.title).font(.largeTitle.bold())
+                Text(resume ? "Your setup is available until you quit Eyelevel." : subtitle).fixedSize(
+                    horizontal: false, vertical: true)
+                Button(resume ? "Resume setup" : review ? "Review coverage" : "Prepare session") {
+                    if review && !resume { workspace.destination = .coverage } else { workspace.prepare() }
                 }.buttonStyle(.borderedProminent).controlSize(.large).padding(.top, 6)
             }.foregroundStyle(.white)
             Spacer()

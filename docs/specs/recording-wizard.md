@@ -29,6 +29,20 @@ Open Record with Command–3. Select a scenario, split, seed and rounds. Rehears
 
 Enter lighting and measured distance if known. Under Calibration and geometry, enter the zoom setting for a lens profile. For screen corners, enter nine comma-separated coordinates in mm for the top left, top right and bottom left. Use the [camera metadata contract](recorder.md#format). Reject unsafe paths, invalid metadata, a conflicting split for the local day and insufficient space before camera access. Tests: `WizardTests.sessionHandoff`, `CameraProfileTests.cameraModeBinding`, `RecordingReliabilityTests.reserve`.
 
+## Requirement: keep one recording draft in memory
+
+#### Scenario: go back and resume
+
+Select a camera, format, folder, profile, geometry, conditions and optional sources. Enter 215 seconds. Select Back. Check the sources, time and storage estimate. Continue to camera setup. Open Overview and select Resume setup. Keep the same values and recorder arguments through both paths. Do not apply a new camera default or recommendation on return. If the device or format becomes unavailable, require a valid choice before preview. Test: `RecordingDraftTests.backPreservesDraft` and a manual window check without preview.
+
+#### Scenario: change the plan
+
+Use the time estimate from Coverage for its full plan. When the plan changes, calculate a new estimate. Keep a manual time limit, including incomplete input. Show a warning and disable preview if the limit is invalid. Select Use suggested limit to restore automatic calculation. Calculate storage from the current duration, format and sources. Test: `RecordingDraftTests.durationFollowsPlanUntilEdited`.
+
+#### Scenario: replace or discard a draft
+
+Keep the draft in memory until the operator quits, finishes the recording or discards the draft. Ask before replacing it from Sessions, Coverage or gaze calibration. Keep draft is the default. Discard draft restores the default plan. New session keeps the base plan without repeat indices. Both actions keep the local data folder and clear the other camera setup fields. Start each new recording plan and repeat with display, system audio and microphone off. Tests: `RecordingDraftTests.discardRestoresInitialPlan`, `RecordingDraftTests.backPreservesDraft`, `RecordingDraftTests.repeatKeepsSubsetAndRequiresConsent` and a manual check of both confirmation choices.
+
 ## Requirement: check the image before recording
 
 #### Scenario: inspect the camera
