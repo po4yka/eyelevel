@@ -21,6 +21,9 @@ struct LibrarySession: Identifiable {
     var duration: Double?
     var paused = false
     var verified = false
+    var position: String?
+    var placement: CameraPlacement?
+    var distanceMM: Double?
 
     struct Filter {
         var text = ""
@@ -34,7 +37,8 @@ struct LibrarySession: Identifiable {
             let words = text.split(whereSeparator: \.isWhitespace)
             let matches = sessions.filter { item in
                 let fields = [
-                    item.started, item.split, item.scenario, item.camera, item.lighting, item.id.lastPathComponent,
+                    item.started, item.split, item.scenario, item.camera, item.lighting, item.position ?? "",
+                    item.id.lastPathComponent,
                 ]
                 return (split.isEmpty || item.split == split) && (scenario.isEmpty || item.scenario == scenario)
                     && (camera.isEmpty || item.camera == camera) && (status.isEmpty || item.status.rawValue == status)
@@ -99,7 +103,8 @@ struct SessionDetail {
             lighting: metadata.lighting ?? "", status: status, frames: report?.frames,
             missing: report?.missing.count, bytes: bytes, problem: issue, hasScreen: metadata.screen != nil,
             contribution: CollectionContribution(self), duration: report?.duration,
-            paused: metadata.remainingSeconds != nil && status == .partial)
+            paused: metadata.remainingSeconds != nil && status == .partial, position: metadata.position,
+            placement: metadata.placement, distanceMM: metadata.distanceMM)
     }
 
     static func load(_ folder: URL) throws -> Self {

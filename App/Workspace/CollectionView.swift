@@ -39,7 +39,7 @@ struct CollectionLauncher: View {
                         ? AppText.text("Program complete") : workspace.library.planSummary)
             }
             Button("Recording planner…") { presented = true }
-                .sheet(isPresented: $presented) { CollectionView(workspace: workspace, model: model) }
+                .sheet(isPresented: $presented) { CollectionView(workspace: workspace, model: model).eyelevelWindow() }
         }
     }
 }
@@ -166,6 +166,7 @@ struct CollectionView: View {
                 Text("Choose camera").tag("")
                 ForEach(model.cameras) { Text($0.name).tag(CameraModeKey.key($0.id)) }
             }
+            .onChange(of: profile.camera) { profile.placement = nil }
             Stepper(
                 "Rest reminder and capture pause · \(library.program.breakMinutes) min",
                 value: Binding(
@@ -185,18 +186,24 @@ struct CollectionView: View {
         }
     }
 
+    private var profileSplit: some View {
+        Picker("Split", selection: $profile.split) {
+            ForEach(["train", "validation", "test", "evaluator"], id: \.self) {
+                Text(LocalizedStringKey($0)).tag($0)
+            }
+        }.onChange(of: profile.split) {
+            profile.scenarios = profile.scenarios.filter { $0.splits.contains(profile.split) }
+        }
+    }
     private var editor: some View {
         Section("New conditions") {
             TextField("Lighting", text: $profile.lighting)
             TextField("Camera position", text: $profile.position)
+            PlacementControl(
+                label: $profile.position, placement: $profile.placement, distance: Double(profile.distance),
+                root: library.root, camera: profile.camera)
             Stepper("Eye to screen · \(profile.distance) mm", value: $profile.distance, in: 100...5000, step: 10)
-            Picker("Split", selection: $profile.split) {
-                ForEach(["train", "validation", "test", "evaluator"], id: \.self) {
-                    Text(LocalizedStringKey($0)).tag($0)
-                }
-            }.onChange(of: profile.split) {
-                profile.scenarios = profile.scenarios.filter { $0.splits.contains(profile.split) }
-            }
+            profileSplit
             TextField("Seed", value: $profile.seed, format: .number.grouping(.never))
             ForEach(RecordingScenario.Name.allCases.filter { $0.splits.contains(profile.split) }, id: \.self) { name in
                 Toggle(
@@ -339,62 +346,6 @@ struct RestPanel: View {
             Text("Program complete")
         } else {
             Text("Check the program and today's split before continuing.")
-        }
-    }
-}
-
-private struct ProgramGrid: View {
-    let tasks: [CollectionTask]
-    let profiles: [CollectionProfile]
-    let select: (String) -> Void
-    @State private var pose = ""
-
-    private var scenarios: [RecordingScenario.Name] {
-        RecordingScenario.Name.allCases.filter { name in tasks.contains { $0.name == name } }
-    }
-
-    var body: some View {
-        let poses = Set(tasks.flatMap { $0.steps.map { $0.pose.rawValue } })
-        Picker("Requested head pose", selection: $pose) {
-            Text("All poses").tag("")
-            ForEach(poses.sorted(), id: \.self) { Text(AppText.text($0.capitalized)).tag($0) }
-        }
-        ScrollView(.horizontal) {
-            Grid(alignment: .leading, horizontalSpacing: 9, verticalSpacing: 6) {
-                GridRow {
-                    Text("Light · Position · Distance")
-                    ForEach(scenarios, id: \.self) { name in Text(name.title) }
-                }.bold()
-                ForEach(profiles) { profile in
-                    GridRow {
-                        Text(profile.label + " · " + AppText.text(profile.split))
-                        ForEach(scenarios, id: \.self) { name in
-                            cell(profile, name)
-                        }
-                    }
-                }
-            }.font(.caption).monospacedDigit().padding(.vertical, 6)
-        }.onChange(of: poses) { if !poses.contains(pose) { pose = "" } }
-    }
-
-    @ViewBuilder private func cell(_ profile: CollectionProfile, _ name: RecordingScenario.Name) -> some View {
-        if let item = tasks.first(where: { $0.profile.id == profile.id && $0.name == name }),
-            let count = item.counts(pose: pose)
-        {
-            Button {
-                select(item.id)
-            } label: {
-                Text("\(count.done) / \(count.total)").frame(maxWidth: .infinity).padding(5)
-                    .background(
-                        count.done == count.total
-                            ? Color.green.opacity(0.20)
-                            : count.done == 0 ? Color.secondary.opacity(0.09) : Color.orange.opacity(0.22),
-                        in: RoundedRectangle(cornerRadius: 5)
-                    )
-            }.buttonStyle(.plain).help("Open in planner")
-                .accessibilityLabel("\(profile.label), \(name.title), \(count.done) of \(count.total) accepted")
-        } else {
-            Text("—").accessibilityLabel("Not scheduled")
         }
     }
 }

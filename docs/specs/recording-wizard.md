@@ -57,7 +57,7 @@ Use Guides to show or hide the overlay on the unmirrored image. Show the planned
 
 #### Scenario: return to the same position after a break
 
-Select Remember position when the camera checks pass, the face is inside the frame and the stability indicator is full. Check continuous stability of the face center, size and available head angles against the start of the hold. Reset the hold after motion, a gap, a missing face or a failed check. Use the observed face rectangle, eye centers and head angles as a reference. Draw the reference eye centers as white rings. Keep one reference in memory until replacement, reset or quit. Apply it only for the same folder, profile, camera, format, zoom, lighting, placement and distance. Allow a different scenario with that setup. Do not store images, write a reference file or change the calibration. Tests: `PositionGuideTests.requireContinuousHold`, `PositionGuideTests.angledSetup` and `PositionGuideTests.guidanceIsSeparateFromConsent`. Manual check with permission: save a side view, stop preview, return with the same setup and check the overlay. Change the camera or position and check that the default outline returns.
+Select Remember position when the camera checks pass, the face is inside the frame and the stability indicator is full. Check continuous stability of the face center, size and available head angles against the start of the hold. Reset the hold after motion, a gap, a missing face or a failed check. Use the observed face rectangle, eye centers and head angles as a reference. Draw the reference eye centers as white rings. Keep one reference per setup in memory until replacement, reset or quit. After 100 setups, discard the oldest reference. Apply it only for the same folder, profile, camera, format, zoom, lighting, placement and distance. Allow a different scenario with that setup. Do not store images, write a reference file or change the calibration. Tests: `PositionGuideTests.requireContinuousHold`, `PositionGuideTests.angledSetup` and `PositionGuideTests.guidanceIsSeparateFromConsent`. Manual check with permission: save a side view, stop preview, return with the same setup and check the overlay. Change the camera or position and check that the default outline returns.
 
 #### Scenario: cancel or start
 
@@ -80,3 +80,7 @@ Apply the [catalog publication rule](fixations.md#requirement-check-catalog-publ
 #### Scenario: change the display of a draft
 
 In the [window test](workspace.md#scenario-change-the-language-during-setup), change the language and return to the draft. Show the selected step, camera checks and instructions in that language. Keep the setup values and the original split. Pass the language to the recorder even when image checks are off. See `InterfaceTests.translatedGuidance`.
+
+#### Scenario: change camera placement
+
+Open [Camera placement](camera-placement.md) in Session conditions. Apply a preset and return from Back. Check the offsets and angles. A change to the placement clears previous screen corners. Selecting another camera clears the spatial values. A program locks its placement. In preview use the default front angle check only for a centered and level spatial profile. Keep separate in-memory references when the operator moves between profiles. Test: `CameraPlacementTests.validatePlacement` and the manual wizard check in both languages.

@@ -67,3 +67,7 @@ For a ring task, select a pose and task when applicable. The grid shows target c
 #### Scenario: prepare a recording from a gap
 
 Use the action for the selected setup and goal. Check availability on the report date. Prepare the full suggested plan or match incomplete cells to the task, pose and coordinates in the suggested sequence. Reserve one visit per remaining distinct day. If the cell already has a visit on the report date, omit it from the repeat unless more visits are necessary after this reservation. Use only useful cells for the repeat order and round count. Disable preparation when the report date has passed or the split or goal is unavailable today. Tests: `test_mixed_day_quota`, `CoverageTests.mixedDayQuota`. Preserve original step indices. Confirm replacement of an existing [recording draft](recording-wizard.md#requirement-keep-one-recording-draft-in-memory). The wizard requires preview and confirmation. A recording does not update the imported report. Tests: `CoverageTests.allScenarios`, `WorkspaceTests.coverageImport`.
+
+#### Scenario: separate camera placements
+
+Include the [camera placement](camera-placement.md), its source and the recorded eye-to-screen distance in the setup key. Return the values in the full report. Restore them for the selected camera when the operator prepares a recommendation. Reject invalid geometry. Regenerate coverage reports to obtain the new keys. Tests: `test_spatial_profiles` and `WorkspaceTests.spatialCoverage`.

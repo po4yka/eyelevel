@@ -118,6 +118,8 @@ struct CoverageSetup: Decodable {
     struct Configuration: Decodable {
         let mode, zoom: String
         let position: String?
+        let placement: CameraPlacement?
+        let distanceMm: Double?
         let calibrated, screenMeasured: Bool
     }
 
@@ -182,7 +184,10 @@ struct SessionReport: Decodable {
         var covered = 0
         var expected = [CoverageKey: CoverageGroup]()
         for device in setups {
-            guard !device.groups.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
+            guard (device.configuration?.distanceMm ?? 1) > 0,
+                device.configuration?.placement?.valid(for: device.configuration?.position) != false,
+                !device.groups.isEmpty
+            else { throw CocoaError(.fileReadCorruptFile) }
             for group in device.groups {
                 try group.validate()
                 let key = device.key(group)

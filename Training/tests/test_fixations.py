@@ -69,3 +69,19 @@ def test_independent_sessions():
         Dataset(
             [train, replace(evaluation, stream=replace(evaluation.stream, day=train.stream.day))]
         )
+
+
+def test_camera_placement_binding():
+    pose = {"source": "measured", "x": 20, "y": 0, "z": 2, "yaw": -5, "pitch": 0, "roll": 1}
+    metadata = {"position": "side", "placement": pose}
+    train = replace(source(), metadata=metadata)
+    evaluation = replace(source(2, "evaluator"), metadata=metadata)
+    assert partition(Dataset([train, evaluation])) == ((train,), (evaluation,))
+    for different in (
+        {"position": "side"},
+        {**metadata, "position": "other"},
+        {**metadata, "placement": {**pose, "roll": 2}},
+        {**metadata, "placement": {**pose, "source": "planned"}},
+    ):
+        with pytest.raises(ValueError, match="arrangement mismatch"):
+            partition(Dataset([train, replace(evaluation, metadata=different)]))

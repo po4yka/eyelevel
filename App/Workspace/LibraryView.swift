@@ -127,7 +127,9 @@ struct LibraryRow: View {
                 )
                 .bold().lineLimit(1)
                 Text(
-                    [row.started, row.split, row.lighting, String(row.camera.prefix(8))].filter { !$0.isEmpty }.joined(
+                    [row.started, row.split, row.position ?? "", row.lighting, String(row.camera.prefix(8))].filter {
+                        !$0.isEmpty
+                    }.joined(
                         separator: " · ")
                 )
                 .foregroundStyle(.secondary).lineLimit(1)

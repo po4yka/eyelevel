@@ -6,6 +6,7 @@ final class RecordingWizard {
     enum Stage { case scenario, setup, preview, stopping, recording, finished }
     private(set) var stage = Stage.scenario
     var setup = RecordingSetup(plan: SessionPlan(), cameraID: "", format: "")
+    var evaluationSetup: LibrarySession?
     private enum Draft { case empty, scenario, configured }
     private var draft = Draft.empty
     var hasDraft: Bool { draft != .empty }
@@ -17,17 +18,19 @@ final class RecordingWizard {
         if draft == .empty { draft = .scenario }
     }
     private(set) var frame: PreviewFrame?
-    private var framing: (PositionGuide.Setup, PositionGuide.Reference)?
+    private var framing: [(PositionGuide.Setup, PositionGuide.Reference)] = []
     var reference: PositionGuide.Reference? {
-        framing?.0 == PositionGuide.Setup(setup) ? framing?.1 : nil
+        framing.first { $0.0 == PositionGuide.Setup(setup) }?.1
     }
 
     func pinPosition() {
         guard stage == .preview, let sample = frame?.positionReference(at: hostSeconds()) else { return }
-        framing = (PositionGuide.Setup(setup), sample)
+        clearPosition()
+        if framing.count == 100 { framing.removeFirst() }
+        framing.append((PositionGuide.Setup(setup), sample))
     }
 
-    func clearPosition() { framing = nil }
+    func clearPosition() { framing.removeAll { $0.0 == PositionGuide.Setup(setup) } }
 
     private(set) var folder: URL?
     private(set) var saved = false
@@ -101,6 +104,7 @@ final class RecordingWizard {
     }
 
     private func clearResult() {
+        evaluationSetup = nil
         problem = nil
         restStarted = nil
         eyesTired = false
@@ -116,26 +120,6 @@ final class RecordingWizard {
         clearResult()
         draft = .configured
         stage = .setup
-    }
-
-    func prepareCollection(_ item: CollectionTask, root: URL, cameraID: String, minutes: Int) {
-        guard !busy, !item.remaining.isEmpty, CameraModeKey.key(cameraID) == item.profile.camera else { return }
-        let profile = item.profile
-        configure(item.recordingPlan, cameraID: cameraID, next: nil)
-        setup.root = root
-        setup.collectionID = profile.id
-        setup.lighting = profile.lighting
-        setup.position = profile.position
-        setup.distance = String(profile.distance)
-        setup.breakMinutes = minutes
-        setup.customSeconds = item.remainingSeconds.map { String($0) }
-        if let prior = item.prior {
-            setup.format = formats.contains(prior.format) ? prior.format : ""
-            setup.zoom = prior.zoom == "unknown" ? "" : prior.zoom
-            setup.corners = prior.corners?.map { String($0) }.joined(separator: ",") ?? ""
-            setup.requiredLens = prior.lens
-        }
-        problem = "Confirm camera placement and lighting. Check calibration and screen geometry before preview."
     }
 
     func preview() {
@@ -270,6 +254,40 @@ final class RecordingWizard {
         restStarted = Date()
         draft = .empty
         stage = .finished
+    }
+
+}
+
+extension RecordingWizard {
+    func restoreCoverage(_ config: CoverageSetup.Configuration) {
+        setup.position = config.position ?? ""
+        setup.placement = config.placement
+        setup.distance = config.distanceMm.map { String($0) } ?? ""
+        let format = config.mode.split(separator: ",").first.map(String.init) ?? ""
+        let selector = format.replacingOccurrences(of: "active ", with: "")
+        setup.format = formats.contains(selector) ? selector : ""
+        if config.zoom != "unknown" { setup.zoom = config.zoom }
+    }
+
+    func prepareCollection(_ item: CollectionTask, root: URL, cameraID: String, minutes: Int) {
+        guard !busy, !item.remaining.isEmpty, CameraModeKey.key(cameraID) == item.profile.camera else { return }
+        let profile = item.profile
+        configure(item.recordingPlan, cameraID: cameraID, next: nil)
+        setup.root = root
+        setup.collectionID = profile.id
+        setup.lighting = profile.lighting
+        setup.position = profile.position
+        setup.placement = profile.placement
+        setup.distance = String(profile.distance)
+        setup.breakMinutes = minutes
+        setup.customSeconds = item.remainingSeconds.map { String($0) }
+        if let prior = item.prior {
+            setup.format = formats.contains(prior.format) ? prior.format : ""
+            setup.zoom = prior.zoom == "unknown" ? "" : prior.zoom
+            setup.corners = prior.corners?.map { String($0) }.joined(separator: ",") ?? ""
+            setup.requiredLens = prior.lens
+        }
+        problem = "Confirm camera placement and lighting. Check calibration and screen geometry before preview."
     }
 
 }

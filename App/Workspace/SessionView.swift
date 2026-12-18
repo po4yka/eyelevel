@@ -85,6 +85,7 @@ struct SessionView: View {
             LabeledContent("Camera key", value: meta.mode.cameraKey).lineLimit(1).truncationMode(.middle)
             LabeledContent("Format", value: "\(meta.mode.width) × \(meta.mode.height) · \(meta.mode.configuration)")
             LabeledContent("Rate", value: meta.presentationFPS.map { String(format: "%.2f fps", $0) } ?? "Not measured")
+            if let placement = meta.placement { PlacementSummary(placement: placement) }
             LabeledContent("Camera position", value: meta.position ?? "Unknown")
             LabeledContent("Lighting", value: meta.lighting ?? "Unknown")
             LabeledContent("Distance", value: meta.distanceMM.map { "\($0) mm" } ?? "Unknown")
@@ -155,6 +156,7 @@ struct SessionView: View {
             wizard.setup.customSeconds = item.metadata.remainingSeconds.map { String($0) }
         }
         wizard.setup.position = item.metadata.position ?? ""
+        wizard.setup.placement = camera == nil ? nil : item.metadata.placement
         wizard.setup.collectionID = camera == nil ? nil : item.metadata.collectionID
         wizard.setup.lighting = item.metadata.lighting ?? ""
         wizard.setup.distance = item.metadata.distanceMM.map { String($0) } ?? ""

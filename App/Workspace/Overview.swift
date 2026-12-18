@@ -54,7 +54,7 @@ struct Overview: View {
                 shortcuts
             }.padding(22).frame(maxWidth: 1040, alignment: .leading).frame(maxWidth: .infinity)
         }
-        .sheet(isPresented: $program) { CollectionView(workspace: workspace, model: model) }
+        .sheet(isPresented: $program) { CollectionView(workspace: workspace, model: model).eyelevelWindow() }
         .onChange(of: library.root) {
             selected = nil
             month = Date()

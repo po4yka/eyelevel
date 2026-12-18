@@ -30,12 +30,30 @@ struct RecordPlan: View {
             }
             Spacer()
             Button("Continue to camera setup") {
-                let next = workspace.recommendation
-                let camera = model.cameras.first { CameraModeKey.key($0.id) == next?.camera }
-                workspace.wizard.continueSetup(cameraID: camera?.id ?? model.cameraID, next: next)
+                continueSetup()
             }.buttonStyle(.borderedProminent).keyboardShortcut(.return, modifiers: .command).disabled(
                 workspace.rehearsing)
         }.padding()
+    }
+
+    private func continueSetup() {
+        let wizard = workspace.wizard
+        let fit = workspace.plan.split == "evaluator" ? wizard.evaluationSetup : nil
+        let next = fit == nil ? workspace.recommendation : nil
+        let camera = model.cameras.first { CameraModeKey.key($0.id) == (fit?.camera ?? next?.camera) }
+        let restore = !wizard.hasConfiguration
+        wizard.continueSetup(cameraID: camera?.id ?? (fit == nil ? model.cameraID : ""), next: next)
+        if restore, wizard.setup.root == nil { wizard.setup.root = workspace.library.root }
+        guard restore, camera != nil else { return }
+        if let fit {
+            wizard.setup.position = fit.position ?? ""
+            wizard.setup.placement = fit.placement
+            wizard.setup.distance = fit.distanceMM.map { String($0) } ?? ""
+        } else if next?.scenario == workspace.plan.name, let key = next?.setup,
+            let config = workspace.report?.setups.first(where: { $0.setup == key })?.configuration
+        {
+            wizard.restoreCoverage(config)
+        }
     }
 
     private var draftSummary: some View {
@@ -43,6 +61,7 @@ struct RecordPlan: View {
         let extra =
             (setup.recordScreen ? [AppText.text("Main display")] : []) + setup.sources.map { AppText.text($0.title) }
         return Section("Current setup") {
+            if let placement = setup.placement { PlacementSummary(placement: placement) }
             LabeledContent(
                 "Camera",
                 value: model.cameras.first { $0.id == setup.cameraID }?.name ?? AppText.text("Select a camera"))

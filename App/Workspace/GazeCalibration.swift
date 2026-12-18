@@ -73,6 +73,7 @@ extension LibrarySession {
 
     func canEvaluate(_ fit: Self) -> Bool {
         status != .invalid && split == "evaluator" && day != fit.day && camera == fit.camera && id != fit.id
+            && position == fit.position && placement == fit.placement
     }
 
     var catalog: URL { id.appendingPathComponent("catalog.json") }

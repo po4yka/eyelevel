@@ -88,3 +88,7 @@ In the manual window test, prepare a single-camera draft. Select Russian and dar
 #### Scenario: check the two language tables
 
 `InterfaceTests.matchingCatalogs` compares all keys and format arguments. Each translation must contain text. `InterfaceTests.translatedGuidance` checks the navigation labels, task instructions and recording process language.
+
+#### Scenario: restore a placement from coverage
+
+Open a full report. Prepare a recommended session with the original camera. Restore the [camera placement](camera-placement.md), format, zoom and distance. Keep an existing draft intact when returning to setup. Test: `WorkspaceTests.spatialCoverage` and the manual draft check in [Recording wizard](recording-wizard.md).

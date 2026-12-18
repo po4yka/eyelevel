@@ -118,12 +118,33 @@ struct CollectionProgramTests {
         #expect(CollectionProgram.next(in: tasks, split: "train")?.id == tasks[0].id)
     }
 
+    @Test func placementRoundTrip() throws {
+        let root = try localRoot()
+        defer { try? FileManager.default.removeItem(at: root.deletingLastPathComponent()) }
+        var profile = CollectionProfile(camera: CameraModeKey.key(selector), scenarios: [.pilot])
+        let left = try #require(CameraPlacement.Preset.left.placement(at: 600))
+        profile.placement = left
+        let program = CollectionProgram(profiles: [profile])
+        try program.save(root, replacing: .init())
+        try segment(root, profile: profile, index: 0)
+        profile.placement = CameraPlacement.Preset.right.placement(at: 600)
+        try segment(root, profile: profile, index: 1)
+        let rows = try LibrarySession.scan(root)
+        let tasks = try CollectionProgram.load(root).tasks(rows)
+        #expect(tasks[0].completed == 1 && !tasks[0].remaining.contains(0))
+        #expect(tasks[0].remaining.contains(1))
+        #expect(try CollectionProgram(profiles: [profile]).tasks(rows)[0].remaining.contains(0))
+        profile.placement = nil
+        #expect(try CollectionProgram(profiles: [profile]).tasks(rows)[0].completed == 0)
+    }
+
     private func segment(_ root: URL, profile: CollectionProfile, index: Int, mode: String = "hd") throws {
         var setup = RecordingSetup(
             plan: SessionPlan(name: .pilot, sourceSteps: [index]), cameraID: selector,
             format: "1280x720:1", root: root, customSeconds: "60")
         setup.lighting = profile.lighting
         setup.position = profile.position
+        setup.placement = profile.placement
         setup.distance = String(profile.distance)
         setup.collectionID = profile.id
         let folder = try setup.prepareFolder()

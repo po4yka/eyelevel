@@ -50,6 +50,25 @@ def metadata_bytes(directory: Path) -> bytes:
     return raw
 
 
+def validate_placement(metadata: Record) -> None:
+    if "placement" not in metadata:
+        return
+    pose = metadata["placement"]
+    label = metadata.get("position")
+    if (
+        not isinstance(label, str)
+        or not label.strip()
+        or label.startswith("--")
+        or len(label.encode()) > 128
+        or not isinstance(pose, dict)
+        or pose.get("source") not in ("planned", "measured")
+        or any(abs(number(pose.get(k))) > 5000 for k in ("x", "y", "z"))
+        or any(abs(number(pose.get(k))) >= 90 for k in ("yaw", "pitch"))
+        or abs(number(pose.get("roll"))) > 180
+    ):
+        raise ValueError("invalid camera placement")
+
+
 def validate_metadata(raw: bytes, end: Record, first: Record) -> Record:
     value = json.loads(raw, object_pairs_hook=_unique)
     mode = value["mode"]
@@ -75,6 +94,7 @@ def validate_metadata(raw: bytes, end: Record, first: Record) -> Record:
         position = value["position"]
         if not isinstance(position, str) or not position.strip() or len(position.encode()) > 128:
             raise ValueError("invalid camera position")
+    validate_placement(value)
     if "screenCornersMM" in value:
         screen_point(value["screenCornersMM"], 0, 0)
     if "profile" in value:

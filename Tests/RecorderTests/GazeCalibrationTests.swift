@@ -27,6 +27,21 @@ struct GazeCalibrationTests {
         #expect(!invalid.canFit(instrument: false))
     }
 
+    @Test func placementCompatibility() {
+        var fit = row("train", 1)
+        var check = row("evaluator", 2)
+        fit.position = "side"
+        check.position = fit.position
+        fit.placement = CameraPlacement.Preset.left.placement(at: 600)
+        #expect(!check.canEvaluate(fit))
+        check.placement = CameraPlacement.Preset.right.placement(at: 600)
+        #expect(!check.canEvaluate(fit))
+        check.placement = fit.placement
+        #expect(check.canEvaluate(fit))
+        check.position = "other"
+        #expect(!check.canEvaluate(fit))
+    }
+
     @MainActor @Test func refreshSelection() {
         let fit = row("train", 1)
         let check = row("evaluator", 2)

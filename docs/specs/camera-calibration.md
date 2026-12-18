@@ -2,7 +2,7 @@
 
 ## Intent
 
-The optional camera position label in [recording metadata](recorder.md) describes the placement. A label cannot supply a lens profile or measured screen corners. Check both after a move.
+A [camera placement](camera-placement.md) records the location and orientation separately from lens calibration. The optional camera position label in [recording metadata](recorder.md) describes the placement. A label cannot supply a lens profile or measured screen corners. Check both after a move.
 
 Measure one lens in the pixel grid of one [recorded camera mode](recorder.md#format). Use the same profile in the player and in Training. Keep recordings, marks and profiles under local `data/`.
 

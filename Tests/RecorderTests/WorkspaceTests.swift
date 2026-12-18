@@ -51,6 +51,33 @@ struct WorkspaceTests {
             """
     }
 
+    @Test func spatialCoverage() async throws {
+        let setup = """
+            "setup":"desk","camera":"key","position":"top","distance_mm":620,"mode":"hd","zoom":"fixed",
+            "calibrated":false,"screen_measured":false,
+            "placement":{"source":"measured","x":0,"y":160,"z":12,"yaw":0,"pitch":-15,"roll":1},
+            """
+        let json = try coverageDocument()
+            .replacingOccurrences(of: #""groups":["#, with: setup + #""groups":["#)
+            .replacingOccurrences(of: #""seed":2"#, with: #""setup":"desk","camera":"key","seed":2"#)
+        guard case .coverage(let report) = try await read(json) else {
+            Issue.record("Expected coverage")
+            return
+        }
+        let config = try #require(report.setups.first?.configuration)
+        #expect(config.placement?.source == .measured)
+        #expect(config.distanceMm == 620 && config.placement?.pitch == -15)
+        await MainActor.run {
+            let wizard = RecordingWizard()
+            wizard.restoreCoverage(config)
+            #expect(wizard.setup.placement == config.placement && wizard.setup.position == "top")
+            #expect(wizard.setup.zoom == "fixed" && wizard.setup.distance == "620.0")
+        }
+        await #expect(throws: (any Error).self) {
+            try await read(json.replacingOccurrences(of: #""pitch":-15"#, with: #""pitch":91"#))
+        }
+    }
+
     @Test func coverageImport() async throws {
         let json = try coverageDocument()
         guard case .coverage(let report) = try await read(json) else {

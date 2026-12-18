@@ -1,10 +1,11 @@
 import Foundation
 
-/// One condition describes a physical arrangement. The position is an operator label, not a measured angle.
+/// A position label and an optional operator-supplied spatial profile.
 struct CollectionProfile: Codable, Identifiable, Equatable {
     var id = UUID()
     var lighting = "day"
     var position = "front"
+    var placement: CameraPlacement?
     var distance = 600
     var camera = ""
     var split = "train"
@@ -17,10 +18,11 @@ struct CollectionProfile: Codable, Identifiable, Equatable {
 
     var valid: Bool {
         let labels = [lighting, position]
-        return labels.allSatisfy {
-            !$0.isEmpty && $0.utf8.count <= 128 && !$0.hasPrefix("--")
-                && $0 == $0.trimmingCharacters(in: .whitespacesAndNewlines)
-        } && distance > 0 && camera.count == 64 && camera.allSatisfy(\.isHexDigit)
+        return placement?.valid(for: position) != false
+            && labels.allSatisfy {
+                !$0.isEmpty && $0.utf8.count <= 128 && !$0.hasPrefix("--")
+                    && $0 == $0.trimmingCharacters(in: .whitespacesAndNewlines)
+            } && distance > 0 && camera.count == 64 && camera.allSatisfy(\.isHexDigit)
             && !scenarios.isEmpty && Set(scenarios).count == scenarios.count
             && scenarios.allSatisfy { $0.splits.contains(split) }
     }
@@ -39,6 +41,7 @@ struct CollectionProfile: Codable, Identifiable, Equatable {
 
 /// Compare settings without keeping calibration files or image data in the library index.
 struct CollectionGeometry: Encodable {
+    let placement: CameraPlacement?
     let mode: CameraModeKey
     let lens: String?
     let corners: [Double]?
@@ -47,6 +50,7 @@ struct CollectionGeometry: Encodable {
 
     init(_ item: SessionDetail) {
         let display = item.display
+        placement = item.metadata.placement
         mode = item.metadata.mode
         lens = item.metadata.profile.map(LensProfile.digest)
         corners = item.metadata.screenCornersMM
@@ -65,6 +69,7 @@ struct CollectionGeometry: Encodable {
 }
 
 struct CollectionContribution: Sendable {
+    let placement: CameraPlacement?
     let geometry: Data
     let format: String
     let zoom: String
@@ -97,6 +102,7 @@ struct CollectionContribution: Sendable {
         lens = geometry.lens
         self.id = id
         self.position = position
+        placement = meta.placement
         self.lighting = lighting
         self.distance = distance
         camera = meta.mode.cameraKey
@@ -111,7 +117,7 @@ struct CollectionContribution: Sendable {
     func matches(_ profile: CollectionProfile, name: RecordingScenario.Name) -> Bool {
         id == profile.id && name == scenario && seed == profile.seed && split == profile.split
             && camera == profile.camera && position == profile.position && lighting == profile.lighting
-            && distance == Double(profile.distance)
+            && placement == profile.placement && distance == Double(profile.distance)
     }
 }
 

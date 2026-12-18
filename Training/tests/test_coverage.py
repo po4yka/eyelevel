@@ -258,3 +258,20 @@ def test_collection_positions_and_lights(tmp_path: Path):
         for group in setup["groups"]:
             assert group["covered_cells"] == 4
             assert all(c["visits"] <= 1 for c in group["cells"])
+
+
+def test_spatial_profiles(tmp_path: Path):
+    source = check_session(guided(tmp_path, "head", selection=[0, 9, 18, 27]))
+    pose = {"source": "planned", "x": 161, "y": 0, "z": 0, "yaw": -15, "pitch": 0, "roll": 0}
+    scans = []
+    for placement in (pose, {**pose, "yaw": -10}, {**pose, "source": "measured"}):
+        metadata = {**(source.metadata or {}), "position": "side", "placement": placement}
+        scans.append(scan(replace(source, metadata=metadata), Policy()))
+    farther = {**(source.metadata or {}), "position": "side", "placement": pose, "distanceMM": 800}
+    scans.append(scan(replace(source, metadata=farther), Policy()))
+    result = plan(scans, [Goal("train", "head")], [], [])
+    assert len(result["setups"]) == 4
+    assert any(item["distance_mm"] == 800 for item in result["setups"])
+    assert all(item["placement"]["x"] == 161 for item in result["setups"])
+    assert all(not item["screen_measured"] for item in result["setups"])
+    assert result["next"]["placement"]["source"] in ("planned", "measured")

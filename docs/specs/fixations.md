@@ -131,3 +131,7 @@ The command and the [recording wizard](recording-wizard.md) take the same exclus
 ### Scenario: Detect an initial timing gap
 
 In `test_first_interval_gap`, a session has a camera gap before the reader can estimate the cadence. Reject a capture with a recorded gap or mode change even if the device reports no dropped frames. Apply the same [measured distance check](tracker-evaluation.md#requirement-check-the-measured-viewing-distance) to the single-session score and the multi-session evaluation.
+
+#### Scenario: compare the camera setup
+
+In `test_camera_placement_binding`, require the same position label and [camera placement](camera-placement.md) across calibration and evaluation. Do not substitute a planned placement for a measured one.

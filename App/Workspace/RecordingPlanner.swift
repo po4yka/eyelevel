@@ -187,6 +187,7 @@ extension RecordingPlanner {
         return VStack(alignment: .leading, spacing: 8) {
             Text(task.name.title).font(.headline)
             Text(task.profile.label).font(.callout)
+            if let placement = task.profile.placement { PlacementSummary(placement: placement) }
             Text(
                 "\(camera?.name ?? String(task.profile.camera.prefix(10))) · \(task.profile.split) · Seed \(task.profile.seed)"
             )

@@ -6,6 +6,8 @@ Eyelevel is a personal macOS application that redirects the gaze of one person i
 
 In **Settings → Appearance and language**, select English or Russian and a light or dark appearance. Both settings follow macOS until you change them. Eyelevel saves the choices on this Mac.
 
+In **Record → Camera → Session conditions**, use [Camera placement](docs/specs/camera-placement.md) to select an angle or enter measured offsets and angles. Select a camera and a local data folder to save reusable placements.
+
 Start Eyelevel without arguments to open the [main window](docs/specs/workspace.md). The [recording dashboard](docs/specs/workspace.md#requirement-show-the-personal-recording-dashboard) shows program progress, activity by day, recording time and storage estimates. Select Continue program to prepare the next unfinished task. Use the sidebar or the Navigate menu to control the stream, prepare a recording and review local reports. Open the [session library](docs/specs/session-library.md) with Command–4. Choose the data folder to search, verify or repeat a recording.
 
 Select **Detectors → Compare detectors** to [compare eye positions](docs/specs/player.md#requirement-compare-eye-detectors-on-one-source-frame) and scan a range for missing measurements.

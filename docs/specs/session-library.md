@@ -46,3 +46,7 @@ Before either repeat, confirm replacement of an existing [recording draft](recor
 #### Scenario: check a modified report
 
 `WizardTests.sessionHandoff` changes the outcome and eligible frame count of a visit without changing the stream or its duration. Verify must reject the changed report and any unreadable report. If the report is absent, verify the stream and show the current session without report actions. Refresh the details and library row from the checked files on success.
+
+#### Scenario: review a camera placement
+
+Search for a camera position label. Inspect the saved [camera placement](camera-placement.md) and its source in Capture conditions. Repeat the recording with the same device to restore the values. Do not apply the coordinates to a substitute device. Test: `CollectionProgramTests.placementRoundTrip` and the manual session repeat check.

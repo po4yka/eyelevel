@@ -99,16 +99,9 @@ private struct SetupView: View {
                 Text("Select the original lens profile under Calibration and geometry to resume.")
             }
             camera
+            conditions
             audio
             storage
-            Section("Session conditions") {
-                Group {
-                    TextField("Camera position", text: $wizard.setup.position, prompt: Text("Front, above, left…"))
-                    TextField("Lighting", text: $wizard.setup.lighting, prompt: Text("Optional"))
-                    TextField("Distance in mm", text: $wizard.setup.distance, prompt: Text("Measured, optional"))
-                }.disabled(wizard.setup.collectionID != nil)
-                calibration
-            }
             if model.isRunning || model.isChanging { Text("Stop the live stream before preview.") }
         }.formStyle(.grouped)
         HStack {
@@ -117,10 +110,28 @@ private struct SetupView: View {
             Button("Start camera preview", action: wizard.preview).buttonStyle(.borderedProminent)
                 .disabled(
                     model.isRunning || model.isChanging || wizard.setup.root == nil
-                        || !wizard.formats.contains(wizard.setup.format) || !wizard.setup.validDuration)
+                        || !wizard.formats.contains(wizard.setup.format) || !wizard.setup.validDuration
+                        || wizard.setup.placement?.valid(for: wizard.setup.position) == false)
         }.padding()
     }
 
+    private var conditions: some View {
+        Section("Session conditions") {
+            Group {
+                TextField("Camera position", text: $wizard.setup.position, prompt: Text("Front, above, left…"))
+                TextField("Lighting", text: $wizard.setup.lighting, prompt: Text("Optional"))
+                TextField("Distance in mm", text: $wizard.setup.distance, prompt: Text("Measured, optional"))
+            }.disabled(wizard.setup.collectionID != nil)
+            PlacementControl(
+                label: $wizard.setup.position, placement: $wizard.setup.placement,
+                distance: Double(wizard.setup.distance), root: wizard.setup.root,
+                camera: wizard.setup.cameraID.isEmpty ? "" : CameraModeKey.key(wizard.setup.cameraID),
+                locked: wizard.setup.collectionID != nil
+            )
+            .onChange(of: wizard.setup.placement) { wizard.setup.corners = "" }
+            calibration
+        }
+    }
     @ViewBuilder private var restSettings: some View {
         TimelineView(.periodic(from: .now, by: 1)) { _ in
             let budget = wizard.restBudget(minutes: wizard.setup.breakMinutes, now: hostSeconds())
@@ -201,7 +212,11 @@ private struct SetupView: View {
                 ForEach(model.cameras) { Text($0.name).tag($0.id) }
             }.disabled(wizard.setup.collectionID != nil && !wizard.setup.cameraID.isEmpty).onChange(
                 of: wizard.setup.cameraID
-            ) { wizard.setup.format = wizard.defaultFormat }
+            ) {
+                wizard.setup.format = wizard.defaultFormat
+                wizard.setup.placement = nil
+                wizard.setup.corners = ""
+            }
             if wizard.formats.isEmpty {
                 Text("Select a camera with a supported HD or Full HD format.")
                 Button("Refresh cameras", action: model.refreshCameras)

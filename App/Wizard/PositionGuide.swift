@@ -44,6 +44,7 @@ struct PositionGuide: Sendable {
 
     struct Setup: Equatable {
         let camera, format, zoom, position, distance, light: String
+        let placement: CameraPlacement?
         let profile: UUID?
         let root: URL?
 
@@ -52,6 +53,7 @@ struct PositionGuide: Sendable {
             format = setup.format
             zoom = setup.zoom
             position = setup.position
+            placement = setup.placement
             distance = setup.distance
             light = setup.lighting
             profile = setup.collectionID

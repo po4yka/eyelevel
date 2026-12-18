@@ -197,7 +197,7 @@ struct GazeWizardView: View {
     }
 
     private func label(_ row: LibrarySession) -> String {
-        "\(row.started) · \(row.scenario) · \(row.camera.prefix(8)) · \(row.id.lastPathComponent)"
+        "\(row.started) · \(row.scenario) · \(row.position ?? "—") · \(row.camera.prefix(8)) · \(row.id.lastPathComponent)"
     }
 
     private func run() {
@@ -228,6 +228,7 @@ struct GazeWizardView: View {
         guard workspace.allowNewPlan() else { return }
         workspace.wizard.newSession()
         workspace.wizard.setup.root = library.root
+        if evaluation { workspace.wizard.evaluationSetup = fit }
         workspace.plan = SessionPlan(
             name: motion ? .head : (model.instrument && !evaluation ? .fine : .grid),
             split: evaluation || model.instrument ? "evaluator" : "train")

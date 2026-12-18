@@ -59,3 +59,7 @@ uv run --locked python -m eyelevel_data.tracker_eval gaze "$TRAIN" "$EVAL" --hos
 ### Scenario: Another valid profile replaces the selected file
 
 Keep the SHA-256 of the selected file. Check it when preparing the command and pass it to `gaze` with `--expected-hash`. Check the hash on the exact bytes that the evaluator decodes before reading evaluation frames. A different valid map for the same recording requires a new selection. `WizardTests.sessionHandoff` checks the command and replacement before launch. `test_frozen_profile` checks replacement during handoff. `test_profile_cli` checks the command with the original file.
+
+#### Scenario: reject a different camera placement
+
+Filter the evaluation list by position label and [camera placement](camera-placement.md). Restore these values when preparing the evaluation on the same camera. The independent reader must also reject a missing or different placement. Tests: `GazeCalibrationTests.placementCompatibility` and `test_camera_placement_binding`.

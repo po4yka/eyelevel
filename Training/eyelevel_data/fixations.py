@@ -36,7 +36,9 @@ def _sessions(data: Dataset, split: str) -> tuple[Source, ...]:
 def _check_profiles(sources: tuple[Source, ...]) -> None:
     def signature(s: Source):
         m = s.metadata or {}
-        return m.get("mode"), m.get("profile"), m.get("screenCornersMM")
+        return tuple(
+            m.get(k) for k in ("mode", "profile", "screenCornersMM", "position", "placement")
+        )
 
     if any(signature(s) != signature(sources[0]) for s in sources):
         raise ValueError("camera mode, profile or display arrangement mismatch")

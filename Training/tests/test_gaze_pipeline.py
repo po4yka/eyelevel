@@ -353,3 +353,15 @@ def test_competing_splits(tmp_path: Path):
         results = list(pool.map(publish_split, ("train", "evaluator")))
     assert results.count(None) == 1
     assert len(list(base.rglob("catalog.json"))) == 1
+
+
+def test_validate_placement():
+    from eyelevel_data.camera import validate_placement
+
+    pose = {"source": "planned", "x": -150, "y": 0, "z": 0, "yaw": 15, "pitch": 0, "roll": 0}
+    validate_placement({"position": "left", "placement": pose})
+    with pytest.raises(ValueError, match=r"camera placement|finite number"):
+        validate_placement({"placement": pose})
+    for change in ({"x": 5001}, {"roll": -181}, {"yaw": 90}, {"source": "auto"}, {"pitch": True}):
+        with pytest.raises(ValueError, match=r"camera placement|finite number"):
+            validate_placement({"position": "left", "placement": {**pose, **change}})

@@ -28,6 +28,7 @@ struct RecordingContext {
     var screenCornersMM: [Double]?
     var remainingSeconds: Int?
     var position: String?
+    var placement: CameraPlacement?
     var collectionID: UUID?
     var lighting: String?
     var distanceMM: Double?
@@ -49,14 +50,20 @@ struct RecordingContext {
     }
 
     mutating func configure(_ arguments: [String]) throws {
-        func option(_ flag: String) throws -> String? {
+        func option(_ flag: String, limit: Int = 128) throws -> String? {
             guard let index = arguments.firstIndex(of: flag) else { return nil }
             guard arguments.lastIndex(of: flag) == index, let value = arguments.dropFirst(index + 1).first,
-                !value.hasPrefix("--"), !value.isEmpty, value.utf8.count <= 128
+                !value.hasPrefix("--"), !value.isEmpty, value.utf8.count <= limit
             else { throw RecorderError.file("invalid \(flag)") }
             return value
         }
         position = try option("--camera-position")
+        if let value = try option("--camera-placement", limit: 256) {
+            guard let pose = CameraPlacement(argument: value), pose.valid(for: position) else {
+                throw RecorderError.file("Invalid camera placement. Check the label, offsets and angles.")
+            }
+            placement = pose
+        }
         if let key = try option("--collection-id") {
             guard let id = UUID(uuidString: key), plannedTargets != nil else {
                 throw RecorderError.file("Invalid collection identifier.")
@@ -104,6 +111,7 @@ struct CameraMetadata: Codable, Sendable {
     let screenCornersMM: [Double]?
     let remainingSeconds: Int?
     let position: String?
+    let placement: CameraPlacement?
     let collectionID: UUID?
     let lighting: String?
     let distanceMM: Double?
@@ -133,6 +141,7 @@ struct CameraMetadata: Codable, Sendable {
         screenCornersMM = context.screenCornersMM
         remainingSeconds = context.remainingSeconds
         position = context.position
+        placement = context.placement
         collectionID = context.collectionID
         lighting = context.lighting
         distanceMM = context.distanceMM
@@ -169,7 +178,8 @@ struct CameraMetadata: Codable, Sendable {
     }
 
     func validate(session: UUID, first: StoredFrame?, targets: Bool) throws {
-        guard version == 1, sessionID == session, mode.cameraKey.count == 64, !mode.configuration.isEmpty,
+        guard placement?.valid(for: position) != false, version == 1, sessionID == session, mode.cameraKey.count == 64,
+            !mode.configuration.isEmpty,
             let first, first.planes[0].width == mode.width, first.planes[0].height == mode.height,
             first.pixelFormat == mode.pixelFormat, first.effects == mode.effects,
             (0...86400).contains(remainingSeconds ?? 0), Double(remainingSeconds ?? 0) <= requestedSeconds,

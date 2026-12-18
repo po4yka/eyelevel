@@ -14,13 +14,14 @@ struct PositionView: View {
     }
 
     var body: some View {
-        let guide = frame.guide(reference: reference, position: setup.position)
+        let guide = frame.guide(reference: reference, position: setup.guidePosition)
         VStack(alignment: .leading, spacing: 9) {
             HStack {
                 Label(AppText.text(guide.cue.message), systemImage: guide.cue.symbol).font(.headline)
                 Spacer()
                 Toggle("Guides", isOn: $showGuide)
             }
+            if let placement = setup.placement { Text(placement.summary).font(.caption) }
             if !conditions.isEmpty {
                 Text("Planned · " + conditions + " · Check distance manually").font(.callout).foregroundStyle(
                     .secondary)
@@ -121,7 +122,7 @@ struct PositionView: View {
                 Button(reference == nil ? "Remember position" : "Replace") { pin() }.disabled(!ready)
                 if reference != nil { Button("Reset") { reset() } }
             }.controlSize(.small)
-            Text("One position in memory until quit. No image saved.").foregroundStyle(.secondary)
+            Text("One reference per setup until quit. No image saved.").foregroundStyle(.secondary)
         }.font(.caption)
     }
 }

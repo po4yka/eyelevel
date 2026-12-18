@@ -239,3 +239,7 @@ The project is complete when one build with one model checkpoint passes all of t
 4. A one-hour real call in which the remote party does not notice the correction and the performance criteria of section 3 still hold.
 
 If only one group of criteria passes, the project is not complete. A component that is "not confirmable by instrument" is listed in the final report with that status.
+
+### Camera placement inputs
+
+For [camera placement](specs/camera-placement.md), accept finite offsets from −5000 to 5000 mm per axis. Yaw and pitch must be strictly between −90° and 90°. Accept roll from −180° to 180°. The nine grid presets use 0° and ±15° on each axis. Two more presets use ±30° horizontally. Use 600 mm as the planning distance when the operator supplies none. These are input limits and planning values. They do not specify tracking accuracy.

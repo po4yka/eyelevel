@@ -5,6 +5,7 @@ Use each term with one meaning only. Add a term here before you use it in a seco
 | Term | Meaning |
 |---|---|
 | Recording program | A local list of collection profiles and the recording scenarios for each profile |
+| Camera placement | The optical center and orientation of one camera relative to the active display, with the source of the values |
 | Collection profile | The camera key, camera position, lighting, distance, split, seed and scenarios that the operator selects for a series of sessions |
 | Capture pause | A stop that closes and verifies a session. The next session continues the unfinished steps with a new clock interval |
 | Recording scenario | An ordered set of instructions for one camera session. A block contains steps with the same instruction and head pose |

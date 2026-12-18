@@ -29,6 +29,11 @@ struct RecordingSetup {
         SoundSource.allCases.filter { $0 == .system ? systemAudio : microphone }
     }
     var position = ""
+    var placement: CameraPlacement?
+    var guidePosition: String {
+        guard let placement else { return position }
+        return placement.centered ? "front" : "angled"
+    }
     var collectionID: UUID?
     var lighting = ""
     var distance = ""
@@ -65,6 +70,7 @@ struct RecordingSetup {
             let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
             if !text.isEmpty { result += [option, text] }
         }
+        if let placement { result += ["--camera-placement", placement.argument] }
         if let collectionID { result += ["--collection-id", collectionID.uuidString] }
         if let profile { result += ["--camera-profile", profile.path] }
         if let profileDigest { result += ["--camera-profile-sha256", profileDigest] }

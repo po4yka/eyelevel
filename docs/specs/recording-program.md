@@ -51,3 +51,7 @@ Set a rest interval from one to sixty minutes. Count capture time across short b
 ### Scenario: compare the instruction with an observation
 
 In preview, show Vision head angles and eye quality. In a saved usable report outside the final test, verify the stream and sample the middle eligible frame of each accepted visit. Use the first available level sample as a reference. Otherwise show camera-relative angles. Check the magnitude and axis of a turn or tilt. Do not infer left or right from an uncalibrated camera sign. Show missing measurements and exposure or detail warnings. Keep the counts independent of these observations. Tests: `CollectionProgramTests.headAxesAndMissingReadings`, `CollectionProgramTests.missingFaceDoesNotChangeCoverage` and manual review of a head movement session with explicit permission.
+
+#### Scenario: repeat a spatial profile
+
+Select [Camera placement](camera-placement.md) in a custom collection profile. Save and reopen the program. Restore the placement with each task. Match all offsets, angles and the measurement source before counting accepted steps. Changing a template must not change the program. Test: `CollectionProgramTests.placementRoundTrip`.
