@@ -166,6 +166,7 @@ final class GazeCalibration {
     var held = Set<URL>()
     var geometry = GazeGeometry()
     var smoothing: GazeStabilizer.Mode = .balanced
+    var adaptive = [GazeCatalog.Entry]()
     var saved: Saved?
     var reportURL: URL?
     var problem: String?
@@ -176,6 +177,12 @@ final class GazeCalibration {
     func synchronize(_ rows: [LibrarySession]) {
         guard !busy, let fitURL else { return }
         guard let fit = rows.first(where: { $0.id == fitURL && $0.canFit(instrument: instrument) }) else {
+            reset()
+            return
+        }
+        if adaptive.contains(where: { entry in
+            !rows.contains { $0.id == entry.fit.id && $0.matchesSetup(entry.fit) }
+        }) {
             reset()
             return
         }
@@ -200,6 +207,7 @@ final class GazeCalibration {
         guard !busy else { return }
         fitURL = nil
         held = []
+        adaptive = []
         saved = nil
         reportURL = nil
         problem = nil
@@ -210,6 +218,7 @@ final class GazeCalibration {
         do {
             let info = try GazeProfile.read(url, fit: fit)
             guard info.instrument == instrument else { throw LocalFailure("Profile mode mismatch.") }
+            adaptive = []
             saved = Saved(url: url, info: info)
             problem = nil
         } catch { problem = error.localizedDescription }
@@ -259,7 +268,7 @@ final class GazeCalibration {
     }
 
     func livePlan(fit: LibrarySession) async throws -> LiveGazePlan {
-        guard !busy, let training, let saved, !saved.info.instrument, let digest = saved.info.fileDigest,
+        guard !busy, let training, let saved, !saved.info.instrument,
             fit.id == fitURL, fit.canFit(instrument: false)
         else {
             throw LocalFailure("Select a personal gaze profile and the trusted Training folder.")
@@ -270,6 +279,21 @@ final class GazeCalibration {
             cancelling = false
             busy = false
         }
+        let entries = adaptive
+        var plan = try await verifiedPlan(training: training, fit: fit, saved: saved)
+        for entry in entries {
+            try Task.checkCancellation()
+            if entry.id != saved.url {
+                _ = try await verifiedPlan(training: training, fit: entry.fit, saved: entry.saved)
+            }
+            let candidate = try await Task.detached { try GazeCatalog.candidate(entry) }.value
+            plan.candidates.append(candidate)
+        }
+        return plan
+    }
+
+    private func verifiedPlan(training: URL, fit: LibrarySession, saved: Saved) async throws -> LiveGazePlan {
+        guard let digest = saved.info.fileDigest else { throw LocalFailure("Missing profile digest.") }
         let job = GazeCommand(training: training, fit: fit, instrument: false, output: saved.url)
         let args =
             job.prefix + [

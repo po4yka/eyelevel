@@ -51,6 +51,7 @@ struct DetectorSample: Sendable {
 }
 
 struct DetectorLandmarks {
+    var faceBox: CGRect?
     var faces = 0
     var eyes = [[CGPoint]]()
     var pupils = [CGPoint]()
@@ -82,6 +83,7 @@ struct DetectorLandmarks {
         var result = Self(faces: faces.count)
         guard faces.count == 1, let marks = faces.first?.landmarks else { return result }
         let size = CGSize(width: image.width, height: image.height)
+        result.faceBox = faces.first?.boundingBox.toImageCoordinates(size, origin: .upperLeft)
         result.eyes = [marks.leftEye, marks.rightEye].map {
             $0.pointsInImageCoordinates(size, origin: .upperLeft)
         }

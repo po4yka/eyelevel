@@ -38,6 +38,8 @@ Use [independent tracker evaluation](docs/specs/tracker-evaluation.md) to mark e
 
 In **Accuracy → Calibrate gaze**, use the [gaze calibration wizard](docs/specs/gaze-calibration.md) to fit both eyes, save the profile and evaluate it on another day. Select the trusted Training folder after setup with `uv sync --locked --project Training`.
 
+For [adaptive calibration](docs/specs/gaze-calibration.md#requirement-select-a-set-of-compatible-personal-maps), fit a personal profile for each placement and lighting condition. In **Live gaze → Adaptive calibration**, find local profiles and select the camera placement. The tracker matches the current lighting before it shows coordinates. Restart tracking to match again.
+
 Open **Live Camera → Live gaze** to [track gaze](docs/specs/live-gaze.md) with a personal profile. Keep the same camera, zoom and display. For small turns and shifts, select **Accuracy → Calibrate gaze → Prepare head movement** and record all five positions. Fit and save this profile. Check it against the fixed-head map on another day. Pilot and Grid profiles require a fixed head. Select **Start tracking** for a local view. Enable video publication only if you also want the virtual camera. The host keeps the gaze marks private.
 
 In **Live Camera → Gaze smoothing**, select Balanced for general use, Steady for less jitter or Off for the original screen estimate. Compare both midpoints during tracking. In the calibration wizard, select the same mode to [compare error and jitter on another day](docs/specs/tracker-evaluation.md#requirement-measure-smoothing-on-held-out-sessions).

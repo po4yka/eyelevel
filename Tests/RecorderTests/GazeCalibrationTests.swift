@@ -27,6 +27,27 @@ struct GazeCalibrationTests {
         #expect(!invalid.canFit(instrument: false))
     }
 
+    @Test func adaptiveIsolation() {
+        var fit = row("train", 1)
+        fit.position = "front"
+        var match = row("train", 2)
+        match.position = fit.position
+        #expect(fit.matchesSetup(match))
+        for split in ["test", "validation", "evaluator"] {
+            var other = row(split, 3)
+            other.position = fit.position
+            #expect(!other.matchesSetup(fit))
+        }
+        var head = row("train", 3, "head")
+        head.position = fit.position
+        #expect(!head.matchesSetup(fit))
+        match.distanceMM = 650
+        #expect(!match.matchesSetup(fit))
+        match.distanceMM = nil
+        match.status = .invalid
+        #expect(!match.matchesSetup(fit))
+    }
+
     @Test func placementCompatibility() {
         var fit = row("train", 1)
         var check = row("evaluator", 2)

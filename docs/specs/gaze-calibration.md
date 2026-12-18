@@ -63,3 +63,15 @@ Keep the SHA-256 of the selected file. Check it when preparing the command and p
 #### Scenario: reject a different camera placement
 
 Filter the evaluation list by position label and [camera placement](camera-placement.md). Restore these values when preparing the evaluation on the same camera. The independent reader must also reject a missing or different placement. Tests: `GazeCalibrationTests.placementCompatibility` and `test_camera_placement_binding`.
+
+## Requirement: select a set of compatible personal maps
+
+### Scenario: use one placement with several lighting conditions
+
+Fit a personal profile for each training recording with the desired [camera placement](camera-placement.md) and [lighting](lighting.md). Open Adaptive calibration in the calibration wizard or Live gaze. Select Find local calibration profiles. Search only the selected data folder for `gaze-map-*.json`. Join profiles to training recordings by session ID. Require a position label, an active camera format, a host clock and sufficient lighting measurements under the [selection limits](../REQUIREMENTS.md#adaptive-calibration-limits). Keep manual loading available for individual profiles.
+
+Choose a reference recording or use the placement from recording setup. Match the draft camera, position, spatial parameters and distance exactly. Prefer a head profile for the draft when available. Keep the selected recording first. Include only maps with the same camera mode, zoom, effects, lens profile, screen, screen corners, placement, distance and head compensation mode. Show the number of compatible maps and their reference measurements. Select Use only the selected profile to disable matching. Tests are `CollectionProgramTests.adaptiveCatalog` and `GazeCalibrationTests.adaptiveIsolation`.
+
+### Scenario: verify each candidate
+
+Verify all selected maps with the same local command as a single profile before capture. Check the setup and lighting reference again against the selection. Reject a change and require a new selection. Remove the selection if a library refresh invalidates a member. Use the selected reference profile alone for independent evaluation. Never use the evaluation observations for automatic selection. Tests are `CollectionProgramTests.adaptiveCatalog`, `test_profile_cli` and `GazeCalibrationTests.offlineArguments`.

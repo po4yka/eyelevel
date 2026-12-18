@@ -29,6 +29,11 @@ struct GazeWizardView: View {
                     geometry
                 } else {
                     calibration
+                    if !model.instrument {
+                        GazeSetupPicker(
+                            calibration: workspace.calibration, library: workspace.library,
+                            draft: workspace.wizard.setup)
+                    }
                 }
                 inputs
             }.formStyle(.grouped).disabled(model.busy)
@@ -104,6 +109,10 @@ struct GazeWizardView: View {
             counts("Right eye", saved.info.right)
             counts("Left eye", saved.info.left)
             if !saved.info.instrument {
+                if !model.adaptive.isEmpty {
+                    GazeSetupSummary(entries: model.adaptive)
+                    Text("Evaluation uses the selected profile only. Automatic matching applies to live tracking.")
+                }
                 Button("Open Live Camera") {
                     model.presented = false
                     workspace.destination = .live
@@ -197,7 +206,7 @@ struct GazeWizardView: View {
     }
 
     private func label(_ row: LibrarySession) -> String {
-        "\(row.started) · \(row.scenario) · \(row.position ?? "—") · \(row.camera.prefix(8)) · \(row.id.lastPathComponent)"
+        "\(row.started) · \(row.scenario) · \(row.gazeSetup) · \(row.camera.prefix(8)) · \(row.id.lastPathComponent)"
     }
 
     private func run() {

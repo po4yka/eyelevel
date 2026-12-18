@@ -4,7 +4,7 @@
 
 Inspect the same frame with different algorithms. Use recorded video without a live camera, a system extension or a video call client.
 
-For [iris export](irises.md), use the same landmark observation to measure the eyes and the nose. The [motion profile](gaze-calibration.md) uses this geometry without a second face detection pass.
+For [iris export](irises.md), use the same landmark observation to measure the eyes and the nose. The [motion profile](gaze-calibration.md) uses this geometry without a second face detection pass. Use the same observation for the face rectangle in [adaptive calibration](live-gaze.md).
 
 For a [paired recording](screen-recording.md), open the camera directory. Select both sources or one source in Source mode.
 

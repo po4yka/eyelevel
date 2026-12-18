@@ -51,3 +51,13 @@ Filter each eye after calibration and head motion compensation. Measure displace
 #### Scenario: lose and recover an estimate
 
 Clear the affected filter on loss. Clear both filters on a blink, an invalid head position, a capture reset, a long interval, a repeated or reversed timestamp, expiry, a mode change or a new run. Start with the next available measurement without interpolation from the previous track. Do not update the profile. Tests include `GazeStabilizerTests.resetAndClock` and `LiveGazeTests.stabilizeAfterCalibration`.
+
+## Requirement: match measured conditions before the first gaze estimate
+
+### Scenario: start with different lighting
+
+Select [adaptive calibration](gaze-calibration.md#requirement-select-a-set-of-compatible-personal-maps). Use the face rectangle from the same landmark request as the eyes. Compare the current [lighting samples](lighting.md) with training session means under the [selection limits](../REQUIREMENTS.md#adaptive-calibration-limits). Exclude motion maps outside their head bounds. Select the closest supported map. Prefer the reference map on a tie. Show the active session and conditions. Withhold coordinates while matching or when no map qualifies. Test with `LiveGazeTests.adaptiveSelection` and `LiveGazeTests.compensateMotion`.
+
+### Scenario: change the light after selection
+
+Keep the selected map fixed. When the distance exceeds the tracking limit, hide the estimates and ask the operator to restore the lighting or restart. After loss, require a new window for the same map. Stop and start to match again. Test with `LiveGazeTests.adaptiveSelection` and `LiveGazeTests.restart`.

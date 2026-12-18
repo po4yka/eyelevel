@@ -5,7 +5,7 @@ import Testing
 struct LightingTests {
     private let face = CGRect(x: 32, y: 16, width: 64, height: 40)
 
-    private func image(_ level: CGFloat, directional: Bool = false) throws -> CGImage {
+    func image(_ level: CGFloat, directional: Bool = false) throws -> CGImage {
         let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
         let bitmap = try #require(
             CGContext(

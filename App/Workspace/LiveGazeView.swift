@@ -32,6 +32,10 @@ struct LiveGazeView: View {
             if let run = model.gaze.run {
                 LabeledContent(
                     "Head motion", value: AppText.text(run.plan.profile.head == nil ? "Fixed head" : "Compensated"))
+                if !run.plan.candidates.isEmpty {
+                    LabeledContent(
+                        "Active calibration", value: monitor.reading?.activeMap ?? AppText.text("Matching lighting…"))
+                }
                 LiveGazeMap(monitor: model.gaze, display: run.plan.display)
                 Text(
                     run.publish
@@ -53,9 +57,18 @@ struct LiveGazeView: View {
     }
 
     @ViewBuilder private var setup: some View {
+        GazeSetupPicker(calibration: workspace.calibration, library: workspace.library, draft: workspace.wizard.setup)
+            .disabled(model.isRunning || model.isChanging || calibration.busy || workspace.wizard.busy)
+            .onChange(of: workspace.library.loading, initial: true) {
+                if !workspace.library.loading { calibration.synchronize(workspace.library.rows) }
+            }
         let personal = calibration.saved?.info.instrument == false && fit != nil
         if personal, let fit {
             LabeledContent("Personal profile", value: fit.day)
+            Text(fit.gazeSetup).foregroundStyle(.secondary)
+            if !calibration.adaptive.isEmpty {
+                Text(AppText.format("Compatible maps: %lld", calibration.adaptive.count))
+            }
             if fit.camera != CameraModeKey.key(model.cameraID) {
                 if let camera = model.cameras.first(where: { CameraModeKey.key($0.id) == fit.camera }) {
                     Button("Select \(camera.name)") { model.cameraID = camera.id }

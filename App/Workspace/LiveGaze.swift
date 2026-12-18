@@ -3,6 +3,7 @@ import CoreImage
 import Foundation
 
 struct LiveGazePlan: Sendable {
+    var candidates = [GazeCandidate]()
     let profile: GazeProfile
     let display: TargetSession
     let camera: CameraModeKey
@@ -77,6 +78,7 @@ struct LiveGazeReading: Sendable {
         result.left.point = output.left
         return result
     }
+    var activeMap: String?
     let headIssue: String?
     let phase: BlinkPhase
     let faces: Int
@@ -102,11 +104,18 @@ struct LiveGazeReading: Sendable {
         return (0...1).contains(paired.x) && (0...1).contains(paired.y) ? "Tracking" : "Off screen"
     }
 
-    init(eyes: IrisFrame, profile: GazeProfile, faces: Int, index: Int, timestamp: Double, reset: Bool = false) {
+    init(
+        eyes: IrisFrame, profile: GazeProfile, faces: Int, index: Int, timestamp: Double, reset: Bool = false,
+        selection: GazeSelection.Result? = nil
+    ) {
         self.reset = reset
         let blink = [BlinkPhase.closed, .closing, .prolonged].contains(eyes.phase)
         let geometry = eyes.head ?? []
-        if let bounds = profile.head, !bounds.contains(geometry) {
+        let profile = selection?.selected?.profile ?? profile
+        activeMap = selection?.selected?.label
+        if let issue = selection?.issue {
+            headIssue = issue
+        } else if let bounds = profile.head, !bounds.contains(geometry) {
             headIssue = geometry.isEmpty ? "Head landmarks unavailable" : "Outside calibrated head range"
         } else {
             headIssue = nil
@@ -189,6 +198,7 @@ struct LiveGazeDetector {
     private var iris = PlayerIris()
     private var previous: Double?
     private var processed = 0
+    private var selector = GazeSelection()
 
     mutating func measure(_ frame: LiveGazeInput.Frame, plan: LiveGazePlan) async throws -> LiveGazeReading {
         let image = CIImage(cvPixelBuffer: frame.buffer)
@@ -205,9 +215,19 @@ struct LiveGazeDetector {
         eyes.head = landmarks.head
         previous = frame.time
         processed += 1
+        var selection: GazeSelection.Result?
+        if !plan.candidates.isEmpty {
+            let light = landmarks.faceBox.flatMap { LightingSample(source, face: $0) }.flatMap(GazeLight.init)
+            let supported = plan.candidates.filter { $0.profile.head?.contains(landmarks.head ?? []) ?? true }
+            selection = selector.update(light, at: frame.time, candidates: supported)
+            if supported.isEmpty && selection?.selected == nil {
+                selection?.issue =
+                    landmarks.head == nil ? "Head landmarks unavailable" : "Outside calibrated head range"
+            }
+        }
         return LiveGazeReading(
-            eyes: eyes, profile: plan.profile, faces: landmarks.faces, index: frame.index, timestamp: frame.time,
-            reset: reset)
+            eyes: eyes, profile: plan.profile, faces: landmarks.faces,
+            index: frame.index, timestamp: frame.time, reset: reset, selection: selection)
     }
 
     @concurrent static func run(

@@ -1,5 +1,7 @@
+import AppKit
 import CoreMedia
 import Foundation
+import SwiftUI
 import Testing
 
 struct CollectionProgramTests {
@@ -159,7 +161,8 @@ struct CollectionProgramTests {
     }
 
     private func segment(
-        _ root: URL, profile: CollectionProfile, index: Int, mode: String = "hd", remaining: Int = 45
+        _ root: URL, profile: CollectionProfile, index: Int, mode: String = "hd", remaining: Int = 45,
+        activeFormat: ActiveCameraFormat? = nil
     ) throws {
         let setup = try selection(root, profile: profile, index: index)
         let folder = try setup.prepareFolder()
@@ -188,6 +191,7 @@ struct CollectionProgramTests {
             selector: selector, configuration: mode, hostClock: true,
             started: Date().formatted(Date.ISO8601FormatStyle(timeZone: .current)), seconds: 60, plannedTargets: 1)
         try context.configure(setup.launch(folder: folder, day: GuidedCatalog.today))
+        context.activeFormat = activeFormat
         context.remainingSeconds = remaining
         try writer.close(targetsSHA256: log.close(), context: context)
         let report = try RecordingReport.verify(stream, plan: plan, folder: folder)
@@ -319,4 +323,64 @@ extension CollectionProgramTests {
         #expect(item.estimatedSeconds(on: GuidedCatalog.today) == wizard.setup.suggestedSeconds)
         #expect(item.estimatedSeconds > wizard.setup.suggestedSeconds)
     }
+}
+
+extension CollectionProgramTests {
+    @MainActor @Test func adaptiveCatalog() async throws {
+        let root = try localRoot()
+        defer { try? FileManager.default.removeItem(at: root.deletingLastPathComponent()) }
+        var profile = CollectionProfile(camera: CameraModeKey.key(selector), scenarios: [.pilot])
+        let format = ActiveCameraFormat(
+            index: 1, subtype: VirtualCamera.pixelFormat, minimumSeconds: 1 / 30,
+            maximumSeconds: 1 / 30, backend: "AVFoundation")
+        for index in 0...2 {
+            profile.lighting = "lamp-\(index)"
+            profile.placement = (index == 2 ? CameraPlacement.Preset.left : .right).placement(at: 600)
+            try segment(root, profile: profile, index: index, activeFormat: format)
+        }
+        let rows = try LibrarySession.scan(root)
+        #expect(rows.count == 3)
+        for row in rows { try storeMap(root, row: row) }
+        let entries = try await GazeCatalog.scan(root: root, rows: rows)
+        #expect(entries.count == 3)
+        let draft = try selection(root, profile: profile, index: 2)
+        #expect(entries.filter { $0.fit.matchesDraft(draft) }.count == 1)
+        let anchor = try #require(entries.first { $0.fit.lighting == "lamp-0" })
+        let model = GazeCalibration()
+        model.selectSetup(anchor, from: entries)
+        #expect(model.adaptive.count == 2 && model.fitURL == anchor.fit.id)
+        #expect(try GazeCatalog.candidate(anchor).profile.camera == profile.camera)
+        try renderProfiles(model.adaptive)
+        try Data("{}".utf8).write(to: anchor.id)
+        #expect(throws: (any Error).self) { try GazeCatalog.candidate(anchor) }
+        model.synchronize(rows.filter { $0.lighting != "lamp-1" })
+        #expect(model.adaptive.isEmpty && model.saved == nil)
+    }
+
+    @MainActor private func renderProfiles(_ entries: [GazeCatalog.Entry]) throws {
+        let content = GazeSetupSummary(entries: entries).padding().frame(width: 340)
+            .background(Color(nsColor: .windowBackgroundColor))
+        let image = try #require(ImageRenderer(content: content).cgImage)
+        #expect(image.width == 340 && image.height > 80)
+    }
+
+    private func storeMap(_ root: URL, row: LibrarySession) throws {
+        let detail = try SessionDetail.load(row.id)
+        let report = try #require(detail.report)
+        let image = try LightingTests().image(0.48)
+        let sample = try #require(LightingSample(image, face: CGRect(x: 24, y: 16, width: 80, height: 40)))
+        var data = LightingReport()
+        data.add(sample, stream: report.stream)
+        #expect(GazeLight(data) == nil)
+        for _ in 1..<5 { data.add(sample, stream: report.stream) }
+        try data.save(for: report, in: row.id)
+        let eye = #"{"frames":6,"fixations":3,"positions":3,"matrix":[[1,0],[0,1],[0,0]]}"#
+        let json = """
+            {"version":1,"session":"\(report.sessionID)","day":"\(row.day)","camera":"\(row.camera)",
+            "settle":0.3,"timing_margin_ms":10,"instrument":false,"right":\(eye),"left":\(eye),
+            "coverage":{"frames":8,"eligible":4,"positions":4}}
+            """
+        try Data(json.utf8).write(to: root.appendingPathComponent("gaze-map-\(report.sessionID).json"))
+    }
+
 }

@@ -87,7 +87,7 @@ In the manual window test, prepare a single-camera draft. Select Russian and dar
 
 #### Scenario: check the two language tables
 
-Localize the [lighting sample](lighting.md) labels and advice in preview and review. `InterfaceTests.matchingCatalogs` compares all keys and format arguments. Each translation must contain text. `InterfaceTests.translatedGuidance` checks the navigation labels, task instructions and recording process language.
+Localize [adaptive calibration](gaze-calibration.md) choices and live matching messages. Localize the [lighting sample](lighting.md) labels and advice in preview and review. `InterfaceTests.matchingCatalogs` compares all keys and format arguments. Each translation must contain text. `InterfaceTests.translatedGuidance` checks the navigation labels, task instructions and recording process language.
 
 #### Scenario: restore a placement from coverage
 

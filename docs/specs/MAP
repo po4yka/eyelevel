@@ -270,3 +270,7 @@ Training/eyelevel_data/scenarios.py docs/specs/camera-placement.md
 Training/eyelevel_data/gaze_capture.py docs/specs/camera-placement.md
 Training/eyelevel_data/fixation_review.py docs/specs/fixations.md
 Training/tests/test_fixation_review.py docs/specs/fixations.md
+App/Workspace/GazeConditions.swift docs/specs/live-gaze.md
+App/Workspace/GazeSetupPicker.swift docs/specs/gaze-calibration.md
+Tests/RecorderTests/CollectionProgramTests.swift docs/specs/gaze-calibration.md
+Benchmarks/Player/DetectorComparison.swift docs/specs/live-gaze.md

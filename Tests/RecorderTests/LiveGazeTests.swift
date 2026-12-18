@@ -5,9 +5,9 @@ import Testing
 struct LiveGazeTests {
     let session = UUID()
 
-    private func profile(instrument: Bool = false) throws -> GazeProfile {
+    private func profile(instrument: Bool = false, offset: Double = 0.5) throws -> GazeProfile {
         let eye = """
-            {"frames":12,"fixations":4,"positions":4,"matrix":[[2,0],[0,3],[0.5,0.5]]}
+            {"frames":12,"fixations":4,"positions":4,"matrix":[[2,0],[0,3],[\(offset),0.5]]}
             """
         let json = """
             {"version":1,"session":"\(session)","camera":"\(CameraModeKey.key("test"))",
@@ -15,6 +15,44 @@ struct LiveGazeTests {
             "right":\(eye),"left":\(eye),"coverage":{"frames":12,"eligible":4,"positions":4}}
             """
         return try JSONDecoder().decode(GazeProfile.self, from: Data(json.utf8))
+    }
+
+    @Test func adaptiveSelection() throws {
+        let face = CGRect(x: 32, y: 16, width: 64, height: 40)
+        func light(_ value: CGFloat) throws -> GazeLight {
+            let frame = try LightingTests().image(value)
+            let sample = try #require(LightingSample(frame, face: face))
+            return try #require(GazeLight(sample))
+        }
+        let dim = try light(0.25)
+        let bright = try light(0.75)
+        let base = try profile()
+        let options = [
+            GazeCandidate(profile: base, light: dim, label: "dim"),
+            GazeCandidate(profile: try profile(offset: 0.2), light: bright, label: "bright"),
+        ]
+        var selection = GazeSelection()
+        var tick = 0.0
+        func read(_ value: GazeLight?) -> LiveGazeReading {
+            tick += 0.04
+            let result = selection.update(value, at: tick, candidates: options)
+            let fit = IrisFit(x: 47.5, y: 23.5, radius: 10, quality: 0.8)
+            let eye = IrisMark(IrisReading(state: .visible, fit: fit), geometry: nil, warp: nil)
+            return LiveGazeReading(
+                eyes: IrisFrame(right: eye, left: eye, phase: .open),
+                profile: base, faces: 1, index: 1, timestamp: tick, selection: result)
+        }
+        for _ in 0..<5 { #expect(read(try light(0.5)).paired == nil) }
+        #expect(read(nil).paired == nil)
+        for sample in [bright, bright, dim, bright] { #expect(read(sample).paired == nil) }
+        let selected = read(bright)
+        #expect(selected.activeMap == "bright" && selected.paired?.x == 0.2)
+        for _ in 0..<5 { _ = read(dim) }
+        let drift = read(dim)
+        #expect(drift.paired == nil && drift.activeMap == "bright")
+        tick += 1
+        for _ in 0..<4 { #expect(read(bright).paired == nil) }
+        #expect(read(bright).paired == selected.paired)
     }
 
     @Test func headGeometry() throws {
