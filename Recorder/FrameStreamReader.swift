@@ -30,7 +30,8 @@ enum RecordingLines {
 struct FrameStreamReader {
     struct Report {
         var metadata: CameraMetadata?
-        var events: [TargetEvent]?
+        var targets: TargetLog.Contents?
+        var events: [TargetEvent]? { targets?.events }
         var frames = 0
         var dropped = 0
         var quality = RecordingQuality()
@@ -88,7 +89,7 @@ struct FrameStreamReader {
             case (nil, nil, let end?):
                 report.metadata = try metadata(end, first: first, hash: &indexHash)
                 try report.validate(end, size: size, offset: offset, indexHash: indexHash)
-                report.events = try timeline.verifyTargets(in: directory, end: end, metadata: report.metadata)
+                report.targets = try timeline.verifyTargets(in: directory, end: end, metadata: report.metadata)
                 ended = true
                 try visit(entry, [])
                 return

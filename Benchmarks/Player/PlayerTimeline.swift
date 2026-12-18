@@ -74,6 +74,10 @@ struct PlayerTimeline: Sendable {
     let hasOpenings: Bool
     let sessionID: UUID?
     var metadata: CameraMetadata?
+    var targets: [PlayerVisit] = []
+    var captureUsable = false
+    var dropCount = 0
+    let gapIndices: [Int]
     var calibratedCamera: NormalizationCamera?
 
     init(times: [CMTime], labels: [PlayerLabel] = [], gaps: Set<Int> = [], sessionID: UUID? = nil) throws {
@@ -101,6 +105,7 @@ struct PlayerTimeline: Sendable {
             }
         }
         self.gaps = breaks
+        gapIndices = breaks.filter { times.indices.contains($0) }.sorted()
         blinks = labels.indices.filter { index in
             labels[index].blink > 0 && (index == 0 || labels[index - 1].blink != labels[index].blink)
         }

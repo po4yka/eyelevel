@@ -21,7 +21,7 @@ The detector uses heuristic limits. It cannot identify an object that covers the
 
 ## Operation
 
-Select **Frame reliability** in the [player](player.md) or under Detectors in the [main window](workspace.md). Read the frame decision, reasons, lid phase and difference between the tracked and current Vision anchors. The difference is the larger eye error divided by the tracked anchor span. The eye rows show iris state, mean luma, contrast, detail and issues. The track panel gives the loss reason. The source and the crop remain available for inspection when tracking succeeds.
+Select **Frame reliability** in the [player](player.md) or under Detectors in the [main window](workspace.md). Read the frame decision, reasons, lid phase and difference between the tracked and current Vision anchors. The difference is the larger eye error divided by the tracked anchor span. The eye rows show iris state, mean luma, contrast, detail and issues. The track panel gives the loss reason. The source and the crop remain available for inspection when tracking succeeds. Scan quality in the inspector uses a separate sequential pass and keeps the last complete result when canceled. See [frame review](player.md#requirement-review-individual-frames-and-intervals).
 
 Run the host with `--check-reliability [--stream] [--sample] [--frames] <path> ...`. The input and sampling rules are the same as for [tracking](tracking.md#operation). The summary counts each frame once per verdict. One frame can have several issues. Count tracker requests and current comparisons separately. The extra comparison uses Vision revision 3 on each source frame with a tracked crop.
 

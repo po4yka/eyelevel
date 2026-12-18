@@ -119,9 +119,9 @@ struct VisitScan {
     private var index = 0
     private var visits: [RecordingReport.Visit]
 
-    init(plan: RecordingScenario, events: [TargetEvent]) {
+    init(plan: RecordingScenario?, events: [TargetEvent]) {
         self.events = events
-        visits = plan.steps.indices.map { i in
+        visits = (0..<(plan?.steps.count ?? events.count / 2)).map { i in
             let stop = 2 * i + 1 < events.count ? events[2 * i + 1] : nil
             let outcome: RecordingReport.Outcome =
                 switch stop?.kind {
@@ -133,7 +133,7 @@ struct VisitScan {
                 default: .missing
                 }
             return RecordingReport.Visit(
-                sourceIndex: plan.sourceSteps?[i] ?? i, outcome: outcome, correctAnswer: outcome == .correct)
+                sourceIndex: plan?.sourceSteps?[i] ?? i, outcome: outcome, correctAnswer: outcome == .correct)
         }
     }
 

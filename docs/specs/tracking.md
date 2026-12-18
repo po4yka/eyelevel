@@ -22,7 +22,7 @@ Use [independent tracker evaluation](tracker-evaluation.md) for error against ma
 
 ## Operation
 
-Select **Eye tracking** in the [player](player.md) or under Detectors in the [main window](workspace.md). The left pane shows the source. The right pane shows the predicted binocular crop. Orange rings show the prediction. Green rings show the measured positions. The green outline on the source shows the crop. The cyan auxiliary overlay remains optional.
+Select **Eye tracking** in the [player](player.md) or under Detectors in the [main window](workspace.md). The left pane shows the source. The right pane shows the predicted binocular crop. Orange rings show the prediction. Green rings show the measured positions. The green outline on the source shows the crop. The cyan auxiliary overlay remains optional. Use Tracking loss in the player event list after a quality scan to find loss intervals. A seek starts a separate tracking history.
 
 The panel shows the phase, use of Vision, number of supporting points, match quality Q and maximum anchor offset in crop pixels. Q is the sum of accepted match scores divided by the number of candidate matches. It is not a probability. A corrected frame shows the reference frame number and the drift as a fraction of the distance between the anchors. A lost frame shows the reason.
 

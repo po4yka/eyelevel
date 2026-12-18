@@ -22,7 +22,7 @@ The player does not play audio, change labels, train a model or measure live cap
 
 In the [main window](workspace.md), select **Player** and then **Open Local Player**. Use **Detectors** to change the mode in that same window. Select **Open** and choose a movie or one stream directory, for example the directory `a` of a recording group. To start only the player, run the host executable with `--player` and an optional path.
 
-Press Space to play or pause. Use the arrow keys to step. Drag the slider or enter a zero-based frame number and press Return. Set A and B at the first and last frames of an interval. Select **Loop** to repeat it. The speed control changes the interval between frames. Click an image to set the zoom anchor. The zoom control applies to both panes.
+Press Space to play or pause. Use the arrow keys to step. Drag the timeline or enter a zero-based frame number and press Return. Set A and B at the first and last frames of an interval. Select **Loop** to repeat it. The speed control changes the interval between frames. Click an image to set the zoom anchor. The zoom control applies to both panes.
 
 Select **Source** for the displayed orientation of the video. Cyan boxes show valid eye regions. Cyan circles show reliable iris estimates. Select **Vision** for yellow eye contours when Vision finds one face. Select **Metal** for the host crop and composite. **Compare** shows both images. **Core ML proxy** asks for the directory of [compiled proxy graphs](proxy-graphs.md) and shows their untrained output beside the source.
 
@@ -83,3 +83,21 @@ Select [Eye tracking](tracking.md) and inspect the source and crop together. A l
 ### Scenario: inspect a lost track
 
 Select [Frame reliability](reliability.md) to see the decision and the evidence for each eye. On loss, show the reason with the source and clear the crop. `ReliabilityTests.inspectBlankSource` checks the result for uniform images.
+
+## Requirement: review individual frames and intervals
+
+### Scenario: inspect a target on a recording
+
+Open the inspector. Check the frame index, exact presentation timestamp, elapsed time, interval from the previous frame and image dimensions. For a recording, show the session ID and drops. Show the callback delay only when the timestamps share a clock. Use the verified target header and events. A frame belongs to a step from confirmed presentation up to but excluding the stop decision. Show the original step number for a repeat, task, pose, target in the usable display area when applicable, response and outcome. The position diagram describes the instruction. It cannot measure gaze.
+
+Use the [recording report](recording-report.md) rules for the settling interval and timed tasks. Show usable intervals only for a continuous capture. Loop step and Loop usable set inclusive A and B bounds and pause at the first selected frame. Press Space to start playback. Tests: `PlayerReviewTests.verifiedSteps`, `PlayerTests.playbackCommands`, `RecordingIntegrityTests.targetBinding`.
+
+### Scenario: find events and compare frames
+
+Use the presentation timeline or enter elapsed seconds to seek to the nearest frame. A frame number selects a specific frame even when timestamps coincide. The upper strip shows task intervals. Teal marks candidate frames and red marks rejected steps. Orange lines show discontinuities. Purple lines show detected blink starts after a blink scan or auxiliary blink starts before a scan. Blue markers show bookmarks. Only steps with frames can be selected.
+
+Choose an event type. Open the list beside the selector or use Option–Left and Option–Right to move between events. Press M to set or remove a bookmark. In Source, select Pin to compare with one fixed source frame. Both views use the same zoom and anchor. Other modes keep their own output. Opening another file or closing the window clears bookmarks, the pinned image and scans. Tests: `PlayerReviewTests.timeSeek`, `PlayerTests.playbackCommands`, manual timeline and zoom check.
+
+### Scenario: inspect a sequential quality scan
+
+Select Scan quality to run [frame reliability](reliability.md) from the start with independent detector state. Retain numeric decisions and issues without the images. The lower strip shows reliable intervals in teal, review intervals in orange and unreliable intervals in red. Select Quality issues to find the start of each review or unreliable interval. Tracking loss selects the first frame of each loss. Check the decision and causes in the inspector. Results from a seek can differ because a seek resets tracking. Cancel a second scan and check that the last complete scan remains. No detector result changes a target interval. Tests: `PlayerReviewTests.qualityIntervals` and `PlayerTests.playbackCommands`.

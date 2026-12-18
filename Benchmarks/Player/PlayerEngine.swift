@@ -25,6 +25,7 @@ struct PlayerFrame: Sendable {
     let source: CGImage
     let decodeMS: Double
     var processMS = 0.0
+    var entry: StoredFrame?
     var output: CGImage?
     var eyes = [[CGPoint]]()
     var irises: IrisFrame?
@@ -86,6 +87,7 @@ actor PlayerEngine {
         let decoded = hostSeconds()
         await resetInactive(mode)
         var frame = PlayerFrame(index: index, source: source, decodeMS: (decoded - start) * 1000)
+        frame.entry = recording?.entry(index)
         if mode == .reliability || mode == .geometryQuality {
             frame = try await inspector(mode).inspect(frame, timeline: timeline)
         } else if mode == .tracking {

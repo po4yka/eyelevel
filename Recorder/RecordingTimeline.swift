@@ -20,7 +20,7 @@ struct RecordingTimeline {
         lastFrame = time.seconds
     }
 
-    func verifyTargets(in stream: URL, end: StreamEnd, metadata: CameraMetadata?) throws -> [TargetEvent]? {
+    func verifyTargets(in stream: URL, end: StreamEnd, metadata: CameraMetadata?) throws -> TargetLog.Contents? {
         let directory = stream.deletingLastPathComponent()
         if end.targetsSHA256 == StreamEnd.noTargets {
             guard !FileManager.default.fileExists(atPath: directory.appendingPathComponent(TargetLog.file).path)
@@ -45,6 +45,6 @@ struct RecordingTimeline {
                 contents.events[index + 1].hostSeconds >= firstFrame
             else { throw RecorderError.file("target outside capture") }
         }
-        return contents.events
+        return contents
     }
 }

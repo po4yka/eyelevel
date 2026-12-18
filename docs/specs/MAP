@@ -153,3 +153,7 @@ App/Workspace/CoverageView.swift docs/specs/coverage.md
 App/Workspace/CoverageMap.swift docs/specs/coverage.md
 App/Workspace/WorkspaceData.swift docs/specs/coverage.md
 Tests/RecorderTests/CoverageTests.swift docs/specs/coverage.md
+App/PlayerEventBar.swift docs/specs/player.md
+App/PlayerInspector.swift docs/specs/player.md
+Benchmarks/Player/PlayerReview.swift docs/specs/player.md
+Tests/BenchmarksTests/PlayerReviewTests.swift docs/specs/player.md

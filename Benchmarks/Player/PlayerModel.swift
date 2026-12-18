@@ -18,11 +18,53 @@ final class PlayerModel {
     private var proxies: URL?
     private(set) var track: BlinkTrack?
     private(set) var scanProgress: Int?
-    private var scanInput: BlinkTrack.Input?
+    private enum Scan {
+        case quality
+        case blinks(BlinkTrack.Input)
+    }
+    private var scanInput: Scan?
+    private(set) var quality: ReviewScan?
+    private(set) var marks = [Int]()
+    private(set) var reference: PlayerFrame?
+
+    func mark() {
+        guard timeline != nil else { return }
+        if let i = marks.firstIndex(of: index) {
+            marks.remove(at: i)
+        } else {
+            marks.append(index)
+            marks.sort()
+        }
+    }
+
+    func pin() {
+        if reference != nil {
+            reference = nil
+        } else if let frame {
+            reference = PlayerFrame(index: frame.index, source: frame.source, decodeMS: frame.decodeMS)
+        }
+    }
+
+    func repeatRange(_ range: Range<Int>) {
+        guard let timeline, !range.isEmpty, range.lowerBound >= 0, range.upperBound <= timeline.times.count else {
+            return
+        }
+        lower = range.lowerBound
+        upper = range.upperBound - 1
+        loop = true
+        seek(lower)
+    }
+
+    func scanQuality() {
+        guard timeline != nil, scanProgress == nil else { return }
+        scanInput = .quality
+        playing = false
+        request()
+    }
 
     func scan(_ input: BlinkTrack.Input) {
         guard timeline != nil, mode == .blinks else { return }
-        scanInput = input
+        scanInput = .blinks(input)
         playing = false
         request()
     }
@@ -39,11 +81,19 @@ final class PlayerModel {
         guard let input else { return }
         scanProgress = 0
         defer { scanProgress = nil }
-        let result = try await engine.scanBlinks(timeline, input: input) { [weak self] count in
+        let update: @Sendable (Int) async -> Void = { [weak self] count in
             await self?.progress(count)
         }
-        try Task.checkCancellation()
-        track = result
+        switch input {
+        case .quality:
+            let result = try await engine.scanQuality(timeline, progress: update)
+            try Task.checkCancellation()
+            quality = result
+        case .blinks(let source):
+            let result = try await engine.scanBlinks(timeline, input: source, progress: update)
+            try Task.checkCancellation()
+            track = result
+        }
     }
 
     private func progress(_ count: Int) {
@@ -64,6 +114,9 @@ final class PlayerModel {
 
     func open(_ file: URL) {
         track = nil
+        quality = nil
+        marks = []
+        reference = nil
         scanInput = nil
         settings.profile = nil
         url = file
@@ -76,7 +129,7 @@ final class PlayerModel {
 
     func select(_ mode: PlayerMode, directory: URL? = nil) {
         scanInput = nil
-        if mode == .blinks, track == nil, timeline?.hasOpenings == true { scanInput = .measurements }
+        if mode == .blinks, track == nil, timeline?.hasOpenings == true { scanInput = .blinks(.measurements) }
         self.mode = mode
         proxies = directory
         seek(index)
@@ -111,6 +164,9 @@ final class PlayerModel {
     func close() {
         stop()
         track = nil
+        quality = nil
+        marks = []
+        reference = nil
         scanInput = nil
         engine = PlayerEngine()
         url = nil
@@ -147,7 +203,7 @@ final class PlayerModel {
                     let loaded = try await engine.open(url)
                     try Task.checkCancellation()
                     timeline = loaded
-                    if mode == .blinks && loaded.hasOpenings { scanInput = .measurements }
+                    if mode == .blinks && loaded.hasOpenings { scanInput = .blinks(.measurements) }
                     upper = loaded.times.count - 1
                 }
                 if let timeline {

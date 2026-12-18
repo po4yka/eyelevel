@@ -103,13 +103,8 @@ struct PlayerTests {
         defer { model.close() }
         model.open(group.appendingPathComponent("a", isDirectory: true))
         try await waitForFrame(model, at: 0)
-        let displayed = try #require(model.frame?.source)
-        model.speed = 0.1
-        model.toggle()
-        try await Task.sleep(for: .milliseconds(30))
-        model.toggle()
-        #expect(model.frame?.source === displayed)
-        model.speed = 1
+        try await checkScan(model)
+        try await pauseWithPin(model)
         model.seek(2)
         model.seek(4)
         model.seek(14)
@@ -117,9 +112,10 @@ struct PlayerTests {
         model.toggle()
         try await waitForFrame(model, at: 15)
         #expect(!model.playing)
-        model.lower = 3
-        model.upper = 3
-        model.loop = true
+        model.repeatRange(3..<4)
+        #expect(model.loop && model.lower == 3 && model.upper == 3)
+        try await waitForFrame(model, at: 3)
+        #expect(model.reference?.index == 0)
         model.toggle()
         try await waitForFrame(model, at: 3)
         #expect(model.playing)
@@ -129,7 +125,48 @@ struct PlayerTests {
         model.open(group.appendingPathComponent("b", isDirectory: true))
         try await waitForFrame(model, at: 0)
         #expect(!model.loop)
+        #expect(model.reference == nil && model.marks.isEmpty && model.quality == nil)
         #expect(model.timeline?.times.first == CMTime(value: 60, timescale: 60000))
+    }
+
+    @MainActor
+    private func checkScan(_ model: PlayerModel) async throws {
+        let deadline = ContinuousClock.now.advanced(by: .seconds(30))
+        model.scanQuality()
+        while model.quality == nil {
+            if let message = model.error { throw LocalFailure(message) }
+            guard ContinuousClock.now < deadline else { throw LocalFailure("Quality scan timeout.") }
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        let scan = try #require(model.quality)
+        #expect(scan.samples.count == 16)
+        #expect(scan.unreliable == 16)
+        #expect(scan.losses.first == 0)
+        model.scanQuality()
+        while model.scanProgress == nil {
+            guard ContinuousClock.now < deadline else { throw LocalFailure("Rescan did not start.") }
+            try await Task.sleep(for: .milliseconds(1))
+        }
+        model.cancelScan()
+        model.seek(0)
+        try await waitForFrame(model, at: 0)
+        #expect(model.scanProgress == nil && model.quality?.samples.count == 16)
+    }
+
+    @MainActor
+    private func pauseWithPin(_ model: PlayerModel) async throws {
+        let displayed = try #require(model.frame?.source)
+        model.mark()
+        model.pin()
+        #expect(model.marks == [0])
+        #expect(model.reference?.source === displayed)
+        #expect(model.frame?.entry?.index == 0)
+        model.speed = 0.1
+        model.toggle()
+        try await Task.sleep(for: .milliseconds(30))
+        model.toggle()
+        #expect(model.frame?.source === displayed)
+        model.speed = 1
     }
 
     @MainActor

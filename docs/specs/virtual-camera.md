@@ -4,7 +4,7 @@ This spec describes the current behavior of the virtual camera: the Camera Exten
 
 ## Intent
 
-Use Live Camera in the [main window](workspace.md) for stream and bypass controls. Open Settings for extension controls. The [recording wizard](recording-wizard.md) reserves the camera during preview, handoff and recording. Stop a live stream before preview. Open the stream inspector for frame counts and stage times. Review of the [recording report](recording-report.md) and selection of steps to repeat do not reserve or start the camera. Browsing the [session library](session-library.md) does not open a camera or start the stream. Selecting a condition in [Coverage](coverage.md) does not start capture.
+Use Live Camera in the [main window](workspace.md) for stream and bypass controls. Open Settings for extension controls. The [recording wizard](recording-wizard.md) reserves the camera during preview, handoff and recording. Stop a live stream before preview. Open the stream inspector for frame counts and stage times. Review of the [recording report](recording-report.md) and selection of steps to repeat do not reserve or start the camera. Browsing the [session library](session-library.md) does not open a camera or start the stream. Selecting a condition in [Coverage](coverage.md) does not start capture. The [player](player.md) runs sequential quality scans offline without publication.
 
 A call client selects the camera "Eyelevel" and receives the video that the host publishes. In this part the generated image is the crop of the source frame, so the host publishes the camera frame, with a rounding difference of 1 at most in the composite bounding box. There is no ML.
 

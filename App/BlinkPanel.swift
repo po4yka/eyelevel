@@ -6,32 +6,24 @@ struct BlinkPanel: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            if let count = model.scanProgress {
-                HStack {
-                    ProgressView(value: Double(count), total: Double(timeline.times.count))
-                    Text("Analyzing \(count) / \(timeline.times.count)").monospacedDigit()
-                    Button("Cancel", action: model.cancelScan)
+            HStack {
+                Text(model.track?.input.rawValue ?? "Vision · playback")
+                Button("Scan Vision") { model.scan(.vision) }
+                if timeline.hasOpenings {
+                    Button("Use stored openings") { model.scan(.measurements) }
                 }
-            } else {
-                HStack {
-                    Text(model.track?.input.rawValue ?? "Vision · playback")
-                    Button("Scan Vision") { model.scan(.vision) }
-                    if timeline.hasOpenings {
-                        Button("Use stored openings") { model.scan(.measurements) }
+                Spacer()
+                if let track = model.track {
+                    Text("\(track.events.count) detected")
+                }
+                if let reading = model.track?.readings[model.index] ?? model.frame?.blink {
+                    Text(reading.phase.rawValue.capitalized).bold()
+                    if let closure = reading.closure {
+                        Text(String(format: "R %.0f%%   L %.0f%%", closure.right * 100, closure.left * 100))
                     }
-                    Spacer()
-                    if let track = model.track {
-                        Text("\(track.events.count) detected")
-                    }
-                    if let reading = model.track?.readings[model.index] ?? model.frame?.blink {
-                        Text(reading.phase.rawValue.capitalized).bold()
-                        if let closure = reading.closure {
-                            Text(String(format: "R %.0f%%   L %.0f%%", closure.right * 100, closure.left * 100))
-                        }
-                    }
-                }.monospacedDigit()
-                if let track = model.track { chart(track) }
-            }
+                }
+            }.monospacedDigit()
+            if let track = model.track { chart(track) }
         }
     }
 

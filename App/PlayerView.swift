@@ -15,42 +15,45 @@ struct PlayerApp: App {
 struct PlayerView: View {
     @Bindable var model: PlayerModel
     @State private var labels = true
-    @State private var position: Double?
+    @State private var inspecting = true
     @State private var jump = ""
     @State private var zoom: CGFloat = 1
     @State private var focus = UnitPoint.center
 
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 8) {
             header
             if model.mode.normalizes { normalizationControls }
-            ZStack {
-                Color.black
-                if let frame = model.frame {
-                    pictures(frame)
-                } else if model.url == nil {
-                    ContentUnavailableView(
-                        "Open a movie or a recording stream", systemImage: "film",
-                        description: Text("Local playback uses no camera.")
-                    )
-                    .environment(\.colorScheme, .dark)
-                } else if model.error == nil {
-                    ProgressView().controlSize(.large)
+            HStack(spacing: 10) {
+                display
+                if inspecting, let timeline = model.timeline {
+                    PlayerInspector(model: model, timeline: timeline).frame(width: 268)
                 }
-            }
-            .clipShape(.rect(cornerRadius: 8))
+            }.frame(minHeight: 160)
             if let message = model.error {
                 Text(message).foregroundStyle(.red).textSelection(.enabled)
             }
             if let timeline = model.timeline {
                 diagnostics(timeline)
                 readout(timeline)
-                scrubber(timeline).disabled(model.scanProgress != nil)
+                if let count = model.scanProgress {
+                    HStack {
+                        ProgressView(value: Double(count), total: Double(timeline.times.count))
+                        Text("Analyzing \(count) / \(timeline.times.count)")
+                        Button("Cancel", action: model.cancelScan)
+                    }
+                }
+                PlayerEventBar(model: model, timeline: timeline).id(model.url).disabled(model.scanProgress != nil)
                 controls(timeline).disabled(model.scanProgress != nil)
             }
         }
         .padding()
         .frame(minWidth: 820, minHeight: 480)
+        .onChange(of: model.url) {
+            zoom = 1
+            focus = .center
+            jump = ""
+        }
         .onDisappear { model.close() }
         .onAppear {
             if model.url == nil, let flag = CommandLine.arguments.firstIndex(of: "--player"),
@@ -59,6 +62,24 @@ struct PlayerView: View {
                 model.open(URL(fileURLWithPath: path))
             }
         }
+    }
+
+    private var display: some View {
+        ZStack {
+            Color.black
+            if let frame = model.frame {
+                pictures(frame)
+            } else if model.url == nil {
+                ContentUnavailableView(
+                    "Open a movie or a recording stream", systemImage: "film",
+                    description: Text("Local playback uses no camera.")
+                )
+                .environment(\.colorScheme, .dark)
+            } else if model.error == nil {
+                ProgressView().controlSize(.large)
+            }
+        }
+        .clipShape(.rect(cornerRadius: 8))
     }
 
     @ViewBuilder
@@ -70,7 +91,7 @@ struct PlayerView: View {
                 frame: irises, source: frame.source,
                 label: labels && !timeline.labels.isEmpty ? timeline.labels[frame.index] : nil)
         }
-        if model.mode == .blinks { BlinkPanel(model: model, timeline: timeline) }
+        if model.mode == .blinks && model.scanProgress == nil { BlinkPanel(model: model, timeline: timeline) }
     }
 
     private var normalizationControls: some View {
@@ -115,6 +136,12 @@ struct PlayerView: View {
             Picker("Zoom", selection: $zoom) {
                 ForEach([CGFloat(1), 2, 4, 8], id: \.self) { Text("\(Int($0))×") }
             }.fixedSize().help("Click an image to set the zoom anchor.")
+            Button(model.reference == nil ? "Pin" : "Unpin", systemImage: "pin") {
+                model.pin()
+            }.disabled(model.reference == nil && (model.frame == nil || model.mode != .source)).help(
+                "Compare with a fixed source frame in Source mode.")
+            Toggle("Inspector", systemImage: "sidebar.right", isOn: $inspecting).toggleStyle(.button).labelStyle(
+                .iconOnly)
             Toggle("Labels", isOn: $labels).disabled(model.timeline?.labels.isEmpty != false || model.mode == .metal)
         }
     }
@@ -145,7 +172,10 @@ struct PlayerView: View {
                     .overlay { PlayerMarks(frame: frame, label: label) }
                     .modifier(PlayerZoom(zoom: zoom, focus: $focus))
             }
-            if let output = frame.output {
+            if let reference = model.reference, model.mode == .source {
+                image(reference.source, title: "Pinned · frame \(reference.index)")
+                    .modifier(PlayerZoom(zoom: zoom, focus: $focus))
+            } else if let output = frame.output {
                 let title = model.mode == .proxy ? "Untrained proxy" : "Metal · crop and composite"
                 image(output, title: frame.alignment?.title ?? title)
                     .overlay {
@@ -168,6 +198,10 @@ struct PlayerView: View {
 
     private func readout(_ timeline: PlayerTimeline) -> some View {
         HStack {
+            TextField("Frame", text: $jump).frame(width: 66).onSubmit {
+                if let number = Int(jump) { model.seek(number) }
+                jump = ""
+            }.disabled(model.scanProgress != nil)
             Text("Frame \(model.index) / \(timeline.times.count - 1)")
             Text(
                 String(
@@ -181,26 +215,6 @@ struct PlayerView: View {
                 Text(String(format: "Decode %.1f ms   Process %.1f ms", frame.decodeMS, frame.processMS))
             }
         }.monospacedDigit().font(.callout)
-    }
-
-    private func scrubber(_ timeline: PlayerTimeline) -> some View {
-        HStack {
-            Slider(
-                value: Binding(get: { position ?? Double(model.index) }, set: { position = $0 }),
-                in: 0...Double(max(1, timeline.times.count - 1)), step: 1
-            ) { editing in
-                if editing {
-                    model.stop()
-                } else if let position {
-                    model.seek(Int(position))
-                    self.position = nil
-                }
-            }.disabled(timeline.times.count == 1)
-            TextField("Frame", text: $jump).frame(width: 78).onSubmit {
-                if let number = Int(jump) { model.seek(number) }
-                jump = ""
-            }
-        }
     }
 
     private func controls(_ timeline: PlayerTimeline) -> some View {

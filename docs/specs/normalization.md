@@ -17,7 +17,7 @@ This offline prototype uses the current Vision observation. It does not implemen
 
 ## Operation
 
-Select **Normalize eyes** or **Normalize face** in the [player](player.md) or under Detectors in the [main window](workspace.md). The green boundary on the source shows the inverse projection of the crop. Yellow lines show the Vision contours. Cyan labels are independent auxiliary estimates. The output shows the percentage of valid pixels. Roll and span come from the current observation. Offset is the larger distance between an observed anchor and its reference position in output pixels. Turn off **Stabilize** to inspect one observation at a time.
+Select **Normalize eyes** or **Normalize face** in the [player](player.md) or under Detectors in the [main window](workspace.md). The green boundary on the source shows the inverse projection of the crop. Yellow lines show the Vision contours. Cyan labels are independent auxiliary estimates. The output shows the percentage of valid pixels. Roll and span come from the current observation. Offset is the larger distance between an observed anchor and its reference position in output pixels. Turn off **Stabilize** to inspect one observation at a time. A pinned source frame appears only in Source. The normalized view keeps the crop of the current frame.
 
 Use **Lens profile** to select a local JSON file. Supply the intrinsics for the displayed size and orientation. Use the Brown-Conrady model with radial coefficients k1, k2, k3 and tangential coefficients p1, p2. The following example is synthetic.
 

@@ -19,7 +19,7 @@ The circle approximates the visible iris boundary. A highlight, external occlusi
 
 ## Operation
 
-Select **Iris detector** in the [player](player.md) or under Detectors in the [main window](workspace.md). Vision must find one face with two eye contours. The player measures the width and opening of each eye. The magnified views follow the corners. Green circles show the fitted radius and crosses show the filtered center. Yellow outlines show the eye contours. Use **Labels** to compare with cyan auxiliary estimates. The panel shows the source center and radius in pixels, quality Q and the relative coordinates u and v. A missing eye has a state instead of coordinates.
+Select **Iris detector** in the [player](player.md) or under Detectors in the [main window](workspace.md). Vision must find one face with two eye contours. The player measures the width and opening of each eye. The magnified views follow the corners. Green circles show the fitted radius and crosses show the filtered center. Yellow outlines show the eye contours. Use **Labels** to compare with cyan auxiliary estimates. The panel shows the source center and radius in pixels, quality Q and the relative coordinates u and v. A missing eye has a state instead of coordinates. Use the player bookmarks to return to the same frame after changing the detector mode.
 
 Run the host executable with `--check-irises [--sample] [--frames] <path> ...`. Supply movie files or recorder stream directories. The default scan covers all frames. The sample uses five evenly spaced groups of up to twelve consecutive frames. Overlapping groups share frames. Each file has a separate summary. Use `--frames` to write one JSON object per selected frame instead. Keep this output in a local ignored directory.
 

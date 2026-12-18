@@ -19,7 +19,7 @@ final class RecordedVideo {
                 if let previous = entries.last,
                     frame.pixelFormat != previous.pixelFormat
                         || frame.planes[0].width != previous.planes[0].width
-                        || frame.planes[0].height != previous.planes[0].height
+                        || frame.planes[0].height != previous.planes[0].height || frame.effects != previous.effects
                 {
                     gaps.insert(entries.count)
                 }
@@ -33,6 +33,11 @@ final class RecordedVideo {
             times: entries.map { CMTime(value: $0.presentationValue, timescale: $0.presentationTimescale) }, gaps: gaps,
             sessionID: sessionID)
         result.metadata = report.metadata
+        result.captureUsable = report.usable
+        result.dropCount = report.dropped
+        if let log = report.targets {
+            result.targets = try PlayerVisit.index(log, times: result.times)
+        }
         if let profile = report.metadata?.profile {
             guard report.quality.changes == 0 else { throw GeometryFailure.camera }
             result.calibratedCamera = try JSONDecoder().decode(NormalizationCamera.self, from: Data(profile.utf8))
@@ -41,6 +46,8 @@ final class RecordedVideo {
         frames = entries
         file = try FileHandle(forReadingFrom: directory.appendingPathComponent(FrameStreamWriter.framesFile))
     }
+
+    func entry(_ index: Int) -> StoredFrame { frames[index] }
 
     func image(_ index: Int) throws -> CIImage {
         let frame = frames[index]
