@@ -19,10 +19,13 @@ final class PlayerModel {
     private(set) var track: BlinkTrack?
     private(set) var scanProgress: Int?
     private enum Scan {
+        case detectors(ClosedRange<Int>)
         case quality
         case blinks(BlinkTrack.Input)
     }
     private var scanInput: Scan?
+    private(set) var comparisonScan: DetectorScan?
+    private(set) var scanTotal = 0
     private(set) var quality: ReviewScan?
     private(set) var marks = [Int]()
     private(set) var reference: PlayerFrame?
@@ -55,6 +58,13 @@ final class PlayerModel {
         seek(lower)
     }
 
+    func scanDetectors() {
+        guard mode == .detectors, timeline != nil, scanProgress == nil else { return }
+        scanInput = .detectors(lower...upper)
+        playing = false
+        request()
+    }
+
     func scanQuality() {
         guard timeline != nil, scanProgress == nil else { return }
         scanInput = .quality
@@ -79,12 +89,18 @@ final class PlayerModel {
         let input = scanInput
         scanInput = nil
         guard let input else { return }
+        scanTotal = timeline.times.count
         scanProgress = 0
         defer { scanProgress = nil }
         let update: @Sendable (Int) async -> Void = { [weak self] count in
             await self?.progress(count)
         }
         switch input {
+        case .detectors(let range):
+            scanTotal = range.count
+            let result = try await engine.scanDetectors(timeline, range: range, progress: update)
+            try Task.checkCancellation()
+            comparisonScan = result
         case .quality:
             let result = try await engine.scanQuality(timeline, progress: update)
             try Task.checkCancellation()
@@ -115,6 +131,7 @@ final class PlayerModel {
     func open(_ file: URL) {
         track = nil
         quality = nil
+        comparisonScan = nil
         marks = []
         reference = nil
         scanInput = nil
@@ -165,6 +182,7 @@ final class PlayerModel {
         stop()
         track = nil
         quality = nil
+        comparisonScan = nil
         marks = []
         reference = nil
         scanInput = nil
@@ -243,9 +261,11 @@ final class PlayerModel {
             let started = ContinuousClock.now
             rendering = true
             defer { rendering = false }
-            let displayMode = mode == .blinks && track != nil ? PlayerMode.source : mode
-            let result = try await engine.frame(target, mode: displayMode, proxies: proxies, settings: settings)
+            let cached = mode == .detectors ? comparisonScan?.sample(at: target) : nil
+            let displayMode = cached != nil || (mode == .blinks && track != nil) ? PlayerMode.source : mode
+            var result = try await engine.frame(target, mode: displayMode, proxies: proxies, settings: settings)
             try Task.checkCancellation()
+            if let cached { result.comparison = cached }
             frame = result
             index = target
             guard playing, let next = nextIndex(timeline, after: target)

@@ -4,6 +4,8 @@
 
 Locate each iris from eye pixels. Show the measured position in the [player](player.md) and read the same positions in [Training](dataset.md). Keep the result separate from the auxiliary reference.
 
+The [player comparison](player.md#requirement-compare-eye-detectors-on-one-source-frame) uses the fitted center in source coordinates. It reports the Vision pupil separately.
+
 ## Invariants
 
 - Use the [recorded camera key](recorder.md#format) for detector rows when present. A directory change keeps the same identity. Use the recorded lens for normalized iris positions.

@@ -23,7 +23,7 @@ Start the host without arguments. Overview opens first. Use Navigate or Command�
 
 #### Scenario: inspect a recording
 
-Open the player with Shift–Command–P or from Player. Choose a stream. Select a mode in Detectors. The same player must show that mode with the same input. Use the Window menu to return to the main window. Tests: manual player handoff and [player checks](player.md). Use the player inspector to review the selected frame and scan results.
+Open the player with Shift–Command–P or from Player. Choose a stream. Select Compare detectors in Detectors. Check that the [player comparison](player.md#requirement-compare-eye-detectors-on-one-source-frame) opens. Select another mode in Detectors. The same player must show that mode with the same input. Use the Window menu to return to the main window. Tests: manual player handoff and [player checks](player.md). Use the player inspector to review the selected frame and scan results.
 
 ## Requirement: prepare a recording
 

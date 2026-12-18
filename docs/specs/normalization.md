@@ -4,6 +4,8 @@
 
 Use the [local player](player.md) and the [training data](dataset.md) to inspect a normalized crop. Compare the geometry of the two implementations before training. See [Architecture, section 5.7](../ARCHITECTURE.md#57-normalized-crop-and-mirroring).
 
+The [player comparison](player.md#requirement-compare-eye-detectors-on-one-source-frame) shows the anchors in the source image before projection into a normalized crop.
+
 ## Invariants
 
 - Coordinates refer to the displayed, unmirrored frame after track rotation. The origin is the upper left edge. X points right, Y points down and Z points into the scene. The first pixel center is at (0.5, 0.5).

@@ -101,3 +101,19 @@ Choose an event type. Open the list beside the selector or use Option–Left and
 ### Scenario: inspect a sequential quality scan
 
 Select Scan quality to run [frame reliability](reliability.md) from the start with independent detector state. Retain numeric decisions and issues without the images. The lower strip shows reliable intervals in teal, review intervals in orange and unreliable intervals in red. Select Quality issues to find the start of each review or unreliable interval. Tracking loss selects the first frame of each loss. Check the decision and causes in the inspector. Results from a seek can differ because a seek resets tracking. Cancel a second scan and check that the last complete scan remains. No detector result changes a target interval. Tests: `PlayerReviewTests.qualityIntervals` and `PlayerTests.playbackCommands`.
+
+## Requirement: compare eye detectors on one source frame
+
+### Scenario: inspect both eyes
+
+Open a local stream or movie. Select Compare detectors. To open this mode directly, use `--player <path> --compare-detectors`. Use Pupil / iris to compare the Vision pupil with the fitted [iris center](irises.md). Use Eye anchors to compare the midpoint of the Vision lid corners with the measured [track](tracking.md). Use the same decoded image and upper left origin for both estimates. Accept one face for the full image landmark request. Assign a pupil only if exactly one candidate lies less than half the anchor separation from that anchor. Keep each eye separate. Do not substitute a prediction for a missing observation.
+
+Check the plus and circle together or select Side by side. Click an image and change the zoom. Both views must keep the same frame and zoom anchor. Check the coordinates, magnified eye regions when available, phase and distances in the inspector. Show elapsed time for Vision, additional iris work and the tracking call. The tracker can run a reference request in the background. These times do not measure total compute cost. Tests: manual split and zoom check, `DetectorComparisonTests.compareSourceCoordinates` and `DetectorComparisonTests.matchPupilsByImageSide`.
+
+### Scenario: review a range
+
+Set A and B and select Scan A–B. Start with empty detector state at A. Process both pairs in order through B. Keep numeric results for the last complete scan of this file. On a seek inside that range, show those results with the original frame. Outside the range, use the current detector state. Cancel a second scan and check that the first scan remains available. Clear it on open or close. Test: `DetectorComparisonTests.scanAndReplay`.
+
+Count available positions for each method over the full range. For anchor distances, exclude initial acquisition and reacquisition because they use Vision to start the track. Show the number excluded. For each eye, show the number of pairs, median and nearest-rank P95 of Euclidean distances in source pixels. Leave empty statistics unavailable. Jump to the largest distance or first missing pair. Use Missing pairs in Events to visit the start of each loss for either eye.
+
+If the file has auxiliary labels, count all reliable iris centers per eye, including those without a detection. Show the match count and median distance to these centers separately for each method. Labels never enter the detectors. Pupil and iris centers can differ. Agreement with another detector or an auxiliary estimate does not establish gaze accuracy. Tests: `DetectorComparisonTests.agreementAndCoverage` and `DetectorComparisonTests.compareSourceCoordinates`.

@@ -157,3 +157,7 @@ App/PlayerEventBar.swift docs/specs/player.md
 App/PlayerInspector.swift docs/specs/player.md
 Benchmarks/Player/PlayerReview.swift docs/specs/player.md
 Tests/BenchmarksTests/PlayerReviewTests.swift docs/specs/player.md
+App/DetectorPanel.swift docs/specs/player.md
+Benchmarks/Player/DetectorComparison.swift docs/specs/player.md
+Benchmarks/Player/DetectorScan.swift docs/specs/player.md
+Tests/BenchmarksTests/DetectorComparisonTests.swift docs/specs/player.md

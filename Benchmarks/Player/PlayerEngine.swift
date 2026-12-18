@@ -1,12 +1,12 @@
 import CoreImage
 import CoreMedia
-import Vision
 
 enum PlayerMode: String, CaseIterable {
     case source = "Source"
     case vision = "Vision"
     case geometryQuality = "Tracking quality"
     case reliability = "Frame reliability"
+    case detectors = "Compare detectors"
     case tracking = "Eye tracking"
     case irises = "Iris detector"
     case blinks = "Blink detector"
@@ -33,6 +33,7 @@ struct PlayerFrame: Sendable {
     var alignment: AlignmentReport?
     var unavailable: String?
     var reliability: ReliabilityReport?
+    var comparison: DetectorSample?
     var tracking: TrackingReport?
 }
 
@@ -46,6 +47,7 @@ actor PlayerEngine {
     private var iris = PlayerIris()
     private var blinks = BlinkDetector(input: .vision)
     private var normalization = PlayerNormalization()
+    private var comparing = false
     private var previous: Int?
 
     func open(_ url: URL) async throws -> PlayerTimeline {
@@ -88,7 +90,9 @@ actor PlayerEngine {
         await resetInactive(mode)
         var frame = PlayerFrame(index: index, source: source, decodeMS: (decoded - start) * 1000)
         frame.entry = recording?.entry(index)
-        if mode == .reliability || mode == .geometryQuality {
+        if mode == .detectors {
+            frame.comparison = try await compare(source, index: index, timeline: timeline)
+        } else if mode == .reliability || mode == .geometryQuality {
             frame = try await inspector(mode).inspect(frame, timeline: timeline)
         } else if mode == .tracking {
             let result = try await tracker.process(source, index: index, timeline: timeline)
@@ -96,21 +100,12 @@ actor PlayerEngine {
             frame.alignment = result.alignment
             frame.tracking = result.report
         } else if mode == .vision || mode.normalizes || mode == .blinks || mode == .irises {
-            frame.eyes = try await Self.landmarks(source)
+            frame.eyes = try await DetectorLandmarks.detect(source).eyes
             try Task.checkCancellation()
             (frame.irises, frame.blink) = detect(
                 mode, source: source, eyes: frame.eyes, index: index, timeline: timeline)
             if mode.normalizes {
-                let region: NormalizedRegion = mode == .eyes ? .eyes : .face
-                let request = PlayerNormalization.Request(
-                    region: region, options: settings, index: index, timeline: timeline)
-                do {
-                    (frame.output, frame.alignment) = try normalization.process(
-                        source, contours: frame.eyes, request: request)
-                } catch let failure as GeometryFailure {
-                    normalization.reset()
-                    frame.unavailable = failure.localizedDescription
-                }
+                try normalize(&frame, mode: mode, settings: settings, timeline: timeline)
             }
         } else if mode != .source {
             frame.output = try process(image, index: index, timeline: timeline, mode: mode, proxies: proxies)
@@ -118,6 +113,21 @@ actor PlayerEngine {
         if frame.alignment != nil || frame.output == nil { previous = nil }
         frame.processMS = (hostSeconds() - decoded) * 1000
         return frame
+    }
+
+    private func normalize(
+        _ frame: inout PlayerFrame, mode: PlayerMode, settings: NormalizationOptions, timeline: PlayerTimeline
+    ) throws {
+        let region: NormalizedRegion = mode == .eyes ? .eyes : .face
+        let request = PlayerNormalization.Request(
+            region: region, options: settings, index: frame.index, timeline: timeline)
+        do {
+            (frame.output, frame.alignment) = try normalization.process(
+                frame.source, contours: frame.eyes, request: request)
+        } catch let failure as GeometryFailure {
+            normalization.reset()
+            frame.unavailable = failure.localizedDescription
+        }
     }
 
     private func inspector(_ mode: PlayerMode) -> PlayerReliability {
@@ -150,9 +160,14 @@ actor PlayerEngine {
             await reliability?.close()
             reliability = nil
         }
-        if mode != .tracking { await tracker.reset() }
+        if comparing != (mode == .detectors) {
+            await resetComparison()
+            comparing = mode == .detectors
+        } else if !comparing && mode != .tracking {
+            await tracker.reset()
+        }
         if !mode.normalizes { normalization.reset() }
-        if mode != .irises { iris = PlayerIris() }
+        if mode != .irises && mode != .detectors { iris = PlayerIris() }
         if mode != .blinks { blinks = BlinkDetector(input: .vision) }
     }
 
@@ -186,10 +201,24 @@ actor PlayerEngine {
         return result
     }
 
-    private static func landmarks(_ image: CGImage) async throws -> [[CGPoint]] {
-        let faces = try await DetectFaceLandmarksRequest(.revision3).perform(on: image)
-        guard faces.count == 1, let marks = faces.first?.landmarks else { return [] }
-        let size = CGSize(width: image.width, height: image.height)
-        return [marks.leftEye, marks.rightEye].compactMap { $0?.pointsInImageCoordinates(size, origin: .upperLeft) }
+    func resetComparison() async {
+        await tracker.reset()
+        iris = PlayerIris()
+    }
+
+    private func compare(_ image: CGImage, index: Int, timeline: PlayerTimeline) async throws -> DetectorSample {
+        let start = hostSeconds()
+        let marks = try await DetectorLandmarks.detect(image)
+        try Task.checkCancellation()
+        let vision = hostSeconds()
+        let fit = iris.process(image, eyes: marks.eyes, index: index, timeline: timeline)
+        let fitted = hostSeconds()
+        let result = try await tracker.process(image, index: index, timeline: timeline)
+        let end = hostSeconds()
+        var sample = marks.sample(index: index, iris: fit, report: result.report)
+        sample.visionMS = (vision - start) * 1000
+        sample.irisMS = (fitted - vision) * 1000
+        sample.trackMS = (end - fitted) * 1000
+        return sample
     }
 }

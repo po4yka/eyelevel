@@ -8,11 +8,13 @@ struct PlayerEventBar: View {
         case blinks = "Blinks"
         case issues = "Quality issues"
         case loss = "Tracking loss"
+        case unpaired = "Missing pairs"
         case marks = "Bookmarks"
     }
 
     let model: PlayerModel
     let timeline: PlayerTimeline
+    let pair: DetectorPair
     @State private var kind = Kind.targets
     @State private var preview: Int?
     @State private var time = ""
@@ -28,6 +30,7 @@ struct PlayerEventBar: View {
         case .blinks: model.track?.events.map(\.onset) ?? timeline.blinks
         case .issues: model.quality?.issues ?? []
         case .loss: model.quality?.losses ?? []
+        case .unpaired: model.comparisonScan?.losses(pair) ?? []
         case .marks: model.marks
         }
     }
@@ -114,6 +117,12 @@ struct PlayerEventBar: View {
     }
 
     private func eventDescription(_ index: Int) -> String {
+        if kind == .unpaired, let sample = model.comparisonScan?.sample(at: index) {
+            let sides = [
+                sample.right.distance(pair) == nil ? "Right" : nil, sample.left.distance(pair) == nil ? "Left" : nil,
+            ]
+            return pair.rawValue + " · " + sides.compactMap { $0 }.joined(separator: " + ")
+        }
         if kind == .issues || kind == .loss, let scan = model.quality {
             let sample = scan.samples[index]
             return ([sample.verdict.rawValue] + sample.issues.map(\.rawValue)).joined(separator: " · ")

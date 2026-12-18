@@ -3,12 +3,14 @@ import SwiftUI
 struct PlayerInspector: View {
     let model: PlayerModel
     let timeline: PlayerTimeline
+    let pair: DetectorPair
 
     private var index: Int { model.index }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
+                if model.mode == .detectors { DetectorPanel(model: model, pair: pair) }
                 Text("Frame \(index)").font(.title2.bold())
                 let pts = timeline.times[index]
                 field("Time", String(format: "%.4f s", timeline.elapsed(index)))

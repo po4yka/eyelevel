@@ -14,6 +14,8 @@ struct PlayerApp: App {
 
 struct PlayerView: View {
     @Bindable var model: PlayerModel
+    @State private var pair = DetectorPair.iris
+    @State private var split = false
     @State private var labels = true
     @State private var inspecting = true
     @State private var jump = ""
@@ -23,11 +25,12 @@ struct PlayerView: View {
     var body: some View {
         VStack(spacing: 8) {
             header
+            if model.mode == .detectors { comparisonControls }
             if model.mode.normalizes { normalizationControls }
             HStack(spacing: 10) {
                 display
                 if inspecting, let timeline = model.timeline {
-                    PlayerInspector(model: model, timeline: timeline).frame(width: 268)
+                    PlayerInspector(model: model, timeline: timeline, pair: pair).frame(width: 268)
                 }
             }.frame(minHeight: 160)
             if let message = model.error {
@@ -38,12 +41,13 @@ struct PlayerView: View {
                 readout(timeline)
                 if let count = model.scanProgress {
                     HStack {
-                        ProgressView(value: Double(count), total: Double(timeline.times.count))
-                        Text("Analyzing \(count) / \(timeline.times.count)")
+                        ProgressView(value: Double(count), total: Double(model.scanTotal))
+                        Text("Analyzing \(count) / \(model.scanTotal)")
                         Button("Cancel", action: model.cancelScan)
                     }
                 }
-                PlayerEventBar(model: model, timeline: timeline).id(model.url).disabled(model.scanProgress != nil)
+                PlayerEventBar(model: model, timeline: timeline, pair: pair).id(model.url).disabled(
+                    model.scanProgress != nil)
                 controls(timeline).disabled(model.scanProgress != nil)
             }
         }
@@ -59,6 +63,7 @@ struct PlayerView: View {
             if model.url == nil, let flag = CommandLine.arguments.firstIndex(of: "--player"),
                 let path = CommandLine.arguments.dropFirst(flag + 1).first, !path.hasPrefix("-")
             {
+                if CommandLine.arguments.contains("--compare-detectors") { model.select(.detectors) }
                 model.open(URL(fileURLWithPath: path))
             }
         }
@@ -165,7 +170,10 @@ struct PlayerView: View {
 
     private func pictures(_ frame: PlayerFrame) -> some View {
         HStack(spacing: 2) {
-            if model.mode != .metal {
+            if let sample = frame.comparison {
+                comparison(frame, sample, split ? .first : .both)
+                if split { comparison(frame, sample, .second) }
+            } else if model.mode != .metal {
                 let label =
                     labels && model.timeline?.labels.isEmpty == false ? model.timeline?.labels[frame.index] : nil
                 image(frame.source, title: model.mode == .vision ? "Vision · \(frame.eyes.count) eyes" : "Source")
@@ -186,6 +194,17 @@ struct PlayerView: View {
                 Text(reason).foregroundStyle(.white).frame(maxWidth: .infinity)
             }
         }
+    }
+
+    private func comparison(_ frame: PlayerFrame, _ sample: DetectorSample, _ layer: DetectorMarks.Layer) -> some View {
+        let label = labels && model.timeline?.labels.isEmpty == false ? model.timeline?.labels[frame.index] : nil
+        let title =
+            layer == .both
+            ? "+ " + pair.first + "   ○ " + pair.second : (layer == .first ? "+ " + pair.first : "○ " + pair.second)
+        return image(frame.source, title: title)
+            .overlay { PlayerMarks(frame: frame, label: label) }
+            .overlay { DetectorMarks(sample: sample, source: frame.source, pair: pair, layer: layer) }
+            .modifier(PlayerZoom(zoom: zoom, focus: $focus))
     }
 
     private func image(_ picture: CGImage, title: String) -> some View {
@@ -254,6 +273,26 @@ struct PlayerView: View {
             Toggle("Loop", isOn: $player.loop)
         }
     }
+}
+
+extension PlayerView {
+    private var comparisonControls: some View {
+        HStack {
+            Picker("Compare", selection: $pair) {
+                ForEach(DetectorPair.allCases, id: \.self) { Text($0.rawValue) }
+            }.pickerStyle(.segmented).fixedSize().labelsHidden()
+            Text("+  " + pair.first)
+            Text("○  " + pair.second)
+            Spacer()
+            Toggle("Side by side", isOn: $split)
+            Button("Scan A–B") {
+                inspecting = true
+                model.scanDetectors()
+            }.disabled(model.timeline == nil || model.scanProgress != nil)
+                .help("Start both pairs at A. Inspect results through B, including both endpoints.")
+        }
+    }
+
 }
 
 private struct PlayerZoom: ViewModifier {

@@ -4,6 +4,8 @@
 
 Track the two eye anchors through a local video. Use the previous accepted positions to predict the next binocular crop. Measure motion in the pixels of that crop. Compare the prediction with the current observation. See [Architecture, section 7](../ARCHITECTURE.md#7-tracking-and-the-control-estimator).
 
+The [player comparison](player.md#requirement-compare-eye-detectors-on-one-source-frame) uses measured anchors. It excludes acquisition and reacquisition from distance statistics.
+
 ## Invariants
 
 - Use the [recorded camera key](recorder.md#format) for detector rows when present. A directory change keeps the same identity.

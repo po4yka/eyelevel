@@ -87,7 +87,10 @@ struct AnalysisTools: View {
             if workspace.destination == .detectors {
                 Section("Inspect in Local Player") {
                     ForEach(
-                        [PlayerMode.tracking, .irises, .blinks, .reliability, .geometryQuality, .eyes, .face],
+                        [
+                            PlayerMode.detectors, .tracking, .irises, .blinks, .reliability, .geometryQuality, .eyes,
+                            .face,
+                        ],
                         id: \.self
                     ) { mode in
                         Button {

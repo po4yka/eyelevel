@@ -6,6 +6,8 @@ Identify unreliable measurements in local video before experiments with eye cont
 
 The [recording wizard](recording-wizard.md) also uses the eye signal checks on the center of each normalized iris patch. This preview has no tracking verdict. Test: `WizardTests.diagnostics`.
 
+The [player comparison](player.md#requirement-compare-eye-detectors-on-one-source-frame) reports distances separately. A missing pair does not change a reliability decision.
+
 ## Invariants
 
 - Use the [recorded camera key](recorder.md#format) for detector rows when present. A directory change keeps the same identity.

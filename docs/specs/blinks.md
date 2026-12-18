@@ -4,6 +4,8 @@
 
 Find natural blinks in a local movie or a recorder stream. Inspect the closure of each eye, compare events with auxiliary labels and supply time-aligned estimates to [Training](dataset.md).
 
+The [player comparison](player.md#requirement-compare-eye-detectors-on-one-source-frame) shows the blink phase from the iris detector. It does not change the event scan.
+
 ## Invariants
 
 - Use the [recorded camera key](recorder.md#format) for detector rows when present. A directory change keeps the same identity.
