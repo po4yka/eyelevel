@@ -3,7 +3,7 @@
 import argparse
 from collections import defaultdict
 
-from . import gaze, gaze_profile, head_gaze
+from . import gaze, gaze_profile, gaze_replay, head_gaze
 from .core import Array, Dataset, Source
 from .files import Record
 from .fixations import check_setup
@@ -94,14 +94,18 @@ def describe(source: Source) -> Record:
 
 
 def run(args: argparse.Namespace) -> Record:
+    mode = getattr(args, "stabilize", None)
+    if mode and args.instrument:
+        raise ValueError("instrument evaluation must remain unsmoothed")
     gaze_profile.timing(args)
     fit = check_session(args.fit)
     held = tuple(check_session(path) for path in args.held)
     validate_sessions(fit, held, args.instrument)
     assert fit.targets
-    display = fit.targets.display
     geometry = Geometry(*args.geometry_mm) if args.geometry_mm else None
-    screen = Screen((display["widthPixels"], display["heightPixels"]), geometry)
+    screen = Screen(
+        (fit.targets.display["widthPixels"], fit.targets.display["heightPixels"]), geometry
+    )
     layout = []
     if args.profile:
         profile = gaze_profile.load(args.profile, fit, args, layout)
@@ -114,7 +118,10 @@ def run(args: argparse.Namespace) -> Record:
     sessions = []
     all_samples = []
     for source in held:
-        samples, coverage = gaze.analyze(source, args, layout)
+        if mode:
+            samples, coverage = gaze_replay.analyze(source, args, profile, layout)
+        else:
+            samples, coverage = gaze.analyze(source, args, layout)
         if motion:
             samples = head_gaze.restrict(samples, profile["head"])
         sessions.append(
@@ -136,6 +143,7 @@ def run(args: argparse.Namespace) -> Record:
             if motion
             else {}
         ),
+        **({"stabilization": gaze_replay.summary(all_samples, screen, mode)} if mode else {}),
         "instrument": args.instrument,
         "camera": fit.stream.camera,
         "geometry_mm": args.geometry_mm,

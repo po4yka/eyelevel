@@ -88,3 +88,13 @@ Reject invalid coordinates, geometry, percentile order, overlapping fit and eval
 ### Scenario: evaluate a head movement profile
 
 Fit a [motion profile](gaze-calibration.md#scenario-calibrate-with-head-movement) and select an evaluator head session on another day. Open Accuracy. The report uses `head_geometry_iris_uv` and shows pooled errors for the motion map and the level-only map in `fixed_baseline`. Use the same visible eyes on the same frames for both. Include missing and out-of-range geometry in the eligible denominator. Inspect the compensated results by instructed pose. Reject a baseline with inconsistent counts. Tests include `test_compensated_profile` and `AccuracyTests.sameFrameBaseline`.
+
+## Requirement: measure smoothing on held-out sessions
+
+### Scenario: compare error and jitter at the same coverage
+
+Use the personal calibration wizard or add `--stabilize balanced` or `--stabilize steady` to `tracker_eval gaze`. Run the same Swift filter as [Live Camera](live-gaze.md#requirement-stabilize-the-calibrated-screen-estimate). Start a new filter for each evaluation session. Process all frames in capture order before selecting fixation intervals. Never send target positions, answers or fixation boundaries to the filter.
+
+Keep the original scores, target map and head comparison. Add `stabilization.mode` and `stabilization.pooled` to the report. In Accuracy, compare screen errors and within-fixation jitter on each axis. Include angular results only with measured geometry. Show the median and P95 of the per-fixation standard deviations. Keep the same eligible frames and eye availability in both groups. Reject changed coverage or an instrument run with smoothing. Tests include `test_project_before_smoothing`, `test_filtered_metrics`, `test_no_instrument_smoothing` and `AccuracyTests.smoothingComparison`.
+
+The host command `--stabilize-gaze <mode> <width> <height>` reads one JSON object per line from standard input. Supply display pixels, capture time in seconds as `time`, a Boolean `reset` and optional `right` and `left` objects. Each eye contains a normalized screen `point` pair and iris fit `quality`. Read one output object with the available eye positions before sending another frame. This path uses no camera or video output.

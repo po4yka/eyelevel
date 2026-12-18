@@ -65,6 +65,7 @@ def collect(source: Source, settle: float, margin: float = 0) -> tuple[list[Samp
                 (right.uv, left.uv),
                 step["pose"] if step else "unknown",
                 item.frame.labels.get("head_geometry"),
+                item.frame.labels.get("stabilized"),
             )
         )
     ends = log.events[1::2]

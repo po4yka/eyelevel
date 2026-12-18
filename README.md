@@ -22,6 +22,8 @@ In **Accuracy → Calibrate gaze**, use the [gaze calibration wizard](docs/specs
 
 Open **Live Camera → Live gaze** to [track gaze](docs/specs/live-gaze.md) with a personal profile. Keep the same camera, zoom and display. For small turns and shifts, select **Accuracy → Calibrate gaze → Prepare head movement** and record all five positions. Fit and save this profile. Check it against the fixed-head map on another day. Pilot and Grid profiles require a fixed head. Select **Start tracking** for a local view. Enable video publication only if you also want the virtual camera. The host keeps the gaze marks private.
 
+In **Live Camera → Gaze smoothing**, select Balanced for general use, Steady for less jitter or Off for the original screen estimate. Compare both midpoints during tracking. In the calibration wizard, select the same mode to [compare error and jitter on another day](docs/specs/tracker-evaluation.md#requirement-measure-smoothing-on-held-out-sessions).
+
 Use the [single-camera gaze check](docs/specs/fixations.md#record-and-measure) to record fixation targets, calibrate each eye and measure screen error on a separate day. Keep the head still. Supply measured geometry for angular estimates.
 
 ## What the project must do

@@ -72,6 +72,22 @@ struct AccuracyTests {
         #expect(session.overall.value(.binocular, .coverage, p95: false) == 200.0 / 3)
     }
 
+    @Test func smoothingComparison() async throws {
+        var object = try #require(JSONSerialization.jsonObject(with: Data(report.utf8)) as? [String: Any])
+        object["instrument"] = false
+        var group = try #require(object["pooled"] as? [String: Any])
+        func input() throws -> String {
+            object["stabilization"] = ["mode": "steady", "pooled": group]
+            let bytes = try JSONSerialization.data(withJSONObject: object)
+            return try #require(String(data: bytes, encoding: .utf8))
+        }
+        let decoded = try await read(input())
+        #expect(decoded.stabilization?.mode == .steady)
+        group["eligible_frames"] = 4
+        let invalid = try input()
+        await #expect(throws: (any Error).self) { try await read(invalid) }
+    }
+
     @Test func sameFrameBaseline() async throws {
         var object = try #require(JSONSerialization.jsonObject(with: Data(report.utf8)) as? [String: Any])
         object["instrument"] = false

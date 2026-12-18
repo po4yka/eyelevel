@@ -35,16 +35,25 @@ def limits(samples: list[Sample]) -> Record:
     return {"low": (low - pad).tolist(), "high": (high + pad).tolist()}
 
 
-def restrict(samples: list[Sample], bounds: Record) -> list[Sample]:
-    low, high = features(bounds["low"]), features(bounds["high"])
+type Bounds = tuple[tuple[float, ...], tuple[float, ...]]
+
+
+def bounds(data: Record) -> Bounds:
+    low, high = features(data["low"]), features(data["high"])
     if any(a >= b for a, b in zip(low, high, strict=True)):
         raise ValueError("invalid head range")
-    return [
-        s
-        if s.head and all(a <= v <= b for a, v, b in zip(low, s.head, high, strict=True))
-        else replace(s, eyes=(None, None))
-        for s in samples
-    ]
+    return low, high
+
+
+def inside(head: tuple[float, ...] | None, span: Bounds) -> bool:
+    return head is not None and all(
+        a <= v <= b for a, v, b in zip(span[0], head, span[1], strict=True)
+    )
+
+
+def restrict(samples: list[Sample], data: Record) -> list[Sample]:
+    span = bounds(data)
+    return [s if inside(s.head, span) else replace(s, eyes=(None, None)) for s in samples]
 
 
 def fit(samples: list[Sample], side: int) -> tuple[Array, Array]:

@@ -177,3 +177,8 @@ Training/eyelevel_data/head_gaze.py docs/specs/gaze-calibration.md
 Training/tests/test_head_gaze.py docs/specs/gaze-calibration.md
 Benchmarks/Player/DetectorComparison.swift docs/specs/irises.md
 Benchmarks/Player/PlayerEngine.swift docs/specs/irises.md
+Runtime/GazeStabilizer.swift docs/specs/live-gaze.md
+Tests/RuntimeTests/GazeStabilizerTests.swift docs/specs/live-gaze.md
+App/GazeReplay.swift docs/specs/tracker-evaluation.md
+Training/eyelevel_data/gaze_replay.py docs/specs/tracker-evaluation.md
+Training/tests/test_gaze_replay.py docs/specs/tracker-evaluation.md

@@ -157,6 +157,11 @@ struct AccuracyReport: Decodable, Identifiable, Sendable {
     }
 
     let id = UUID()
+    struct Stabilization: Decodable {
+        let mode: GazeStabilizer.Mode
+        let pooled: Group
+    }
+    let stabilization: Stabilization?
     let fixedBaseline: Group?
     let pooled: Group
     let instrument: Bool
@@ -169,7 +174,9 @@ struct AccuracyReport: Decodable, Identifiable, Sendable {
         let day, session: String
     }
 
-    enum CodingKeys: CodingKey { case pooled, fixedBaseline, instrument, displayPixels, geometryMm, sessions, fit }
+    enum CodingKeys: CodingKey {
+        case pooled, stabilization, fixedBaseline, instrument, displayPixels, geometryMm, sessions, fit
+    }
 
     func validate() throws {
         let invalid = CocoaError(.fileReadCorruptFile)
@@ -180,6 +187,12 @@ struct AccuracyReport: Decodable, Identifiable, Sendable {
         }
         let angular = geometryMm != nil
         guard pooled.valid(angular: angular) else { throw invalid }
+        if let stabilization {
+            let filtered = stabilization.pooled
+            guard !instrument, sessions != nil, stabilization.mode != .off,
+                filtered.valid(angular: angular), pooled.matches([filtered])
+            else { throw invalid }
+        }
         if let fixedBaseline {
             guard !instrument, sessions != nil, fixedBaseline.valid(angular: angular), pooled.matches([fixedBaseline])
             else { throw invalid }

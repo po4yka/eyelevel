@@ -21,6 +21,15 @@ struct LiveGazeRun: Sendable {
 final class LiveGazeMonitor {
     private(set) var run: LiveGazeRun?
     private(set) var reading: LiveGazeReading?
+    private(set) var original: LiveGazeReading?
+    var mode: GazeStabilizer.Mode = .balanced {
+        didSet {
+            guard mode != oldValue else { return }
+            filter = nil
+            if let original, original.current(at: hostSeconds()) { display(original) } else { clear() }
+        }
+    }
+    @ObservationIgnored private var filter: GazeStabilizer?
     private(set) var processed = 0
     private(set) var paired = 0
     private(set) var rate: Double?
@@ -29,6 +38,7 @@ final class LiveGazeMonitor {
     private var first = 0.0
 
     func begin(_ session: LiveGazeRun) {
+        clear()
         run = session
         processed = 0
         paired = 0
@@ -43,7 +53,7 @@ final class LiveGazeMonitor {
                     self.skipped = sample.index + 1 - self.processed
                     let now = hostSeconds()
                     if now - self.first >= 1 { self.rate = Double(self.processed) / (now - self.first) }
-                    self.reading = sample.current(at: now) ? sample : nil
+                    if sample.current(at: now) { self.display(sample) } else { self.clear() }
                     if self.reading?.paired != nil { self.paired += 1 }
                 }
             } catch {
@@ -52,15 +62,29 @@ final class LiveGazeMonitor {
         }
     }
 
+    private func clear() {
+        original = nil
+        reading = nil
+        filter = nil
+    }
+
+    private func display(_ sample: LiveGazeReading) {
+        guard let screen = run?.plan.display else { return }
+        original = sample
+        var active = filter ?? GazeStabilizer(width: screen.widthPixels, height: screen.heightPixels, mode: mode)
+        reading = sample.stabilized(using: &active)
+        filter = active
+    }
+
     func check() -> String? {
         guard let run else { return nil }
-        if let reading, !reading.current(at: hostSeconds()) { self.reading = nil }
+        if let reading, !reading.current(at: hostSeconds()) { clear() }
         if !run.displayMatches { return "Display changed. Restore the calibrated display and start again." }
         return run.input.error
     }
 
     func end() async {
-        reading = nil
+        clear()
         let task = worker
         worker = nil
         task?.cancel()

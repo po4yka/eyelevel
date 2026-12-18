@@ -71,6 +71,7 @@ struct GazeCalibrationTests {
             output: item.folder.appendingPathComponent("report.json"))
         let args = try job.arguments(host: item.folder, evaluation: [next], profile: profile, geometry: .init())
         #expect(args.contains("gaze") && args.contains(next.catalog.path))
+        #expect(args.contains("--stabilize") && args.contains("balanced"))
         #expect(args.contains("--profile") && args.contains(profile.path))
         #expect(args.contains("--timing-margin-ms") && args.contains("10.0"))
         try Data(json.replacing("[1,0]", with: "[1]").utf8).write(to: profile)
@@ -89,6 +90,7 @@ struct GazeCalibrationTests {
         #expect(args.contains(path.path))
         #expect(args.contains("-I"))
         #expect(!args.contains("--record"))
+        #expect(!args.contains("--stabilize"))
         #expect(throws: LocalFailure.self) {
             try job.arguments(host: host, evaluation: [fit], profile: job.output, geometry: .init())
         }

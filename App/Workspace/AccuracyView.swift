@@ -43,6 +43,9 @@ struct AccuracyView: View {
                     systemImage: "ruler")
             }
         }
+        if let comparison = report.stabilization {
+            SmoothingComparison(original: report.pooled, filtered: comparison)
+        }
         if report.instrument {
             Section("Pooled instrument diagnostics") { components(report.pooled) }
         }
@@ -168,6 +171,52 @@ struct AccuracyView: View {
             Text("Within-fixation jitter · \(jitter.fixations) fixations").bold()
             LabeledContent("Horizontal", value: metric.range(jitter.horizontal))
             LabeledContent("Vertical", value: metric.range(jitter.vertical))
+        }
+    }
+}
+
+private struct SmoothingComparison: View {
+    let original: AccuracyReport.Group
+    let filtered: AccuracyReport.Stabilization
+
+    var body: some View {
+        Section("Gaze smoothing · " + filtered.mode.title) {
+            Text("Filtered error · Median / P95").bold()
+            AccuracySummary(group: filtered.pooled)
+            Text("Within-fixation jitter · Median / P95").bold()
+            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
+                GridRow {
+                    Text("Eye")
+                    Text("Original")
+                    Text(filtered.mode.title)
+                }.foregroundStyle(.secondary)
+                ForEach([AccuracyReport.Eye.right, .left], id: \.self) { eye in
+                    let before = original.score(eye)
+                    let after = filtered.pooled.score(eye)
+                    jitter(eye, before.jitterPx, after.jitterPx, .screen)
+                    if before.jitterDeg != nil { jitter(eye, before.jitterDeg, after.jitterDeg, .direction) }
+                }
+            }.monospacedDigit()
+            Text("The target map and session results use the original estimates. Both summaries use the same frames.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private func jitter(
+        _ eye: AccuracyReport.Eye, _ a: AccuracyReport.Jitter?, _ b: AccuracyReport.Jitter?,
+        _ metric: AccuracyReport.Metric
+    ) -> some View {
+        Group {
+            GridRow {
+                Text(eye.rawValue + " · X")
+                Text(metric.range(a?.horizontal))
+                Text(metric.range(b?.horizontal))
+            }
+            GridRow {
+                Text(eye.rawValue + " · Y")
+                Text(metric.range(a?.vertical))
+                Text(metric.range(b?.vertical))
+            }
         }
     }
 }

@@ -60,6 +60,30 @@ struct LiveGazeTests {
         #expect(sample([0, 0, 0, 0, 0, 0]).paired == CGPoint(x: 0.25, y: 0.625))
     }
 
+    @Test func stabilizeAfterCalibration() throws {
+        let map = try profile()
+        var filter = GazeStabilizer(width: 1920, height: 1080, mode: .steady)
+        func measure(_ x: Double, _ index: Int, phase: BlinkPhase = .open, reset: Bool = false) -> LiveGazeReading {
+            let fit = IrisFit(x: x, y: 31.5, radius: 10, quality: 0.9)
+            let mark = IrisMark(IrisReading(state: .visible, fit: fit), geometry: nil, warp: nil)
+            return LiveGazeReading(
+                eyes: IrisFrame(right: mark, left: mark, phase: phase), profile: map,
+                faces: 1, index: index, timestamp: Double(index) / 30, reset: reset)
+        }
+        let first = measure(47.5, 0).stabilized(using: &filter)
+        #expect(first.paired == CGPoint(x: 0.5, y: 0.5))
+        let next = measure(48.5, 1)
+        let filtered = next.stabilized(using: &filter)
+        #expect(next.paired?.x == 0.53125)
+        let x = try #require(filtered.paired?.x)
+        #expect(x > 0.5 && x < 0.53125)
+        #expect(measure(48.5, 2, phase: .closed).stabilized(using: &filter).paired == nil)
+        let recovered = measure(48.25, 3)
+        #expect(recovered.stabilized(using: &filter).paired == recovered.paired)
+        let gap = measure(48, 4, reset: true)
+        #expect(gap.stabilized(using: &filter).paired == gap.paired)
+    }
+
     @Test func screenCoordinates() throws {
         let map = try profile()
         func mark(_ x: Double) -> IrisMark {

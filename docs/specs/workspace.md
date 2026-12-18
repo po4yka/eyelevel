@@ -25,6 +25,8 @@ Start the host without arguments. Overview opens first. Use Navigate or Command�
 
 Open Live Camera with Command–2 or `--live-gaze`. Check that capture stays off. Start [live gaze](live-gaze.md) locally and check the sidebar status in another section. Stop the camera from the toolbar. Use the manual window check for this scenario.
 
+Select a [smoothing mode](live-gaze.md#requirement-stabilize-the-calibrated-screen-estimate) before or during tracking. Check the original midpoint overlay and the text values. The selection stays in the live monitor across section changes. Use the manual window check for this scenario.
+
 #### Scenario: inspect a recording
 
 Open the player with Shift–Command–P or from Player. Choose a stream. Select Compare detectors in Detectors. Check that the [player comparison](player.md#requirement-compare-eye-detectors-on-one-source-frame) opens. Select another mode in Detectors. The same player must show that mode with the same input. Use the Window menu to return to the main window. Tests: manual player handoff and [player checks](player.md). Use the player inspector to review the selected frame and scan results.

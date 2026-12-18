@@ -37,7 +37,11 @@ struct LiveGazePlan: Sendable {
 struct LiveGazeReading: Sendable {
     struct Eye: Sendable {
         let state: IrisReading.State
-        let point: CGPoint?
+        fileprivate(set) var point: CGPoint?
+        var measurement: GazeStabilizer.Eye? {
+            guard let point, let quality else { return nil }
+            return .init(point: point, quality: quality)
+        }
         let quality: Double?
 
         init(_ reading: IrisReading, map: GazeProfile.Eye, geometry: [Double]) {
@@ -59,7 +63,17 @@ struct LiveGazeReading: Sendable {
         }
     }
 
-    let right, left: Eye
+    private(set) var right, left: Eye
+    let reset: Bool
+
+    func stabilized(using filter: inout GazeStabilizer) -> Self {
+        let output = filter.update(
+            .init(time: timestamp, reset: reset, right: right.measurement, left: left.measurement))
+        var result = self
+        result.right.point = output.right
+        result.left.point = output.left
+        return result
+    }
     let headIssue: String?
     let phase: BlinkPhase
     let faces: Int
@@ -85,7 +99,8 @@ struct LiveGazeReading: Sendable {
         return (0...1).contains(paired.x) && (0...1).contains(paired.y) ? "Tracking" : "Off screen"
     }
 
-    init(eyes: IrisFrame, profile: GazeProfile, faces: Int, index: Int, timestamp: Double) {
+    init(eyes: IrisFrame, profile: GazeProfile, faces: Int, index: Int, timestamp: Double, reset: Bool = false) {
+        self.reset = reset
         let blink = [BlinkPhase.closed, .closing, .prolonged].contains(eyes.phase)
         let geometry = eyes.head ?? []
         if let bounds = profile.head, !bounds.contains(geometry) {
@@ -188,7 +203,8 @@ struct LiveGazeDetector {
         previous = frame.time
         processed += 1
         return LiveGazeReading(
-            eyes: eyes, profile: plan.profile, faces: landmarks.faces, index: frame.index, timestamp: frame.time)
+            eyes: eyes, profile: plan.profile, faces: landmarks.faces, index: frame.index, timestamp: frame.time,
+            reset: reset)
     }
 
     @concurrent static func run(

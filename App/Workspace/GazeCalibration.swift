@@ -101,6 +101,7 @@ struct GazeCommand {
     let fit: LibrarySession
     let instrument: Bool
     let output: URL
+    var smoothing: GazeStabilizer.Mode = .balanced
 
     var python: URL { training.appendingPathComponent(".venv/bin/python") }
 
@@ -128,6 +129,7 @@ struct GazeCommand {
             let saved = try GazeProfile.read(profile, fit: fit)
             guard saved.instrument == instrument else { throw LocalFailure("Profile mode mismatch.") }
             args += ["gaze", fit.catalog.path] + evaluation.map { $0.catalog.path }
+            if !instrument && smoothing != .off { args += ["--stabilize", smoothing.rawValue] }
             args +=
                 [
                     "--profile", profile.path, "--settle", String(saved.settle), "--timing-margin-ms",
@@ -154,6 +156,7 @@ final class GazeCalibration {
     var fitURL: URL?
     var held = Set<URL>()
     var geometry = GazeGeometry()
+    var smoothing: GazeStabilizer.Mode = .balanced
     var saved: Saved?
     var reportURL: URL?
     var problem: String?
@@ -218,7 +221,8 @@ final class GazeCalibration {
         }
         let prefix = saved == nil ? "gaze-map" : "accuracy"
         let output = root.appendingPathComponent("\(prefix)-\(UUID().uuidString).json")
-        let job = GazeCommand(training: training, fit: fit, instrument: instrument, output: output)
+        let job = GazeCommand(
+            training: training, fit: fit, instrument: instrument, output: output, smoothing: smoothing)
         problem = nil
         busy = true
         Task {

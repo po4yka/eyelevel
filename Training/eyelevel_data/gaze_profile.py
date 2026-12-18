@@ -124,7 +124,7 @@ def load(path: Path, fit: Source, args: argparse.Namespace, layout: list[tuple])
     shape, pixel_format, effects = profile["layout"]
     layout.append((tuple(shape), pixel_format, effects))
     if profile["version"] == 2:
-        head_gaze.restrict([], profile["head"])
+        head_gaze.bounds(profile["head"])
         models(profile, "baseline")
     models(profile)
     return profile

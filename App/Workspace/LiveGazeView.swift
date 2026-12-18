@@ -1,5 +1,18 @@
 import SwiftUI
 
+struct GazeSmoothingPicker: View {
+    @Binding var mode: GazeStabilizer.Mode
+
+    var body: some View {
+        Picker("Gaze smoothing", selection: $mode) {
+            ForEach(GazeStabilizer.Mode.allCases, id: \.self) { Text($0.title).tag($0) }
+        }.pickerStyle(.segmented)
+            .help(
+                "Balanced follows motion quickly. Steady reduces small movements more. Off shows the calibrated estimate."
+            )
+    }
+}
+
 struct LiveGazeView: View {
     let model: AppModel
     let workspace: Workspace
@@ -9,7 +22,13 @@ struct LiveGazeView: View {
     private var fit: LibrarySession? { workspace.library.rows.first { $0.id == calibration.fitURL } }
 
     var body: some View {
+        @Bindable var monitor = model.gaze
         Section("Live gaze") {
+            GazeSmoothingPicker(mode: $monitor.mode)
+            if monitor.mode == .steady {
+                Text("Steady reduces jitter during fixation. Small shifts can take longer to appear.").foregroundStyle(
+                    .secondary)
+            }
             if let run = model.gaze.run {
                 LabeledContent("Head motion", value: run.plan.profile.head == nil ? "Fixed head" : "Compensated")
                 LiveGazeMap(monitor: model.gaze, display: run.plan.display)
@@ -79,23 +98,28 @@ struct LiveGazeView: View {
 private struct LiveGazeMap: View {
     let monitor: LiveGazeMonitor
     let display: TargetSession
+    @State private var compare = false
     private var sample: LiveGazeReading? { monitor.reading }
 
     var body: some View {
+        if monitor.mode != .off {
+            Toggle("Show original midpoint · cross", isOn: $compare)
+        }
         LabeledContent(display.displayName, value: sample?.state ?? "Waiting for a fresh estimate")
         Canvas { context, size in
-            let bounds = CGRect(origin: .zero, size: size)
-            context.fill(Path(bounds), with: .color(.black.opacity(0.87)))
-            var grid = Path()
-            for fraction in [0.25, 0.5, 0.75] {
-                let x = size.width * fraction
-                let y = size.height * fraction
-                grid.move(to: CGPoint(x: x, y: 0))
-                grid.addLine(to: CGPoint(x: x, y: size.height))
-                grid.move(to: CGPoint(x: 0, y: y))
-                grid.addLine(to: CGPoint(x: size.width, y: y))
+            background(&context, size: size)
+            if compare && monitor.mode != .off, let initial = monitor.original?.paired,
+                (0...1).contains(initial.x), (0...1).contains(initial.y)
+            {
+                let x = initial.x * size.width
+                let y = initial.y * size.height
+                var cross = Path()
+                cross.move(to: CGPoint(x: x - 9, y: y))
+                cross.addLine(to: CGPoint(x: x + 9, y: y))
+                cross.move(to: CGPoint(x: x, y: y - 9))
+                cross.addLine(to: CGPoint(x: x, y: y + 9))
+                context.stroke(cross, with: .color(.pink), lineWidth: 2)
             }
-            context.stroke(grid, with: .color(.white.opacity(0.2)))
             if let sample {
                 for (point, color, radius) in [
                     (sample.right.point, Color.orange, 5.0), (sample.left.point, .cyan, 7.0),
@@ -112,6 +136,9 @@ private struct LiveGazeMap: View {
         .frame(maxHeight: 310).clipShape(RoundedRectangle(cornerRadius: 8))
         .accessibilityHidden(true)
         LabeledContent("Both eyes · ring", value: coordinates(sample?.paired))
+        if compare && monitor.mode != .off {
+            LabeledContent("Original midpoint", value: coordinates(monitor.original?.paired))
+        }
         eye("Right · circle", sample?.right, .orange)
         eye("Left · square", sample?.left, .cyan)
         LabeledContent(
@@ -122,6 +149,21 @@ private struct LiveGazeMap: View {
                 + (sample.map { String(format: "%.0f ms", $0.latencyMS) } ?? "—"))
         Text("Coordinates start at the top left. Eye fit describes iris detection. Check accuracy on a separate day.")
             .font(.caption).foregroundStyle(.secondary)
+    }
+
+    private func background(_ context: inout GraphicsContext, size: CGSize) {
+        let bounds = CGRect(origin: .zero, size: size)
+        context.fill(Path(bounds), with: .color(.black.opacity(0.87)))
+        var grid = Path()
+        for fraction in [0.25, 0.5, 0.75] {
+            let x = size.width * fraction
+            let y = size.height * fraction
+            grid.move(to: CGPoint(x: x, y: 0))
+            grid.addLine(to: CGPoint(x: x, y: size.height))
+            grid.move(to: CGPoint(x: 0, y: y))
+            grid.addLine(to: CGPoint(x: size.width, y: y))
+        }
+        context.stroke(grid, with: .color(.white.opacity(0.2)))
     }
 
     private func eye(_ title: String, _ eye: LiveGazeReading.Eye?, _ color: Color) -> some View {

@@ -42,6 +42,7 @@ class Sample:
     eyes: tuple[Point | None, Point | None]
     pose: str = "unknown"
     head: tuple[float, ...] | None = None
+    stabilized: tuple[Point | None, Point | None] | None = None
 
 
 def _design(uv: Array) -> Array:

@@ -33,3 +33,15 @@ Select a [motion profile](gaze-calibration.md#scenario-calibrate-with-head-movem
 #### Scenario: stop and restart
 
 Run locally without an extension. Stop, enable video publication and start again with the extension active. Check that the client gets video without gaze marks. Stop tracking on a display or effects change, a capture interruption, a detector error or main window closure. Discard old results across starts. Tests include `LiveGazeTests.restart` and a manual window and camera check.
+
+## Requirement: stabilize the calibrated screen estimate
+
+#### Scenario: hold a fixation and move to a new target
+
+In Live Camera select Gaze smoothing. Balanced is the initial setting. Steady gives less weight to small movements. Off shows the original calibrated coordinates, including the iris detector filter. Change the setting without a camera restart. Select Show original midpoint to compare the cross and ring. The text shows both positions in display pixels. Keep off-screen values in the text. Never add these marks to published video.
+
+Filter each eye after calibration and head motion compensation. Measure displacement as a fraction of the screen diagonal in pixels. Use the actual capture interval and a low-pass estimate of velocity to increase the response during pursuit. Give weak fits less weight at rest. Accept a large coherent binocular shift immediately. For an isolated large shift, keep the previous estimate for at most one measured frame. Accept continued large motion on the next frame. Never fill a missing eye. Tests include `GazeStabilizerTests.fixationAndSaccade`, `GazeStabilizerTests.outlierAndRecovery` and `GazeStabilizerTests.pursuitAndConfidence`.
+
+#### Scenario: lose and recover an estimate
+
+Clear the affected filter on loss. Clear both filters on a blink, an invalid head position, a capture reset, a long interval, a repeated or reversed timestamp, expiry, a mode change or a new run. Start with the next available measurement without interpolation from the previous track. Do not update the profile. Tests include `GazeStabilizerTests.resetAndClock` and `LiveGazeTests.stabilizeAfterCalibration`.

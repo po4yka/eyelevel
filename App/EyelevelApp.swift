@@ -39,6 +39,9 @@ enum Main {
     }
 
     @MainActor private static func playerCommands() {
+        if CommandLine.arguments.dropFirst().first == "--stabilize-gaze" {
+            GazeReplay.run(Array(CommandLine.arguments.dropFirst(2)))
+        }
         if let flag = CommandLine.arguments.firstIndex(of: "--check-reliability") {
             TrackingCheck.run(Array(CommandLine.arguments.dropFirst(flag + 1)), mode: .reliability)
         }
