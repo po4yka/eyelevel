@@ -36,6 +36,7 @@ final class RecordedVideo {
         result.captureUsable = report.usable
         result.dropCount = report.dropped
         if let log = report.targets {
+            result.displayPixels = [log.session.widthPixels, log.session.heightPixels]
             result.targets = try PlayerVisit.index(log, times: result.times)
         }
         if let profile = report.metadata?.profile {

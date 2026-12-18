@@ -162,6 +162,7 @@ struct AccuracyReport: Decodable, Identifiable, Sendable {
     let fixedBaseline: Group?
     let pooled: Group
     let instrument: Bool
+    let camera: String?
     let displayPixels: [Int]?
     let geometryMm: [Double]?
     let sessions: [Session]?
@@ -172,7 +173,7 @@ struct AccuracyReport: Decodable, Identifiable, Sendable {
     }
 
     enum CodingKeys: CodingKey {
-        case pooled, stabilization, fixedBaseline, instrument, displayPixels, geometryMm, sessions, fit
+        case pooled, camera, stabilization, fixedBaseline, instrument, displayPixels, geometryMm, sessions, fit
     }
 
     func validate() throws {

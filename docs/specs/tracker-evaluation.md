@@ -105,4 +105,6 @@ Each output also includes `activity` from the [eye movement detector](gaze-event
 
 Personal replay with events or smoothing writes the [frame coordinates](gaze-maps.md) to the local report. The command rejects reports larger than the 32 MiB input limit of Accuracy. Select fewer evaluation sessions if necessary.
 
+The [player](player-gaze.md) uses the report camera key, session identity, display dimensions and frame times to verify a recorded stream.
+
 Use the frame coordinates to [compare gaze distribution](area-study.md) across sessions. The comparison does not change any accuracy score.

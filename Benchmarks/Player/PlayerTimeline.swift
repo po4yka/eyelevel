@@ -66,6 +66,8 @@ struct PlayerLabel: Sendable {
 }
 
 struct PlayerTimeline: Sendable {
+    let id = UUID()
+    var displayPixels: [Int]?
     let times: [CMTime]
     let labels: [PlayerLabel]
     let gaps: Set<Int>

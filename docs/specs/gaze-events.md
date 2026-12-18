@@ -6,6 +6,8 @@ Estimate periods of stable screen gaze and rapid shifts between positions. Use o
 
 The [gaze map export](report-export.md) includes detected movements that overlap the selected time interval.
 
+The [player](player-gaze.md) maps fixation and saccade intervals to video frames.
+
 ## Invariants
 
 - Measure both eyes in display pixels after calibration and head compensation, before display smoothing. Use the capture clock. Keep only the previous observation and running statistics in the detector.

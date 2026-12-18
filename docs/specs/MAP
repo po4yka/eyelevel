@@ -202,3 +202,7 @@ App/Workspace/AreaStudyView.swift docs/specs/area-study.md
 Tests/RuntimeTests/AreaStudyTests.swift docs/specs/area-study.md
 App/Workspace/Exports/ docs/specs/report-export.md
 Tests/RuntimeTests/ReportExportTests.swift docs/specs/report-export.md
+Benchmarks/Player/PlayerGaze.swift docs/specs/player-gaze.md
+App/PlayerGazeOverlay.swift docs/specs/player-gaze.md
+App/PlayerGazeSetup.swift docs/specs/player-gaze.md
+Tests/BenchmarksTests/PlayerGazeTests.swift docs/specs/player-gaze.md

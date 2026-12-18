@@ -24,6 +24,8 @@ The player does not play audio, change labels, train a model or measure live cap
 
 In the [main window](workspace.md), select **Player** and then **Open Local Player**. Use **Detectors** to change the mode in that same window. Select **Open** and choose a movie or one stream directory, for example the directory `a` of a recording group. To start only the player, run the host executable with `--player` and an optional path.
 
+Use **Gaze…** for [synchronized gaze playback](player-gaze.md). The event bar adds fixation and saccade navigation when a report is attached.
+
 Press Space to play or pause. Use the arrow keys to step. Drag the timeline or enter a zero-based frame number and press Return. Set A and B at the first and last frames of an interval. Select **Loop** to repeat it. The speed control changes the interval between frames. Click an image to set the zoom anchor. The zoom control applies to both panes.
 
 Select **Source** for the displayed orientation of the video. Cyan boxes show valid eye regions. Cyan circles show reliable iris estimates. Select **Vision** for yellow eye contours when Vision finds one face. Select **Metal** for the host crop and composite. **Compare** shows both images. **Core ML proxy** asks for the directory of [compiled proxy graphs](proxy-graphs.md) and shows their untrained output beside the source.

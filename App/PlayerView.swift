@@ -1,19 +1,13 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-struct PlayerApp: App {
-    @State private var model = PlayerModel()
-    var body: some Scene {
-        Window("Local Player", id: "player") {
-            PlayerView(model: model)
-                .onAppear { NSApp.activate() }
-        }
-        .defaultSize(width: 1100, height: 700)
-    }
-}
-
 struct PlayerView: View {
     @Bindable var model: PlayerModel
+    var accuracy: AccuracyReport?
+    @State private var gazeOptions = GazeOptions()
+    @State private var setupGaze = false
+    @State private var gazeFile: URL?
+    @State private var initialReport: URL?
     @State private var pair = DetectorPair.iris
     @State private var split = false
     @State private var labels = true
@@ -25,6 +19,9 @@ struct PlayerView: View {
     var body: some View {
         VStack(spacing: 8) {
             header
+            if let gaze = model.gaze {
+                GazeControls(model: model, gaze: gaze, options: $gazeOptions)
+            }
             if model.mode == .detectors { comparisonControls }
             if model.mode.normalizes { normalizationControls }
             HStack(spacing: 10) {
@@ -57,6 +54,21 @@ struct PlayerView: View {
             zoom = 1
             focus = .center
             jump = ""
+            gazeFile = nil
+        }
+        .onChange(of: model.frame != nil) { _, available in
+            if available, let initialReport {
+                gazeFile = initialReport
+                self.initialReport = nil
+                setupGaze = true
+            }
+        }
+        .onChange(of: model.gaze?.session) { gazeOptions.enabled = true }
+        .sheet(isPresented: $setupGaze) {
+            if let timeline = model.timeline {
+                PlayerGazeSetup(model: model, timeline: timeline, current: accuracy, source: $gazeFile)
+                    .id(timeline.id)
+            }
         }
         .onDisappear { model.close() }
         .onAppear {
@@ -64,6 +76,11 @@ struct PlayerView: View {
                 let path = CommandLine.arguments.dropFirst(flag + 1).first, !path.hasPrefix("-")
             {
                 if CommandLine.arguments.contains("--compare-detectors") { model.select(.detectors) }
+                if let i = CommandLine.arguments.firstIndex(of: "--gaze-report"),
+                    let report = CommandLine.arguments.dropFirst(i + 1).first
+                {
+                    initialReport = URL(fileURLWithPath: report)
+                }
                 model.open(URL(fileURLWithPath: path))
             }
         }
@@ -133,6 +150,10 @@ struct PlayerView: View {
             Button("Open…", systemImage: "folder") {
                 if let url = choose(movie: true) { model.open(url) }
             }.keyboardShortcut("o")
+            Button("Gaze…", systemImage: "scope") {
+                if model.playing { model.toggle() }
+                setupGaze = true
+            }.disabled(model.frame == nil || model.scanProgress != nil)
             Text(model.url?.lastPathComponent ?? "Local Player").lineLimit(1).truncationMode(.middle)
             Spacer()
             Picker("Algorithm", selection: Binding(get: { model.mode }, set: select)) {
@@ -168,17 +189,32 @@ struct PlayerView: View {
         return panel.runModal() == .OK ? panel.url : nil
     }
 
+}
+
+extension PlayerView {
+    private func sourcePane(_ frame: PlayerFrame) -> some View {
+        let label =
+            labels && model.timeline?.labels.isEmpty == false ? model.timeline?.labels[frame.index] : nil
+        return image(
+            frame.source, title: model.mode == .vision ? "Vision · \(frame.eyes.count) eyes" : "Source",
+            overlayFrame: model.mode == .source ? frame.index : nil
+        )
+        .overlay { PlayerMarks(frame: frame, label: label) }
+        .modifier(PlayerZoom(zoom: zoom, focus: $focus))
+        .overlay(alignment: .topTrailing) {
+            if model.mode == .source, let gaze = model.gaze, gaze.screen == nil, gazeOptions.enabled {
+                GazeOverlay(gaze: gaze, frame: frame.index, options: gazeOptions)
+            }
+        }
+    }
+
     private func pictures(_ frame: PlayerFrame) -> some View {
         HStack(spacing: 2) {
             if let sample = frame.comparison {
                 comparison(frame, sample, split ? .first : .both)
                 if split { comparison(frame, sample, .second) }
             } else if model.mode != .metal {
-                let label =
-                    labels && model.timeline?.labels.isEmpty == false ? model.timeline?.labels[frame.index] : nil
-                image(frame.source, title: model.mode == .vision ? "Vision · \(frame.eyes.count) eyes" : "Source")
-                    .overlay { PlayerMarks(frame: frame, label: label) }
-                    .modifier(PlayerZoom(zoom: zoom, focus: $focus))
+                sourcePane(frame)
             }
             if let reference = model.reference, model.mode == .source {
                 image(reference.source, title: "Pinned · frame \(reference.index)")
@@ -207,8 +243,13 @@ struct PlayerView: View {
             .modifier(PlayerZoom(zoom: zoom, focus: $focus))
     }
 
-    private func image(_ picture: CGImage, title: String) -> some View {
+    private func image(_ picture: CGImage, title: String, overlayFrame: Int? = nil) -> some View {
         Image(decorative: picture, scale: 1).resizable().scaledToFit()
+            .overlay {
+                if let overlayFrame, let gaze = model.gaze, gaze.screen != nil, gazeOptions.enabled {
+                    GazeOverlay(gaze: gaze, frame: overlayFrame, options: gazeOptions)
+                }
+            }
             .overlay(alignment: .topLeading) {
                 Text(title).font(.caption).padding(5).foregroundStyle(.white).background(.black.opacity(0.65))
             }

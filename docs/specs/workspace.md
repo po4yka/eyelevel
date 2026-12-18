@@ -8,6 +8,8 @@ Use [gaze calibration](gaze-calibration.md) to prepare Head movement. Live Camer
 
 Use the [export preview](report-export.md) to save a report or a figure from the current selection.
 
+In the local player, select **Use Accuracy report** for [synchronized playback](player-gaze.md).
+
 ## Invariants
 
 - Opening the window, navigating and reading a report cannot start capture, activate the extension or write a recording.

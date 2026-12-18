@@ -10,6 +10,8 @@ struct PlayerEventBar: View {
         case loss = "Tracking loss"
         case unpaired = "Missing pairs"
         case marks = "Bookmarks"
+        case fixations = "Fixations"
+        case saccades = "Saccades"
     }
 
     let model: PlayerModel
@@ -32,6 +34,8 @@ struct PlayerEventBar: View {
         case .loss: model.quality?.losses ?? []
         case .unpaired: model.comparisonScan?.losses(pair) ?? []
         case .marks: model.marks
+        case .fixations: model.gaze?.fixationFrames ?? []
+        case .saccades: model.gaze?.saccadeFrames ?? []
         }
     }
 
@@ -64,6 +68,7 @@ struct PlayerEventBar: View {
                 }
             legend
         }.onAppear { if timeline.targets.isEmpty { kind = .marks } }
+            .onChange(of: model.gaze?.session) { kind = model.gaze == nil ? .marks : .fixations }
     }
 
     private var tools: some View {
@@ -161,11 +166,19 @@ struct PlayerEventBar: View {
                     band(item.eligible.lowerBound, item.eligible.upperBound, 3, 10, .teal)
                 }
             }
+            if let gaze = model.gaze { drawGaze(gaze, band: band) }
             if let scan = model.quality { drawQuality(scan, band: band) }
             for i in timeline.gapIndices { band(i, i, 0, 32, .orange) }
-            for i in model.track?.events.map(\.onset) ?? timeline.blinks { band(i, i, 15, 9, .purple) }
+            for i in model.track?.events.map(\.onset) ?? timeline.blinks { band(i, i, 20, 4, .purple) }
             for i in model.marks { band(i, i, 0, 12, .blue) }
         }.background(.quaternary, in: RoundedRectangle(cornerRadius: 5)).clipped()
+    }
+
+    private func drawGaze(_ gaze: PlayerGaze, band: (Int, Int, CGFloat, CGFloat, Color) -> Void) {
+        for span in gaze.spans {
+            band(
+                span.frames.lowerBound, span.frames.upperBound + 1, 14, 5, span.event.kind == .fixation ? .mint : .pink)
+        }
     }
 
     private func drawQuality(_ scan: ReviewScan, band: (Int, Int, CGFloat, CGFloat, Color) -> Void) {
@@ -181,6 +194,10 @@ struct PlayerEventBar: View {
             if !timeline.targets.isEmpty {
                 Text("Usable interval").foregroundStyle(.teal)
                 Text("Rejected").foregroundStyle(.red)
+            }
+            if model.gaze != nil {
+                Text("Fixation").foregroundStyle(.mint)
+                Text("Saccade").foregroundStyle(.pink)
             }
             Text("Gap").foregroundStyle(.orange)
             Text(model.track == nil ? "Label blink" : "Detected blink").foregroundStyle(.purple)

@@ -10,6 +10,8 @@ Select **Detectors → Compare detectors** to [compare eye positions](docs/specs
 
 Open the [local player](docs/specs/player.md) to step through a movie or a recorded stream and compare algorithms without camera access. The [normalization prototype](docs/specs/normalization.md) aligns the face or both eyes and shows the crop on the source. The [blink detector](docs/specs/blinks.md) shows eyelid motion and compares events with local labels. The [iris detector](docs/specs/irises.md) measures the center and radius of each iris from eye pixels. Use [eye tracking](docs/specs/tracking.md) to follow both eyes between frames and inspect prediction error. Select [Frame reliability](docs/specs/reliability.md) to inspect tracking loss, image quality and uncertain eye measurements. Use the timeline to review target responses and tracking loss. Pin a source frame to compare it with another frame.
 
+Select **Gaze…** in the player to [synchronize the gaze path and fixations](docs/specs/player-gaze.md) with a recorded stream or a full-screen movie. Use a personal evaluation with frame coordinates.
+
 Use the [recording wizard](docs/specs/recording-wizard.md) in Record to select a camera, check both eyes and start a session. Only the preview and the recording use the camera in this workflow. Use the [automatic report](docs/specs/recording-report.md) to review the video and repeat missing steps.
 
 Use [guided recording scenarios](docs/specs/scenarios.md) to preview a plan, rehearse without a camera, record one camera and check each block.

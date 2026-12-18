@@ -88,7 +88,7 @@ struct EyelevelApp: App {
         .defaultSize(width: 1060, height: 720)
         .windowResizability(.contentMinSize)
         .commands { WorkspaceCommands(workspace: workspace) }
-        Window("Local Player", id: "player") { PlayerView(model: workspace.player) }
+        Window("Local Player", id: "player") { PlayerView(model: workspace.player, accuracy: workspace.accuracy) }
             .defaultLaunchBehavior(.suppressed)
             .defaultSize(width: 1100, height: 700)
     }
@@ -292,5 +292,16 @@ final class AppModel {
 
     func refreshSummary() {
         summary = timings?.summary() ?? summary
+    }
+}
+
+struct PlayerApp: App {
+    @State private var model = PlayerModel()
+    var body: some Scene {
+        Window("Local Player", id: "player") {
+            PlayerView(model: model)
+                .onAppear { NSApp.activate() }
+        }
+        .defaultSize(width: 1100, height: 700)
     }
 }

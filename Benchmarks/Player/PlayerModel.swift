@@ -29,6 +29,13 @@ final class PlayerModel {
     private(set) var quality: ReviewScan?
     private(set) var marks = [Int]()
     private(set) var reference: PlayerFrame?
+    private(set) var gaze: PlayerGaze?
+
+    func attach(_ track: PlayerGaze?) {
+        guard track == nil || track?.timelineID == timeline?.id else { return }
+        gaze = track
+        if track != nil && mode != .source { select(.source) }
+    }
 
     func mark() {
         guard timeline != nil else { return }
@@ -134,6 +141,7 @@ final class PlayerModel {
         comparisonScan = nil
         marks = []
         reference = nil
+        gaze = nil
         scanInput = nil
         settings.profile = nil
         url = file
@@ -185,6 +193,7 @@ final class PlayerModel {
         comparisonScan = nil
         marks = []
         reference = nil
+        gaze = nil
         scanInput = nil
         engine = PlayerEngine()
         url = nil
@@ -237,6 +246,9 @@ final class PlayerModel {
         }
     }
 
+}
+
+extension PlayerModel {
     private func nextIndex(_ timeline: PlayerTimeline, after index: Int) -> Int? {
         timeline.next(after: index, loop: loop ? lower...upper : nil)
     }
