@@ -55,6 +55,11 @@ struct CollectionProgramTests {
         #expect(!wizard.hasDraft)
         wizard.setup.prepareRepeat(tasks[0].remaining, remaining: tasks[0].remainingSeconds)
         #expect(wizard.setup.seconds == "45" && wizard.setup.sources.isEmpty && !wizard.setup.recordScreen)
+        var scheduled = saved
+        try scheduled.schedule(tasks, on: GuidedCatalog.today, today: GuidedCatalog.today, split: "train")
+        try scheduled.save(root, replacing: saved)
+        let restored = try CollectionProgram.load(root).tasks(rows)
+        #expect(restored[0].remaining == tasks[0].remaining && restored[0].day == GuidedCatalog.today)
         var rejected = rows
         rejected[0].status = .invalid
         #expect(try saved.tasks(rejected)[0].completed == 1)
@@ -77,6 +82,10 @@ struct CollectionProgramTests {
         #expect(dashboard.completed == 1 && dashboard.remaining == 0 && dashboard.percent == 100)
         #expect(dashboard.fraction == 1 && dashboard.hdBytes == 0 && dashboard.fullHDBytes == 0)
         #expect(CollectionProgram.next(in: tasks, split: "train") == nil)
+        var program = CollectionProgram(profiles: [profile])
+        #expect(throws: RecorderError.self) {
+            try program.schedule(tasks, on: GuidedCatalog.today, today: GuidedCatalog.today, split: nil)
+        }
     }
 
     @Test func missingFaceDoesNotChangeCoverage() async throws {
@@ -190,5 +199,57 @@ struct CollectionProgramTests {
         #expect(turn.advice(for: .down, relativeTo: level) != nil)
         #expect(tilt.advice(for: .down, relativeTo: level) == nil)
         #expect(HeadReading(yaw: .nan, pitch: 10, roll: 0) == nil)
+    }
+}
+
+extension CollectionProgramTests {
+    @Test func calendarAndQueue() throws {
+        let root = try localRoot()
+        defer { try? FileManager.default.removeItem(at: root.deletingLastPathComponent()) }
+        let profile = CollectionProfile(camera: CameraModeKey.key(selector), scenarios: [.grid, .pilot, .head])
+        var program = CollectionProgram(profiles: [profile])
+        let today = "2028-02-29"
+        let tasks = try program.tasks([])
+        try program.schedule([tasks[2]], on: today, today: today, split: nil)
+        try program.save(root, replacing: .init())
+        let saved = try CollectionProgram.load(root)
+        let queue = try saved.tasks([])
+        #expect(queue.map(\.day) == [nil, nil, today])
+        #expect(CollectionProgram.next(in: queue, split: nil, today: today)?.id == tasks[2].id)
+        #expect(CollectionProgram.next(in: queue, split: nil, today: "2028-03-01")?.id == tasks[2].id)
+        try program.schedule(queue, on: "2028-03-01", today: today, split: nil)
+        let later = try program.tasks([])
+        #expect(CollectionProgram.next(in: later, split: nil, today: today) == nil)
+        #expect(CollectionProgram.next(in: later, split: nil, today: "2028-03-01")?.id == tasks[0].id)
+        try program.schedule(later, on: nil, today: today, split: nil)
+        #expect(program.profiles == [profile])
+    }
+
+    @Test func rejectCalendarConflictsAtomically() throws {
+        let camera = CameraModeKey.key(selector)
+        let train = CollectionProfile(camera: camera, scenarios: [.pilot])
+        let test = CollectionProfile(camera: camera, split: "test", scenarios: [.grid])
+        let today = "2027-02-28"
+        var program = CollectionProgram(profiles: [train, test])
+        let tasks = try program.tasks([])
+        for day in ["2027-02-29", "2027-03-1", "2027-02-27", "invalid"] {
+            #expect(throws: RecorderError.self) {
+                try program.schedule([tasks[0]], on: day, today: today, split: nil)
+            }
+        }
+        #expect(throws: RecorderError.self) {
+            try program.schedule([tasks[1]], on: today, today: today, split: "train")
+        }
+        try program.schedule([tasks[1]], on: today, today: today, split: nil)
+        let before = program
+        #expect(throws: RecorderError.self) {
+            try program.schedule([tasks[0]], on: today, today: today, split: nil)
+        }
+        #expect(program == before)
+        let queue = try program.tasks([])
+        #expect(CollectionProgram.next(in: queue, split: "train", today: today)?.profile.id == train.id)
+        #expect(CollectionProgram.next(in: queue, split: nil, today: today)?.profile.id == test.id)
+        program.profiles[1].dates = ["pilot": today]
+        #expect(throws: RecorderError.self) { try program.tasks([]) }
     }
 }

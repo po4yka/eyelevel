@@ -45,13 +45,13 @@ Open the player with Shift–Command–P or from Player. Choose a stream. Select
 
 #### Scenario: rehearse a plan
 
-For multiple sessions, open [Program and coverage](recording-program.md) in Record. For a single session, choose a scenario in Record. Select a permitted split, seed and number of rounds. Rehearse in a separate process without a camera. Escape ends the rehearsal. Continue to the [recording wizard](recording-wizard.md) to check the camera and start capture. Tests: `WorkspaceTests.planHandoff` and manual rehearsal.
+For multiple sessions, open [Recording planner](recording-program.md) in Record. For a single session, choose a scenario in Record. Select a permitted split, seed and number of rounds. Rehearse in a separate process without a camera. Escape ends the rehearsal. Continue to the [recording wizard](recording-wizard.md) to check the camera and start capture. Tests: `WorkspaceTests.planHandoff` and manual rehearsal.
 
 ## Requirement: show the personal recording dashboard
 
 #### Scenario: continue the next task
 
-Open Overview. Return to an active wizard or resume the current draft first. Otherwise show the next [program task](recording-program.md) permitted for this day, its conditions, split, remaining steps and estimated time. Continue program opens camera setup with those original steps. Never start preview automatically. If the camera is absent, offer the program view. If no task is available, distinguish a split conflict from a complete program. With no program, offer the latest paused session, a current coverage suggestion or manual setup. Show stale reports for review only. Tests: `CollectionProgramTests.resumeAfterRestart`, `CollectionProgramTests.completedDashboardTask` and the manual window check.
+Open Overview. Return to an active wizard or resume the current draft first. Otherwise show the next [program task](recording-program.md) permitted for this day, its conditions, split, remaining steps and estimated time. Continue program opens camera setup with those original steps. Never start preview automatically. If the camera is absent, offer the program view. Open Recording planner to schedule tasks. If no task is available, show the next planned date, a split conflict or a complete program. With no program, offer the latest paused session, a current coverage suggestion or manual setup. Show stale reports for review only. Tests: `CollectionProgramTests.calendarAndQueue`, `CollectionProgramTests.resumeAfterRestart`, `CollectionProgramTests.completedDashboardTask` and the manual window check.
 
 #### Scenario: inspect personal activity
 

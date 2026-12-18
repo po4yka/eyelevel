@@ -20,7 +20,7 @@ To [record audio](docs/specs/recording-audio.md), select **System audio** or **D
 
 Use the [recording wizard](docs/specs/recording-wizard.md) in Record to select a camera, check both eyes and start a session. Only the preview and the recording use the camera in this workflow. Use the [automatic report](docs/specs/recording-report.md) to review the video and repeat missing steps.
 
-For a series of recordings, open **Record → Program and coverage**. Choose a local folder named data. Select a camera and add the starter program or a custom [collection profile](docs/specs/recording-program.md). Select Next and check the physical setup. During capture, press P for a rest. Wait for verification. Resume in a new session. Space pauses the instructions only.
+For a series of recordings, open **Record → Recording planner**. Choose a local folder named data. Select a camera and add the starter program or a custom [collection profile](docs/specs/recording-program.md). In Plan, select a scenario and set a date with Plan for. Select Schedule scenario or Schedule profile. Select a day to see its tasks. Use Coverage to open a scenario from the matrix. Use Continue program on Overview and check the physical setup. During capture, press P for a rest. Wait for verification. Resume in a new session. Space pauses the instructions only.
 
 Use [guided recording scenarios](docs/specs/scenarios.md) to preview a plan, rehearse without a camera, record one camera and check each block.
 

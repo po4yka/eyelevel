@@ -5,6 +5,16 @@ extension SessionLibrary {
         rows.first { $0.status != .invalid && $0.started.hasPrefix(GuidedCatalog.today + "T") }?.split
     }
 
+    var plannedSplit: String? {
+        todaySplit ?? tasks.first { $0.day == GuidedCatalog.today && !$0.remaining.isEmpty }?.profile.split
+    }
+
+    var planSummary: String {
+        let dates = tasks.compactMap { $0.remaining.isEmpty ? nil : $0.day }.filter { $0 > GuidedCatalog.today }
+        if let first = dates.min() { return "Next planned date · " + first }
+        return "Today's split is " + (plannedSplit ?? "unavailable") + ". Keep each day in one split."
+    }
+
     var nextTask: CollectionTask? {
         guard !loading, problem == nil, programError == nil else { return nil }
         return CollectionProgram.next(in: tasks, split: todaySplit)
@@ -25,15 +35,15 @@ struct CollectionLauncher: View {
             } else if !workspace.library.tasks.isEmpty && !workspace.library.loading {
                 Text(
                     workspace.library.tasks.allSatisfy { $0.remaining.isEmpty }
-                        ? "Program complete" : "Review the folder and today's split before continuing.")
+                        ? "Program complete" : workspace.library.planSummary)
             }
-            Button("Program and coverage…") { presented = true }
+            Button("Recording planner…") { presented = true }
                 .sheet(isPresented: $presented) { CollectionView(workspace: workspace, model: model) }
         }
     }
 }
 
-private struct TaskButton: View {
+struct TaskButton: View {
     let workspace: Workspace
     let model: AppModel
     let item: CollectionTask
@@ -44,13 +54,19 @@ private struct TaskButton: View {
         let library = workspace.library
         let choice = model.cameras.first { CameraModeKey.key($0.id) == item.profile.camera }
         if let choice, let root = library.root {
-            if let split = library.todaySplit, split != item.profile.split {
+            if let day = item.day, day > GuidedCatalog.today {
+                Text("Planned for " + day).foregroundStyle(.secondary)
+            } else if let split = library.plannedSplit, split != item.profile.split {
                 Text("Another day · today is \(split)").foregroundStyle(.secondary)
             } else {
                 Button(label) {
-                    guard workspace.allowNewPlan() else { return }
+                    guard library.root == root, let current = library.tasks.first(where: { $0.id == item.id }),
+                        !current.remaining.isEmpty, (current.day ?? "") <= GuidedCatalog.today,
+                        library.plannedSplit == nil || library.plannedSplit == current.profile.split,
+                        workspace.allowNewPlan()
+                    else { return }
                     workspace.wizard.prepareCollection(
-                        item, root: root, cameraID: choice.id,
+                        current, root: root, cameraID: choice.id,
                         minutes: library.program.breakMinutes)
                     workspace.destination = .record
                     opened()
@@ -66,6 +82,8 @@ struct CollectionView: View {
     let workspace: Workspace
     let model: AppModel
     @Environment(\.dismiss) private var dismiss
+    @State private var selection: String?
+    @State private var tab = "Plan"
     @State private var profile = CollectionProfile()
     @State private var adding = false
     @State private var failure: String?
@@ -75,31 +93,35 @@ struct CollectionView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("Recording program").font(.title2.bold())
+                Text("Recording planner").font(.title2.bold())
+                Spacer()
+                if !library.tasks.isEmpty {
+                    Picker("View", selection: $tab) {
+                        ForEach(["Plan", "Coverage", "Settings"], id: \.self) { Text($0) }
+                    }.pickerStyle(.segmented).labelsHidden().fixedSize()
+                }
                 Spacer()
                 Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
             }.padding()
             Divider()
-            Form {
-                Section {
-                    Button(library.root?.path ?? "Choose data folder…", action: library.choose)
-                    if let root = library.root { Button("Refresh") { library.refresh(root) } }
-                    if let problem = failure ?? library.problem ?? library.programError {
-                        Text(problem).foregroundStyle(.red)
-                    }
-                }
-                if library.loading {
-                    ProgressView("Checking local sessions…")
-                } else if library.root != nil && library.programError == nil && library.problem == nil {
-                    settings
-                    if adding { editor }
-                    matrix
-                } else {
-                    Text("Choose a local folder named data. Each program stays with its recordings.")
-                }
-            }.formStyle(.grouped)
-        }.frame(minWidth: 650, idealWidth: 760, minHeight: 460, idealHeight: 600)
+            HStack {
+                Button(library.root?.path ?? "Choose data folder…", action: library.choose)
+                    .lineLimit(1).truncationMode(.middle)
+                Spacer()
+                if let root = library.root { Button("Refresh") { library.refresh(root) }.disabled(library.loading) }
+            }.padding(.horizontal).padding(.vertical, 8)
+            if let problem = failure ?? library.problem ?? library.programError {
+                Text(problem).foregroundStyle(.red).padding(.horizontal)
+            }
+            content
+        }.frame(minWidth: 690, idealWidth: 800, minHeight: 460, idealHeight: 600)
             .onAppear { selectCamera() }
+            .onChange(of: library.root) {
+                tab = "Plan"
+                adding = false
+                failure = nil
+            }
+            .onChange(of: library.loading) { if library.loading { failure = nil } }
             .confirmationDialog(
                 "Remove this profile from the program? Recordings stay on disk.",
                 isPresented: Binding(get: { removal != nil }, set: { if !$0 { removal = nil } }),
@@ -109,6 +131,26 @@ struct CollectionView: View {
                     save { program in program.profiles.removeAll { $0.id == item.id } }
                 }
             }
+    }
+
+    @ViewBuilder private var content: some View {
+        if library.loading {
+            ProgressView("Checking local sessions…").frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if library.root == nil || library.programError != nil || library.problem != nil {
+            Text("Choose a local folder named data. Each program stays with its recordings.")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if !library.tasks.isEmpty && tab == "Plan" {
+            RecordingPlanner(workspace: workspace, model: model, selection: $selection)
+        } else {
+            Form {
+                if tab == "Coverage" && !library.tasks.isEmpty {
+                    matrix
+                } else {
+                    settings
+                    if adding { editor }
+                }
+            }.formStyle(.grouped)
+        }
     }
 
     private func selectCamera() {
@@ -132,7 +174,7 @@ struct CollectionView: View {
                     }), in: 1...60)
             if library.program.profiles.isEmpty {
                 Button("Add starter program · 8 profiles × 4 scenarios") {
-                    save { $0.profiles = CollectionProfile.starter(camera: profile.camera) }
+                    if save({ $0.profiles = CollectionProfile.starter(camera: profile.camera) }) { tab = "Plan" }
                 }.disabled(profile.camera.isEmpty)
                 Text(
                     "Day, evening, lamp, side light, diffuse and dim light. Check the distance and placement before each recording."
@@ -165,6 +207,7 @@ struct CollectionView: View {
             }
             Button("Save profile") {
                 if save({ $0.profiles.append(profile) }) {
+                    tab = "Plan"
                     profile.id = UUID()
                     adding = false
                 }
@@ -186,7 +229,10 @@ struct CollectionView: View {
                 }
             }
             Section("Condition matrix") {
-                ProgramGrid(tasks: library.tasks, profiles: library.program.profiles)
+                ProgramGrid(tasks: library.tasks, profiles: library.program.profiles) { id in
+                    selection = id
+                    tab = "Plan"
+                }
             }
             ForEach(library.program.profiles) { conditions in
                 Section(conditions.label) {
@@ -296,6 +342,7 @@ struct RestPanel: View {
 private struct ProgramGrid: View {
     let tasks: [CollectionTask]
     let profiles: [CollectionProfile]
+    let select: (String) -> Void
     @State private var pose = ""
 
     private var scenarios: [RecordingScenario.Name] {
@@ -330,13 +377,17 @@ private struct ProgramGrid: View {
         if let item = tasks.first(where: { $0.profile.id == profile.id && $0.name == name }),
             let count = item.counts(pose: pose)
         {
-            Text("\(count.done) / \(count.total)").frame(maxWidth: .infinity).padding(5)
-                .background(
-                    count.done == count.total
-                        ? Color.green.opacity(0.20)
-                        : count.done == 0 ? Color.secondary.opacity(0.09) : Color.orange.opacity(0.22),
-                    in: RoundedRectangle(cornerRadius: 5)
-                )
+            Button {
+                select(item.id)
+            } label: {
+                Text("\(count.done) / \(count.total)").frame(maxWidth: .infinity).padding(5)
+                    .background(
+                        count.done == count.total
+                            ? Color.green.opacity(0.20)
+                            : count.done == 0 ? Color.secondary.opacity(0.09) : Color.orange.opacity(0.22),
+                        in: RoundedRectangle(cornerRadius: 5)
+                    )
+            }.buttonStyle(.plain).help("Open in planner")
                 .accessibilityLabel("\(profile.label), \(name.title), \(count.done) of \(count.total) accepted")
         } else {
             Text("—").accessibilityLabel("Not scheduled")

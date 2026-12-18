@@ -96,7 +96,7 @@ struct Overview: View {
                 Button("Refresh", systemImage: "arrow.clockwise") { library.refresh(root) }
                     .labelStyle(.iconOnly).help("Refresh local sessions").disabled(library.loading)
             }
-            Button("Program and coverage…") { program = true }
+            Button("Recording planner…") { program = true }
         }
     }
 

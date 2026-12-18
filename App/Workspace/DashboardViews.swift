@@ -50,7 +50,7 @@ struct DashboardBanner: View {
                 "Recording program", done ? "Program complete" : "Next session on another day",
                 done
                     ? "All scheduled steps have been accepted."
-                    : "Today's split is \(library.todaySplit ?? "unavailable"). Keep each day in one split.",
+                    : library.planSummary,
                 "Review program"
             ) { program = true }
         } else if let row = library.rows.first, row.paused, row.status == .partial {

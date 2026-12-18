@@ -11,6 +11,8 @@ struct CollectionProfile: Codable, Identifiable, Equatable {
     var seed: UInt32 = 1
     var scenarios: [RecordingScenario.Name] = [.grid, .head, .eyelids, .camera]
 
+    var dates: [String: String]?
+
     var label: String { "\(lighting) · \(position) · \(distance) mm" }
 
     var valid: Bool {
@@ -123,6 +125,7 @@ struct CollectionTask: Identifiable {
     let setupCount: Int
 
     var id: String { profile.id.uuidString + name.rawValue }
+    var day: String? { profile.dates?[name.rawValue] }
     var completed: Int { steps.count - remaining.count }
 
     init(profile: CollectionProfile, name: RecordingScenario.Name, contributions: [CollectionContribution]) throws {
@@ -176,11 +179,53 @@ struct CollectionProgram: Codable, Equatable {
         }
     }
 
-    static func next(in tasks: [CollectionTask], split: String?) -> CollectionTask? {
-        tasks.first { !$0.remaining.isEmpty && (split == nil || split == $0.profile.split) }
+    static func next(in tasks: [CollectionTask], split: String?, today: String = GuidedCatalog.today) -> CollectionTask?
+    {
+        let reserved = split ?? tasks.first { $0.day == today && !$0.remaining.isEmpty }?.profile.split
+        return tasks.filter {
+            !$0.remaining.isEmpty && ($0.day ?? today) <= today && (reserved == nil || reserved == $0.profile.split)
+        }.min { ($0.day ?? "~") < ($1.day ?? "~") }
+    }
+
+    mutating func schedule(_ items: [CollectionTask], on day: String?, today: String, split: String?) throws {
+        if let day {
+            guard day >= today else { throw RecorderError.file("Choose today or a later date.") }
+            if day == today, let split, items.contains(where: { $0.profile.split != split }) {
+                throw RecorderError.file("Today already has \(split) recordings. Choose another day.")
+            }
+        }
+        var updated = self
+        for item in items {
+            guard !item.remaining.isEmpty, let index = profiles.firstIndex(of: item.profile) else {
+                throw RecorderError.file("The task changed. Select an unfinished task again.")
+            }
+            var dates = updated.profiles[index].dates ?? [:]
+            dates[item.name.rawValue] = day
+            updated.profiles[index].dates = dates.isEmpty ? nil : dates
+        }
+        try updated.validate()
+        self = updated
+    }
+
+    private func checkDates() throws {
+        var splits = [String: String]()
+        let format = Date.ISO8601FormatStyle().year().month().day()
+        for profile in profiles {
+            for (key, day) in profile.dates ?? [:] {
+                guard profile.scenarios.contains(where: { $0.rawValue == key }),
+                    day.count == 10, let date = try? format.parse(day), date.formatted(format) == day
+                else { throw RecorderError.file("Invalid scenario or date in the recording plan.") }
+                if let other = splits[day], other != profile.split {
+                    throw RecorderError.file(
+                        "\(day) is reserved for \(other). Choose a different day for \(profile.split).")
+                }
+                splits[day] = profile.split
+            }
+        }
     }
 
     private func validate() throws {
+        try checkDates()
         guard version == 1, (1...60).contains(breakMinutes), profiles.count <= 100,
             Set(profiles.map(\.id)).count == profiles.count, profiles.allSatisfy(\.valid)
         else { throw RecorderError.file("Check the collection profiles, scenarios and break interval.") }

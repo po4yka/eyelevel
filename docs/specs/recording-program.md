@@ -18,11 +18,23 @@ The program cannot measure the physical camera placement or the distance to the 
 
 ### Scenario: select the conditions
 
-In Record, open Program and coverage. Select a data folder and a camera. Choose the starter program or add a custom profile. Set the lighting, camera position, distance in mm, split, seed and scenarios. Show only compatible scenarios. Store the profile UUID, camera key and plan in collection.json. Replace the file atomically. Reject links, invalid profiles and a stale edit. Confirm removal of a profile. Keep all recordings. Tests: `CollectionProgramTests.persistAndValidateProgram` and manual program window check.
+In Record, open Recording planner. Select a data folder and a camera. Choose the starter program or add a custom profile. Set the lighting, camera position, distance in mm, split, seed and scenarios. Show only compatible scenarios. Store the profile UUID, camera key and plan in collection.json. Replace the file atomically. Reject links, invalid profiles and a stale edit. Confirm removal of a profile. Keep all recordings. Tests: `CollectionProgramTests.persistAndValidateProgram` and manual program window check.
 
 ### Scenario: continue on another day
 
-Read the program again when the library opens. Count distinct accepted source indices from usable catalog reports for the same profile and scenario. Exclude failed verification. Do not merge different camera modes, lens profiles, screen corners or displays. Show the most complete matching setup. Show completed and required steps by condition, scenario and pose. Choose the first unfinished task that the current day permits. Keep the report available while the operator rests. Select Next or Continue program on the [recording dashboard](workspace.md#requirement-show-the-personal-recording-dashboard) to check the physical conditions and preview. Never start capture automatically. Tests: `CollectionProgramTests.resumeAfterRestart`, `CollectionProgramTests.separateSetupsAndRespectSplit`.
+Read the program again when the library opens. Count distinct accepted source indices from usable catalog reports for the same profile and scenario. Exclude failed verification. Do not merge different camera modes, lens profiles, screen corners or displays. Show the most complete matching setup. Show completed and required steps by condition, scenario and pose. Use the planner order for unfinished tasks that the current day permits. Keep the report available while the operator rests. Select Next or Continue program on the [recording dashboard](workspace.md#requirement-show-the-personal-recording-dashboard) to check the physical conditions and preview. Never start capture automatically. Tests: `CollectionProgramTests.resumeAfterRestart`, `CollectionProgramTests.separateSetupsAndRespectSplit`.
+
+## Requirement: plan recordings by local day
+
+### Scenario: schedule a scenario or a profile
+
+Open Recording planner from Overview or Record. Plan shows seven local days, unfinished counts and estimated capture minutes. Exclude breaks from the estimate. Select a day to filter the queue. Search by scenario, light, camera position, distance or split. Filter by selected day, unscheduled, in progress, overdue or complete. Open a condition matrix cell in Coverage to select its scenario in Plan. Check the camera, conditions, progress by pose and time estimate. Use Settings to add profiles and set the rest interval. Manual test: open a starter program in an 800 by 520 window. Select a cell, assign a date with Plan for and Schedule scenario, then remove the date. Check the day counts and the selected row after each change.
+
+Set a date for one unfinished scenario or confirm a move of all unfinished scenarios in that profile. Permit today and later dates. Store optional dates by scenario name in the profile in collection.json. Use local Gregorian dates in YYYY-MM-DD format. Omit the dates when no task has a date. Keep the profile ID, seed, accepted steps and completed tasks. Reject invalid dates, unknown scenarios, stale edits and conflicting splits without saving a partial update. Tests: `CollectionProgramTests.calendarAndQueue`, `CollectionProgramTests.rejectCalendarConflictsAtomically`, `CollectionProgramTests.resumeAfterRestart` and `CollectionProgramTests.completedDashboardTask`.
+
+### Scenario: continue a planned day
+
+Use the split of today's recordings first. Otherwise use the split of today's unfinished plan. Among permitted tasks, choose the oldest overdue date first, then today, then tasks without a date. Keep program order for ties. Do not prepare a future task from the program until its date arrives or the operator changes the plan. Dates do not start capture. Tests: `CollectionProgramTests.calendarAndQueue` and `CollectionProgramTests.rejectCalendarConflictsAtomically`.
 
 ## Requirement: take a break
 
