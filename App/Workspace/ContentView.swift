@@ -53,6 +53,10 @@ struct ContentView: View {
                 workspace.destination = .accuracy
                 workspace.openReport(URL(fileURLWithPath: path))
             }
+            if CommandLine.arguments.contains("--calibrate-gaze") {
+                workspace.destination = .accuracy
+                workspace.calibration.presented = true
+            }
             workspace.library.restore()
             model.registerShortcut()
             model.refreshCameras()

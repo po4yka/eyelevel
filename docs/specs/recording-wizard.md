@@ -4,6 +4,8 @@
 
 Prepare and start a [guided session](scenarios.md) with one camera in the [main window](workspace.md). Inspect the image before the operator commits to a recording.
 
+The [gaze calibration wizard](gaze-calibration.md) can prepare a training grid, a fine instrument session or an evaluator grid. Check the settings and start preview explicitly.
+
 ## Invariants
 
 - Opening Record and changing a setting cannot start capture. Start camera preview requests access. The preview keeps only the current work and the newest pending sample. It writes no video.

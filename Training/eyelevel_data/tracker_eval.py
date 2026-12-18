@@ -5,16 +5,18 @@ import json
 import subprocess
 from pathlib import Path
 
-from . import direction_eval, gaze
+from . import direction_eval, gaze, gaze_profile
 from .anchor_metrics import compare
 from .anchor_review import label, reviewed
 from .files import Record, save
-from .gaze_capture import HOST
+from .gaze_capture import HOST, check_session
 from .recorder import recordings
 from .tracking import with_tracking
 
 
 def dispatch(args: argparse.Namespace) -> Record:
+    if args.command == "calibrate":
+        return gaze_profile.create(check_session(args.fit), args)
     if args.command == "gaze":
         return direction_eval.run(args)
     data = recordings(args.catalog)
@@ -49,14 +51,17 @@ def main() -> None:
     anchors = commands.add_parser("anchors", help="Compare with manual references")
     anchors.add_argument("catalog", type=Path)
     direction = commands.add_parser("gaze", help="Fit once and score independent days")
-    direction.add_argument("fit", type=Path)
+    fit = commands.add_parser("calibrate", help="Save fixed gaze maps for both eyes")
+    for command in (direction, fit):
+        command.add_argument("fit", type=Path)
+        command.add_argument("--instrument", action="store_true", help="Fit on fine evaluator data")
+        command.add_argument("--settle", type=float, default=0.3)
+        command.add_argument("--timing-margin-ms", type=float, default=0)
     direction.add_argument("held", type=Path, nargs="+")
-    direction.add_argument(
-        "--instrument", action="store_true", help="Fit only on fine evaluator data"
-    )
     direction.add_argument("--geometry-mm", type=float, nargs=6)
-    direction.add_argument("--settle", type=float, default=0.3)
-    direction.add_argument("--timing-margin-ms", type=float, default=0)
+    direction.add_argument("--profile", type=Path, help="Use frozen maps without refitting")
+    fit.add_argument("--output", required=True, type=Path, help="New profile under local data/")
+    fit.add_argument("--host", type=Path, default=HOST)
     for command in (direction, anchors):
         command.add_argument("--host", type=Path, default=HOST)
         command.add_argument("--output", type=Path, help="New JSON file under local data/")

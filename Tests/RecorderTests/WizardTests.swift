@@ -155,6 +155,7 @@ struct WizardTests {
         #expect(rows.first?.frames == 3)
         let item = try SessionDetail.load(folder)
         #expect(item.stream.path == stream.path)
+        try GazeCalibrationTests.profileArguments(item)
         #expect(try item.verify().contains("Verified 3 frames"))
         let file = folder.appendingPathComponent(RecordingReport.filename)
         let direct = stream.deletingLastPathComponent().appendingPathComponent(RecordingReport.filename)

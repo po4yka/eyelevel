@@ -111,6 +111,7 @@ def test_multi_day(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(gaze, "player", lambda s, host: with_irises(s.read(), rows(s)))
     args = argparse.Namespace(
         command="gaze",
+        profile=None,
         fit=train,
         held=[a, b],
         instrument=False,
@@ -221,3 +222,90 @@ def test_blind_anchor_pipeline(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     assert result["left"]["visible_when_occluded"] == 1
     assert result["right"]["anchor_px"] is None
     assert result["continuity"]["first_acquisition_ms"] is None
+
+
+def test_frozen_profile(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    root = tmp_path / "data"
+    train = stream(root, "train", 1)
+    held = stream(root, "evaluator", 2)
+    seen = []
+
+    def detect(source, _host):
+        seen.append(source.stream.split)
+        return with_irises(source.read(), rows(source))
+
+    monkeypatch.setattr(gaze, "player", detect)
+    args = argparse.Namespace(
+        command="calibrate",
+        fit=train,
+        held=[held],
+        instrument=False,
+        host=None,
+        settle=0.3,
+        timing_margin_ms=0,
+        geometry_mm=None,
+        profile=root / "profile.json",
+    )
+    profile = tracker_eval.dispatch(args)
+    assert profile["left"]["positions"] == profile["right"]["fixations"] == 4
+    save(args.profile, json.dumps(profile, allow_nan=False))
+    assert args.profile.stat().st_mode & 0o777 == 0o600
+    args.command = "gaze"
+    report = tracker_eval.dispatch(args)
+    assert seen == ["train", "evaluator"]
+    assert report["pooled"]["right"]["bias_px"] == pytest.approx([100, 0])
+    assert report["pooled"]["binocular"]["direction_deg"] is None
+    args.settle = 0.4
+    with pytest.raises(ValueError, match="profile does not match"):
+        tracker_eval.dispatch(args)
+    args.settle = 0.3
+    profile["right"]["matrix"][0][0] = 12
+    args.profile.write_text(json.dumps(profile))
+    with pytest.raises(ValueError, match="damaged gaze profile"):
+        tracker_eval.dispatch(args)
+
+
+def test_invalid_profile_source(tmp_path: Path):
+    path = stream(tmp_path / "data", "evaluator", 1)
+    args = argparse.Namespace(command="calibrate", fit=path, instrument=False)
+    with pytest.raises(ValueError, match="training fixations"):
+        tracker_eval.dispatch(args)
+
+
+def test_profile_cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    root = tmp_path / "data"
+    train = stream(root, "train", 1)
+    held = stream(root, "evaluator", 2)
+    monkeypatch.setattr(gaze, "player", lambda s, host: with_irises(s.read(), rows(s)))
+    profile = root / "map.json"
+    monkeypatch.setattr(
+        "sys.argv", ["tracker_eval", "calibrate", str(train), "--output", str(profile)]
+    )
+    tracker_eval.main()
+    for name, geometry in (
+        ("pixels", []),
+        ("degrees", ["--geometry-mm", "400", "200", "500", "0", "0", "64"]),
+    ):
+        output = root / f"{name}.json"
+        monkeypatch.setattr(
+            "sys.argv",
+            [
+                "tracker_eval",
+                "gaze",
+                str(train),
+                str(held),
+                "--profile",
+                str(profile),
+                "--settle",
+                "0.3",
+                "--timing-margin-ms",
+                "0.0",
+                *geometry,
+                "--output",
+                str(output),
+            ],
+        )
+        tracker_eval.main()
+        result = json.loads(output.read_text())
+        assert bool(result["pooled"]["binocular"]["direction_deg"]) == bool(geometry)
+        assert result["pooled"]["binocular"]["screen_px"]["median"] == pytest.approx(100)

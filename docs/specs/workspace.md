@@ -13,7 +13,7 @@ Give the operator one place to prepare a single-camera session, review local rep
 
 ## Non-goals
 
-The window does not run the Python tools or confirm gaze correction. The [recording wizard](recording-wizard.md) checks the selected collection for split conflicts.
+Only the [gaze calibration wizard](gaze-calibration.md) runs the local Python evaluator after the operator selects the tool directory and starts the calculation. The window does not confirm gaze correction. The [recording wizard](recording-wizard.md) checks the selected collection for split conflicts.
 
 ## Requirement: navigate by mouse and keyboard
 

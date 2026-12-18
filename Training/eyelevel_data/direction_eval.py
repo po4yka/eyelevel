@@ -3,7 +3,7 @@
 import argparse
 from collections import defaultdict
 
-from . import gaze
+from . import gaze, gaze_profile
 from .core import Array, Dataset, Source
 from .files import Record
 from .fixations import check_setup
@@ -19,15 +19,7 @@ def validate_sessions(fit: Source, held: tuple[Source, ...], instrument: bool) -
         raise ValueError("supply held-out evaluator sessions")
     if any(not s.metadata or s.metadata["synthetic"] for s in (fit, *held)):
         raise ValueError("expected independent physical recording metadata")
-    if instrument:
-        if (
-            fit.stream.split != "evaluator"
-            or not fit.targets
-            or fit.targets.display.get("scenario", {}).get("name") != "fine"
-        ):
-            raise ValueError("fit the instrument on a dedicated fine evaluator session")
-    elif fit.stream.split != "train" or fit.stream.intent not in ("pilot", "grid", "unknown"):
-        raise ValueError("expected fixed-head training fixations")
+    gaze_profile.validate_fit(fit, instrument)
     check_setup((fit,), held)
 
 
@@ -102,8 +94,7 @@ def describe(source: Source) -> Record:
 
 
 def run(args: argparse.Namespace) -> Record:
-    if not 0 <= args.settle < 5 or not 0 <= args.timing_margin_ms < (5 - args.settle) * 500:
-        raise ValueError("invalid fixation timing")
+    gaze_profile.timing(args)
     fit = check_session(args.fit)
     held = tuple(check_session(path) for path in args.held)
     validate_sessions(fit, held, args.instrument)
@@ -112,8 +103,11 @@ def run(args: argparse.Namespace) -> Record:
     geometry = Geometry(*args.geometry_mm) if args.geometry_mm else None
     screen = Screen((display["widthPixels"], display["heightPixels"]), geometry)
     layout = []
-    training, calibration = gaze.analyze(fit, args, layout)
-    models = calibrate(training, 0), calibrate(training, 1)
+    if args.profile:
+        models, calibration = gaze_profile.load(args.profile, fit, args, layout)
+    else:
+        training, calibration = gaze.analyze(fit, args, layout)
+        models = calibrate(training, 0), calibrate(training, 1)
     sessions = []
     all_samples = []
     for source in held:

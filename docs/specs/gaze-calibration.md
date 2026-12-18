@@ -1,0 +1,43 @@
+# Gaze calibration wizard
+
+## Intent
+
+Fit one fixed-head screen map per eye from a single-camera recording. Save the maps before the operator selects independent evaluation days. Show the result in [Accuracy](tracker-evaluation.md#requirement-inspect-screen-gaze-in-accuracy).
+
+## Invariants
+
+- Keep the [session library](session-library.md), maps and reports on local storage. Create a new private file under data for each successful calculation. Do not include images in a map.
+- Use only the interpreter and package in the Training folder that the operator selects. Use the running host for iris export. Do not download or install dependencies from the application.
+- Use the [fixation rules](fixations.md) and [independent evaluation rules](tracker-evaluation.md). Never use a held-out observation to fit or update a map.
+- Keep missing measurements in the eligible frame count. A count of usable calibration points is not an accuracy measurement.
+
+## Non-goals
+
+The maps estimate screen positions from the normalized iris coordinates. They do not change the live stream, estimate a 3D eye origin or calibrate the camera lens.
+
+## Requirement: prepare a calibration session
+
+### Scenario: select or record one session
+
+Open Accuracy and select Calibrate gaze, or start the host with `--calibrate-gaze`. Choose the local data folder. For Personal gaze, select a fixed-head training grid, pilot or uncategorized fixation recording. For Instrument check, use a dedicated fine evaluator recording. Omit invalid rows, validation sessions and the final test. Use Prepare recording to open the [recording wizard](recording-wizard.md) with the correct scenario and split. Check the camera, format, lighting, seat and display before preview. Continue from the [recording report](recording-report.md) after verification. Tests: `GazeCalibrationTests.independentDays`, `GazeCalibrationTests.refreshSelection` and manual recording handoff.
+
+## Requirement: save and reuse a fixed map
+
+### Scenario: fit both eyes
+
+Run `uv sync --locked --project Training` from the checkout before first use. Select the trusted Training directory in the wizard. Select Fit and save profile. The host runs the [local evaluator](../decisions/0003-offline-gaze-calibration.md) in that directory's Python environment. Reject a synthetic input, dropped frames, time gaps and changes to the image layout or effects. Fit each eye separately with one observation per visible fixation. Reject an eye with fewer than three visible fixations or a fit that does not span both axes. Show the available frames, fixations and positions for each eye. Use Show profile in Finder to locate the saved file.
+
+The version 1 profile contains both affine matrices, the session, camera, day, purpose, timing parameters, image layout, coverage and the SHA-256 of the recording index. An additional SHA-256 covers the profile fields in sorted compact JSON. It detects accidental changes and does not authenticate the author. Tests: `test_frozen_profile`, `test_invalid_profile_source` and `GazeCalibrationTests.offlineArguments`.
+
+### Scenario: evaluate another day
+
+Keep the calibration recording and profile together in the local collection. To resume after a restart, select the same recording and purpose and use Use saved profile. Select one or more evaluator sessions on other days with the same camera. Use Prepare evaluator grid to collect a new session on another day. Check the setup again. For angular estimates, supply all [six measurements](fixations.md#record-and-measure) in millimeters. Without them the report gives screen errors in pixels.
+
+Select Evaluate and open report. Verify the profile digest and binding before processing evaluation frames. Reject a changed timing policy, incompatible setup or repeated session. Use the saved maps without running the detector on the fit day again. Show the new report only after validation. On failure or cancellation, keep the previous report. Tests: `WizardTests.sessionHandoff`, `GazeCalibrationTests.measuredGeometry`, `test_profile_cli`, `test_frozen_profile` and manual cancellation and report checks.
+
+From Training, the equivalent commands for personal calibration use new output paths. For an instrument check, add `--instrument` to both commands. Repeat any custom timing options on both commands.
+
+```sh
+uv run --locked python -m eyelevel_data.tracker_eval calibrate "$TRAIN" --host "$HOST" --output ../data/gaze-map.json
+uv run --locked python -m eyelevel_data.tracker_eval gaze "$TRAIN" "$EVAL" --host "$HOST" --profile ../data/gaze-map.json --output ../data/accuracy.json
+```

@@ -164,3 +164,9 @@ Tests/BenchmarksTests/DetectorComparisonTests.swift docs/specs/player.md
 App/Workspace/Accuracy docs/specs/tracker-evaluation.md
 Tests/RecorderTests/AccuracyTests.swift docs/specs/tracker-evaluation.md
 Tests/RecorderTests/AccuracyTests.swift docs/specs/workspace.md
+App/Workspace/Gaze docs/specs/gaze-calibration.md
+Tests/RecorderTests/GazeCalibrationTests.swift docs/specs/gaze-calibration.md
+Training/eyelevel_data/gaze_profile.py docs/specs/gaze-calibration.md
+Training/eyelevel_data/direction_eval.py docs/specs/gaze-calibration.md
+Training/eyelevel_data/tracker_eval.py docs/specs/gaze-calibration.md
+Training/tests/test_tracker_eval.py docs/specs/gaze-calibration.md

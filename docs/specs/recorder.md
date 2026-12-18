@@ -10,6 +10,8 @@ The recordings for training need the exact pixels of the capture buffer and thei
 
 The camera selector follows the [capture rules](virtual-camera.md#scenario-use-only-the-built-in-camera). The built-in selector cannot fall back to another camera.
 
+The [gaze calibration wizard](gaze-calibration.md) reads existing recordings offline. It sends new recording requests through the normal preview and confirmation steps.
+
 ## Invariants
 
 - A recording has the face of the user. It starts only on the explicit launch argument `--record`, and the user gives the directory. The user gives an absolute local path without parent references ([DATA_AND_TRAINING.md](../DATA_AND_TRAINING.md) section 1). The recorder resolves symbolic links before it requests camera access. In a checkout, it accepts only a directory in the top-level `data/` tree that passes `git check-ignore`. Outside a checkout, it also requires a directory in a `data/` tree. The nearest existing directory must be on a known local volume. The recorder rejects iCloud items and known sync paths. It checks the path again after it makes the directory. Git ignores each recording file name in this project. The files are readable only by the user. The recorder sends nothing and logs no image.

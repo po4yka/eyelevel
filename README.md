@@ -18,6 +18,8 @@ Check [dataset coverage](docs/specs/coverage.md) to find missing conditions and 
 
 Use [independent tracker evaluation](docs/specs/tracker-evaluation.md) to mark eye landmarks without detector overlays, measure track loss and evaluate screen gaze across separate days. In **Accuracy** (Command–8), open the gaze JSON file to [inspect the target map](docs/specs/tracker-evaluation.md#requirement-inspect-screen-gaze-in-accuracy).
 
+In **Accuracy → Calibrate gaze**, use the [gaze calibration wizard](docs/specs/gaze-calibration.md) to fit both eyes, save the profile and evaluate it on another day. Select the trusted Training folder after setup with `uv sync --locked --project Training`.
+
 Use the [single-camera gaze check](docs/specs/fixations.md#record-and-measure) to record fixation targets, calibrate each eye and measure screen error on a separate day. Keep the head still. Supply measured geometry for angular estimates.
 
 ## What the project must do

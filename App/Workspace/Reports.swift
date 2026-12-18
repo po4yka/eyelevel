@@ -26,7 +26,17 @@ struct Reports: View {
     let workspace: Workspace
 
     var body: some View {
+        @Bindable var model = workspace.calibration
         Form {
+            if workspace.destination == .accuracy {
+                HStack {
+                    Button("Calibrate gaze…", systemImage: "scope") { model.presented = true }
+                        .buttonStyle(.borderedProminent).disabled(workspace.reading || workspace.wizard.busy)
+                    if let url = model.reportURL {
+                        Button("Show saved report") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+                    }
+                }
+            }
             HStack {
                 Button(workspace.reading ? "Reading…" : "Open report…", action: workspace.loadReport)
                     .disabled(workspace.reading)
@@ -47,6 +57,7 @@ struct Reports: View {
                 instructions
             }
         }.formStyle(.grouped)
+            .sheet(isPresented: $model.presented) { GazeWizardView(workspace: workspace, model: model) }
     }
 
     @ViewBuilder private var accuracy: some View {

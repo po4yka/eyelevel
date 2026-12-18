@@ -8,6 +8,8 @@ Use Live Camera in the [main window](workspace.md) for stream and bypass control
 
 A call client selects the camera "Eyelevel" and receives the video that the host publishes. In this part the generated image is the crop of the source frame, so the host publishes the camera frame, with a rounding difference of 1 at most in the composite bounding box. There is no ML.
 
+The [gaze calibration wizard](gaze-calibration.md) runs iris export on stored frames without a camera client or an active extension.
+
 ## Invariants
 
 - The [target timing check](recorder.md#scenario-check-the-display-without-a-camera) opens only a display window. It does not start the virtual camera.

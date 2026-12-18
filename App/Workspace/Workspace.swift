@@ -9,6 +9,7 @@ final class Workspace {
     var coverageID = UUID()
     var coverageStale = false
     var accuracy: AccuracyReport?
+    let calibration = GazeCalibration()
     var failure: String?
     var reading = false
     var rehearsing = false
@@ -37,6 +38,7 @@ final class Workspace {
                     report = data
                     destination = .coverage
                 case .accuracy(let data):
+                    calibration.reportURL = nil
                     accuracy = data
                     destination = .accuracy
                 }

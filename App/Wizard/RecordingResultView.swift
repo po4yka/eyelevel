@@ -8,8 +8,24 @@ struct RecordingResultView: View {
 
     var body: some View {
         RecordingSummary(report: report, saved: workspace.wizard.saved)
+        if workspace.wizard.saved && report.usable && supportsCalibration {
+            Button("Continue to gaze calibration…") {
+                workspace.calibration.resume(report, folder: folder)
+                workspace.destination = .accuracy
+            }.padding(.bottom, 8)
+        }
         Divider()
         actions
+    }
+
+    private var supportsCalibration: Bool {
+        let plan = report.scenario
+        if plan.split == "train" { return plan.name == .grid || plan.name == .pilot }
+        guard plan.split == "evaluator" else { return false }
+        if let saved = workspace.calibration.saved {
+            return saved.info.camera == report.cameraKey && !report.started.hasPrefix(saved.info.day)
+        }
+        return plan.name == .fine
     }
 
     private var actions: some View {
