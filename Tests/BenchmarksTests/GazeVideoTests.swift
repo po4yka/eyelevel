@@ -114,7 +114,7 @@ struct GazeVideoTests {
         let timeline = try await player.open(file)
         let input = AreaStudy.Input(
             session: "selected", day: "day", scenario: "grid", fit: "fit",
-            samples: first.gaze.samples, events: [])
+            samples: try #require(first.gaze).samples, events: [])
         let track = try PlayerGaze(
             input: input, display: [1280, 720], timeline: timeline,
             screen: .init(session: input.session, offset: -0.05, aspect: 16.0 / 9))

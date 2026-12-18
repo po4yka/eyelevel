@@ -8,6 +8,7 @@ This document describes the recorder, the recordings, the data splits, the train
 
 - All recordings contain the face of the user. They stay on the local machine in `data/`, which Git ignores. Do not sync the directory with another machine or service. The recorder checks the volume and rejects known cloud storage paths. It cannot detect every custom sync rule.
 - [Screen recordings](specs/screen-recording.md) can contain private windows and notifications. Keep them local. Do not include display frames in training or upload them to a rented GPU.
+- [Recorded audio](specs/recording-audio.md) can include private speech and other applications. Get consent before capture. Keep the audio files and movies local. Exclude them from training.
 - Do not commit recordings, frames, model checkpoints, exported models, or calibration files.
 - Diagnostic logs contain timings, counters, and versions. They contain no images.
 - Use of a rented GPU sends recordings to a third party. The user makes this decision for each case.

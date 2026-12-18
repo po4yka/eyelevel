@@ -5,7 +5,7 @@ struct GazeVideo: Identifiable, Sendable {
     let id = UUID()
     let engine: PlayerEngine
     let timeline: PlayerTimeline
-    let gaze: PlayerGaze
+    let gaze: PlayerGaze?
     let current: PlayerFrame
     let selection: ClosedRange<Int>
 
@@ -20,8 +20,21 @@ struct GazeVideo: Identifiable, Sendable {
         var radius = 0.025
         var clip = false
         var camera = false
+        var sound = SoundLevels()
 
         var visible: Bool { path || fixations || heat || cursor }
+    }
+
+    var hasDisplay: Bool { current.display != nil || gaze?.screen != nil }
+    var aspect: Double {
+        if let gaze { return gaze.aspect }
+        let image = current.display ?? current.source
+        return Double(image.width) / Double(image.height)
+    }
+
+    func ready(_ options: Options) -> Bool {
+        if let gaze { return gaze.timelineID == timeline.id && options.visible }
+        return timeline.metadata?.audio != nil && (hasDisplay || options.camera)
     }
 
     func range(_ options: Options) -> ClosedRange<Int> {
@@ -39,7 +52,7 @@ struct GazeVideo: Identifiable, Sendable {
 
     func snapshot(_ index: Int, options: Options) -> PlayerGaze.Snapshot? {
         let first = range(options).lowerBound
-        return gaze.snapshot(frame: index, eye: options.eye, seconds: options.history, firstFrame: first)
+        return gaze?.snapshot(frame: index, eye: options.eye, seconds: options.history, firstFrame: first)
     }
 
     @concurrent func preview(_ options: Options, index: Int) async throws -> CGImage {
@@ -56,7 +69,7 @@ struct GazeVideo: Identifiable, Sendable {
     @concurrent func save(_ options: Options, to url: URL, progress: @Sendable (Int) async -> Void) async throws {
         try Task.checkCancellation()
         let frames = range(options)
-        guard timeline.id == gaze.timelineID, options.visible, timeline.times.indices.contains(frames.lowerBound),
+        guard ready(options), timeline.times.indices.contains(frames.lowerBound),
             timeline.times.indices.contains(frames.upperBound), url.isFileURL, url.pathExtension.lowercased() == "mp4"
         else { throw LocalFailure("Select a synchronized video, layers and an MP4 file.") }
         let folder = url.deletingLastPathComponent()
@@ -82,8 +95,28 @@ struct GazeVideo: Identifiable, Sendable {
         _ drawing: VideoDrawing, file: URL, frames: ClosedRange<Int>,
         progress: @Sendable (Int) async -> Void
     ) async throws {
-        let output = try VideoEncoder(file: file, size: drawing.size)
+        let start = timeline.times[frames.lowerBound]
+        let levels = drawing.options.sound
+        let sound =
+            levels.audible
+            ? try VideoSound(
+                timeline: timeline, levels: levels,
+                startTime: start, endTime: end(frames)) : nil
+        let output = try VideoEncoder(file: file, size: drawing.size, audio: sound != nil)
         defer { output.cancelIfActive() }
+        // Each writer input has independent backpressure. Always finish both on early exit.
+        async let audio: Void = output.writeAudio(sound)
+        let stop = try await writePictures(drawing, frames: frames, output: output, progress: progress)
+        try await audio
+        try Task.checkCancellation()
+        try await output.finish(at: stop)
+    }
+
+    private func writePictures(
+        _ drawing: VideoDrawing, frames: ClosedRange<Int>, output: VideoEncoder,
+        progress: @Sendable (Int) async -> Void
+    ) async throws -> CMTime {
+        defer { output.finishPictures() }
         let start = timeline.times[frames.lowerBound]
         var previous = CMTime.negativeInfinity
         for index in frames {
@@ -100,17 +133,19 @@ struct GazeVideo: Identifiable, Sendable {
         try Task.checkCancellation()
         let stop = (end(frames) - start).convertScale(VideoEncoder.scale, method: .default)
         guard stop > previous else { throw LocalFailure("The last frame has no duration.") }
-        try await output.finish(at: stop)
+        return stop
     }
 }
 
-private final class VideoEncoder {
+private final class VideoEncoder: @unchecked Sendable {
     static let scale: CMTimeScale = 60000
     let pool: CVMutablePixelBuffer.Pool
     private let writer: AVAssetWriter
     private let receiver: AVAssetWriterInput.PixelBufferReceiver
 
-    init(file: URL, size: CGSize) throws {
+    private let audioReceiver: AVAssetWriterInput.SampleBufferReceiver?
+
+    init(file: URL, size: CGSize, audio: Bool) throws {
         writer = try AVAssetWriter(outputURL: file, fileType: .mp4)
         let input = AVAssetWriterInput(
             mediaType: .video,
@@ -126,6 +161,18 @@ private final class VideoEncoder {
             pixelFormatType: .init(rawValue: kCVPixelFormatType_32BGRA),
             size: .init(width: Int(size.width), height: Int(size.height)))
         receiver = writer.inputPixelBufferReceiver(for: input, pixelBufferAttributes: pixels)
+        if audio {
+            let sound = AVAssetWriterInput(
+                mediaType: .audio,
+                outputSettings: [
+                    AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 48000,
+                    AVNumberOfChannelsKey: 2, AVEncoderBitRateKey: 192000,
+                ])
+            guard writer.canAdd(sound) else { throw LocalFailure("AAC encoding is unavailable.") }
+            audioReceiver = writer.inputReceiver(for: sound)
+        } else {
+            audioReceiver = nil
+        }
         try writer.start()
         writer.startSession(atSourceTime: .zero)
         guard let pool = receiver.pixelBufferPool else {
@@ -139,9 +186,19 @@ private final class VideoEncoder {
         try await receiver.append(pixels, with: time)
     }
 
+    func finishPictures() { receiver.finish() }
+
+    @concurrent func writeAudio(_ source: VideoSound?) async throws {
+        guard let audioReceiver, var sound = source else { return }
+        defer { audioReceiver.finish() }
+        while let sample = try sound.next() {
+            try Task.checkCancellation()
+            try await audioReceiver.append(sample)
+        }
+    }
+
     func finish(at end: CMTime) async throws {
         writer.endSession(atSourceTime: end)
-        receiver.finish()
         await writer.finishWriting()
         guard writer.status == .completed else { throw writer.error ?? LocalFailure("Cannot finish the MP4.") }
     }

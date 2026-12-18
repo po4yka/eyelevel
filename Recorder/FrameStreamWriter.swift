@@ -39,6 +39,7 @@ final class FrameStreamWriter {
 
     private let directory: URL
     private var first: StoredFrame?
+    private var lastTime: CMTime?
     private var quality = RecordingQuality()
     private let data: FileHandle
     private let index: FileHandle
@@ -82,6 +83,7 @@ final class FrameStreamWriter {
             attachments: input.attachments, effects: input.effects)
         try write(StreamEntry(frame: frame))
         if first == nil { first = frame }
+        lastTime = input.time
         quality.observe(frame)
         frames += 1
     }
@@ -116,6 +118,9 @@ final class FrameStreamWriter {
         if let context, let first {
             let metadata = CameraMetadata(context, session: sessionID, first: first, quality: quality, count: frames)
             try metadata.validate(session: sessionID, first: first, targets: targetsSHA256 != StreamEnd.noTargets)
+            if let tracks = metadata.audio {
+                try RecordingAudio.checkTiming(tracks, first: first.pts, last: lastTime)
+            }
             let bytes = try encoder.encode(metadata)
             guard bytes.count <= 65536 else { throw RecorderError.file("camera metadata too large") }
             let file = try createRecordingFile(directory.appendingPathComponent(CameraMetadata.file))

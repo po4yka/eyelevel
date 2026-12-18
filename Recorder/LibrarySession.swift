@@ -116,6 +116,7 @@ struct SessionDetail {
         let metadata = try JSONDecoder().decode(
             CameraMetadata.self,
             from: CameraMetadata.readFile(stream.appendingPathComponent(CameraMetadata.file)))
+        for track in metadata.audio ?? [] { frames += try regular(stream, track.source.filename) }
         if metadata.screen != nil {
             let display = stream.appendingPathComponent(ScreenTrack.folder)
             _ = try regular(display, FrameStreamWriter.indexFile)

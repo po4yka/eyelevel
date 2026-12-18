@@ -34,7 +34,7 @@ final class RecordingSink: @unchecked Sendable {
         status: CaptureMonitor.Status, failure: String?, targetsSHA256: String, context: RecordingContext? = nil
     ) throws -> StreamEnd {
         // The capture owner stops callbacks before it calls finish.
-        storage.sync {}
+        drain()
         if let reason = failure ?? self.failure(status) {
             throw RecorderError.incomplete(reason)
         }
@@ -53,6 +53,8 @@ final class RecordingSink: @unchecked Sendable {
         self.window = window
         writer = try FrameStreamWriter(directory: directory, sessionID: sessionID)
     }
+
+    func drain() { storage.sync {} }
 
     func makeCapture() -> CameraCapture {
         let camera = CameraCapture(onFrame: { sample, _ in self.frame(sample) }, onDrop: { self.drop($0) })

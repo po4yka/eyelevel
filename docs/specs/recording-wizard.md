@@ -8,6 +8,8 @@ The [gaze calibration wizard](gaze-calibration.md) can prepare a grid or head mo
 
 Enable [screen recording](screen-recording.md) under Local storage to record the main display. The wizard checks screen access before camera preview and names both sources at confirmation.
 
+Use the optional [audio controls](recording-audio.md) to select sources. Check access before preview. Include the sources in the storage estimate and confirmation.
+
 ## Invariants
 
 - Opening Record and changing a setting cannot start capture. Start camera preview requests access. The preview keeps only the current work and the newest pending sample. It writes no video.

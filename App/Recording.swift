@@ -35,7 +35,7 @@ enum Recording {
                 else { throw RecorderError.file("Expected a guided session under data/gaze.") }
                 try GuidedCatalog.check(directory.deletingLastPathComponent(), day: day, split: scenario.split)
             }
-            try preflight(directory, request.mode.size, limits.seconds, screen: all.contains("--record-screen"))
+            try preflight(directory, request.mode.size, limits.seconds, arguments: all)
         } catch {
             print("FAIL: \(error.localizedDescription)")
             exit(2)
@@ -43,10 +43,16 @@ enum Recording {
         start(request, directory: directory, limits: limits, scenario: scenario)
     }
 
-    private static func preflight(_ directory: URL, _ size: CaptureSize, _ seconds: Double, screen: Bool) throws {
+    private static func preflight(_ directory: URL, _ size: CaptureSize, _ seconds: Double, arguments: [String]) throws
+    {
+        let audio = SoundSource.selected(arguments)
+        let screen = arguments.contains("--record-screen")
         let bytes = RecordingSpace.required(size: size, seconds: seconds)
-        try RecordingSpace.check(directory, required: bytes + (screen ? ScreenTrack.budget(seconds) : 0))
-        if screen && !CGPreflightScreenCaptureAccess() && !CGRequestScreenCaptureAccess() {
+        try RecordingSpace.check(
+            directory,
+            required: bytes + (screen ? ScreenTrack.budget(seconds) : 0)
+                + RecordingAudio.budget(seconds, count: audio.count))
+        if (screen || audio.contains(.system)) && !CGPreflightScreenCaptureAccess() && !CGRequestScreenCaptureAccess() {
             throw RecorderError.file("Allow Screen Recording in System Settings and restart Eyelevel.")
         }
     }
@@ -55,6 +61,14 @@ enum Recording {
         _ request: CaptureRequest, directory: URL, limits: RecordingLimits, scenario: RecordingScenario?
     ) -> Never {
         let granted = DispatchSemaphore(value: 0)
+        if CommandLine.arguments.contains(SoundSource.microphone.flag) {
+            AVCaptureDevice.requestAccess(for: .audio) { _ in granted.signal() }
+            granted.wait()
+            guard AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else {
+                print("FAIL: Allow microphone access in System Settings.")
+                exit(1)
+            }
+        }
         AVCaptureDevice.requestAccess(for: .video) { _ in granted.signal() }
         granted.wait()
         do {
@@ -139,6 +153,11 @@ enum Recording {
                 report = try FrameStreamReader(directory: stream).verify()
             }
             if report.metadata?.screen != nil { print("Verified screen and camera on the host clock.") }
+            for track in report.metadata?.audio ?? [] {
+                print(
+                    "Verified \(track.source.title): \(track.frames) frames, \(track.silence) padded, \(track.trimmed) trimmed."
+                )
+            }
             if let events = report.events { reportTargets(events) }
             print("bit-exact test: \(report.frames) frames, \(report.failed) with a difference \(report.examples)")
             print(report.captureReport)
@@ -161,6 +180,7 @@ final class RecordingRun: @unchecked Sendable {
     let stream: URL
     private var context: RecordingContext
     private let screen: ScreenRecorder?
+    private let audio: AudioRecorder?
     private let camera: CameraChoice
     private let sink: RecordingSink
     private let capture: CameraCapture
@@ -182,15 +202,21 @@ final class RecordingRun: @unchecked Sendable {
             String(camera.name.map { $0.isLetter || $0.isNumber || $0 == " " ? $0 : "-" }))
         window = RecordingWindow(start: hostSeconds(), seconds: seconds)
         let sink = try RecordingSink(directory: stream, window: window)
+        let sources = SoundSource.selected(CommandLine.arguments)
+        let display = CommandLine.arguments.contains("--record-screen")
+        audio = sources.isEmpty ? nil : try AudioRecorder(sources, directory: stream, sink: sink, window: window)
         screen =
-            CommandLine.arguments.contains("--record-screen")
-            ? try ScreenRecorder(directory: stream, session: sink.writer.sessionID, window: window) : nil
+            display || sources.contains(.system)
+            ? try ScreenRecorder(
+                directory: stream, camera: sink,
+                window: window, recordsDisplay: display, audio: sources.contains(.system) ? audio : nil) : nil
         try screen?.start()
+        try audio?.start()
         let capture = sink.makeCapture()
         try capture.start(cameraID: camera.id, mode: mode)
-        if screen != nil && !capture.usesHostClock {
+        if (screen != nil || audio != nil) && !capture.usesHostClock {
             capture.stop()
-            throw RecorderError.file("Screen recording requires host-clock camera timestamps.")
+            throw RecorderError.file("Synchronized recording requires host-clock camera timestamps.")
         }
         context.configuration = capture.configuration
         context.activeFormat = capture.activeFormat
@@ -211,6 +237,7 @@ final class RecordingRun: @unchecked Sendable {
         // `stop` returns after the last callback, so the sink has no other user from here.
         capture.stop()
         context.screen = try screen?.finish()
+        context.audio = try audio?.finish()
         let elapsed = hostSeconds() - window.start
         let writer = sink.writer
         // A recording that stopped at an error gets no end record, so the bit-exact test fails for it later too.

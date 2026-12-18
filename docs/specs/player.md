@@ -24,6 +24,8 @@ Select **Export video…** in Source to [save an MP4](gaze-video.md) from the cu
 
 The player does not play audio, change labels, train a model or measure live capture latency. Use the [local measurement path](virtual-camera.md#requirement-run-the-video-path-without-camera-access) for load tests.
 
+For recordings with [audio](recording-audio.md), **Source** also permits MP4 export without a gaze report.
+
 ## Operation
 
 In the [main window](workspace.md), select **Player** and then **Open Local Player**. Use **Detectors** to change the mode in that same window. Select **Open** and choose a movie or one stream directory, for example the directory `a` of a recording group. To start only the player, run the host executable with `--player` and an optional path.

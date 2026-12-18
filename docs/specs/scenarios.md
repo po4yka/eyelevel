@@ -13,7 +13,9 @@ Repeat a task with one camera at a time. Review the steps before capture. Keep t
 
 ## Non-goals
 
-The scenarios do not verify compliance, record sound, measure lens position or replace real call recordings. They do not implement off-screen targets, smooth pursuit or changes of screen brightness.
+The scenarios do not verify compliance, measure lens position or replace real call recordings. They do not implement off-screen targets, smooth pursuit or changes of screen brightness.
+
+The operator can select [audio sources](recording-audio.md) independently of the scenario.
 
 ## Run a session
 

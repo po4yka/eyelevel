@@ -53,8 +53,11 @@ final class RecordingWizard {
 
     func preview() {
         guard stage == .setup, !setup.cameraID.isEmpty, formats.contains(setup.format) else { return }
-        if setup.recordScreen && !CGPreflightScreenCaptureAccess() && !CGRequestScreenCaptureAccess() {
-            problem = "Allow Screen Recording in System Settings, then reopen Eyelevel or turn off screen recording."
+        if (setup.recordScreen || setup.systemAudio) && !CGPreflightScreenCaptureAccess()
+            && !CGRequestScreenCaptureAccess()
+        {
+            problem =
+                "Allow Screen Recording in System Settings, then reopen Eyelevel or turn off display and system audio."
             return
         }
         problem = nil
@@ -63,6 +66,13 @@ final class RecordingWizard {
         let configuration = setup
         task = Task {
             do {
+                if configuration.microphone {
+                    guard await AVCaptureDevice.requestAccess(for: .audio), AVCaptureDevice.default(for: .audio) != nil
+                    else {
+                        throw LocalFailure("Allow microphone access and connect the default input.")
+                    }
+                    try Task.checkCancellation()
+                }
                 try await CameraPreview.run(configuration) { frame in
                     if self.stage == .preview { self.frame = frame }
                 }

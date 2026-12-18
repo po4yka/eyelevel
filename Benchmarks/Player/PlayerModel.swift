@@ -32,7 +32,9 @@ final class PlayerModel {
     private(set) var gaze: PlayerGaze?
 
     func videoSource() -> GazeVideo? {
-        guard let timeline, let gaze, mode == .source, let frame, scanProgress == nil else { return nil }
+        guard let timeline, gaze != nil || timeline.metadata?.audio != nil, mode == .source, let frame,
+            scanProgress == nil
+        else { return nil }
         if playing { toggle() }
         return GazeVideo(
             engine: engine, timeline: timeline, gaze: gaze, current: frame,

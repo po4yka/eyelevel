@@ -8,7 +8,7 @@ The [video export](gaze-video.md) uses the paired display by default. The operat
 
 ## Invariants
 
-- Capture the display only on explicit selection. Record no microphone or system audio. The entire main display can contain private information, including windows, menus and notifications.
+- Capture the display only on explicit selection. Select [audio sources](recording-audio.md) separately. The entire main display can contain private information, including windows, menus and notifications.
 - Use only the local [recording folder](../DATA_AND_TRAINING.md#1-privacy-rules). Keep the display out of the camera catalog, training frames and evaluation denominators.
 - Use the camera presentation timestamp and the window server display time on the host clock. Never use arrival time, file creation time or a constant frame rate for alignment.
 - Verify the two streams before publishing the guided catalog. Use a separate bounded storage queue for each stream.

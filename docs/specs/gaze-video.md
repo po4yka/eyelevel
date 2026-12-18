@@ -6,14 +6,14 @@ Save a local MP4 movie with the gaze cursor, path, fixation rings and a time-wei
 
 ## Invariants
 
-- Use the open source video and its attached trace. Do not start capture, run an evaluation, change a score or modify the source.
+- Use the open source video and its attached trace when available. A recording with audio also permits export without a trace. Do not start capture, run an evaluation, change a score or modify the source.
 - Keep the camera image out of the composition unless the operator selects **Include camera**. Keep gaze in display coordinates. Never draw the screen coordinates on a face.
 - Use the source presentation times and original playback speed. Include each selected frame once. Never include a future gaze sample.
 - Encode one frame at a time with the writer's buffer pool. Wait for the encoder before decoding the next frame. Keep the output under the same [local storage rules](../DATA_AND_TRAINING.md#1-privacy-rules) as a recording.
 
 ## Non-goals
 
-The video has no audio. It does not include window controls, the inspector, a pinned frame, detector results, zoom or target diagnostics. The H.264 output is for review. Do not use it as a training source.
+For [recorded audio](recording-audio.md), use the source levels in the export sheet. The movie does not include window controls, the inspector, a pinned frame, detector results, zoom or target diagnostics. The H.264 output is for review. Do not use it as a training source.
 
 ## Requirement: Preview the selected layers
 

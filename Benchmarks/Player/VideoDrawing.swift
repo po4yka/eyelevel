@@ -15,17 +15,20 @@ struct VideoDrawing {
         self.video = video
         self.options = options
         let frame = video.current
-        let screen = frame.display ?? (video.gaze.screen == nil ? nil : frame.source)
-        let aspect = video.gaze.aspect
+        let screen = frame.display ?? (video.gaze?.screen == nil ? nil : frame.source)
+        let aspect = video.aspect
         let sourceRatio = Double(frame.source.width) / Double(frame.source.height)
-        let include = options.camera && video.gaze.screen == nil
+        let cameraOnly = video.gaze == nil && !video.hasDisplay
+        let include = options.camera && video.gaze?.screen == nil && !cameraOnly
         let ratio = aspect + (include ? sourceRatio : 0)
         let height = min(max(360, Double(screen?.height ?? 720)), 2160, 3840 / ratio)
         func even(_ value: Double) -> Double { max(64, (value / 2).rounded() * 2) }
         size = CGSize(width: even(height * ratio), height: even(height))
         let split = size.width * aspect / ratio
         display = CGRect(x: 0, y: 0, width: split, height: size.height)
-        camera = include ? CGRect(x: split, y: 0, width: size.width - split, height: size.height) : nil
+        camera =
+            cameraOnly && options.camera
+            ? display : include ? CGRect(x: split, y: 0, width: size.width - split, height: size.height) : nil
     }
 
     private func context(_ data: UnsafeMutableRawPointer?, stride: Int) throws -> CGContext {
@@ -61,9 +64,9 @@ struct VideoDrawing {
         context.setFillColor(red: 0.04, green: 0.08, blue: 0.15, alpha: 1)
         context.fill(CGRect(origin: .zero, size: size))
         if let camera { context.draw(frame.source, in: fit(frame.source, in: camera)) }
-        let area = fit(aspect: video.gaze.aspect, in: display)
-        if video.gaze.onDisplay {
-            guard let image = video.gaze.screen == nil ? frame.display : frame.source else {
+        let area = fit(aspect: video.aspect, in: display)
+        if video.hasDisplay {
+            guard let image = video.gaze?.screen == nil ? frame.display : frame.source else {
                 throw LocalFailure("The synchronized display frame is missing.")
             }
             context.draw(image, in: fit(image, in: display))
@@ -72,7 +75,7 @@ struct VideoDrawing {
         context.clip(to: area)
         if options.heat && sample.history.count > 1 {
             let trace = GazeTrace(sample.history, eye: options.eye)
-            let heat = GazeHeat(trace, aspect: video.gaze.aspect, radius: options.radius)
+            let heat = GazeHeat(trace, aspect: video.aspect, radius: options.radius)
             if let image = heat.image(transparent: true) {
                 context.setAlpha(options.opacity)
                 context.interpolationQuality = .high

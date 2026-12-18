@@ -29,6 +29,9 @@ struct PreviewView: View {
                 Text(
                     "\(wizard.setup.plan.name.title) · \(wizard.setup.plan.split) · up to \(wizard.setup.seconds) s. Recording continues during breaks. Press Esc to finish."
                 )
+                Text(
+                    wizard.setup.sources.isEmpty
+                        ? "No audio" : wizard.setup.sources.map(\.title).joined(separator: " + "))
                 Text("\(wizard.setup.root?.path ?? "")/gaze").foregroundStyle(.secondary)
             }
             HStack {

@@ -67,6 +67,22 @@ struct WizardTests {
         #expect(try analysis.analyze(frame(1), contours: []).blocker != nil)
     }
 
+    private func checkAudio(_ initial: RecordingSetup, folder: URL, day: String) throws {
+        var setup = initial
+        let baseline = try #require(setup.bytes)
+        func selected() -> [SoundSource] {
+            SoundSource.selected(setup.launch(folder: folder, day: day))
+        }
+        #expect(selected().isEmpty)
+        setup.microphone = true
+        #expect(selected() == [.microphone])
+        setup.systemAudio = true
+        #expect(setup.bytes == baseline + RecordingAudio.budget(10, count: 2))
+        #expect(selected() == [.system, .microphone])
+        setup.microphone = false
+        #expect(selected() == [.system])
+    }
+
     @Test func sessionHandoff() throws {
         let temp = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent(
             UUID().uuidString)
@@ -81,6 +97,7 @@ struct WizardTests {
         let arguments = setup.launch(folder: folder, day: day)
         #expect(!arguments.contains("--record-screen"))
         let baseline = try #require(setup.bytes)
+        try checkAudio(setup, folder: folder, day: day)
         setup.recordScreen = true
         #expect(setup.bytes == baseline + ScreenTrack.budget(10))
         #expect(setup.launch(folder: folder, day: day).last == "--record-screen")

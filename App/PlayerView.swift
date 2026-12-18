@@ -21,9 +21,7 @@ struct PlayerView: View {
         VStack(spacing: 8) {
             header
             screenControls
-            if let gaze = model.gaze {
-                GazeControls(model: model, gaze: gaze, options: $gazeOptions)
-            }
+            exportControls
             if model.mode == .detectors { comparisonControls }
             if model.mode.normalizes { normalizationControls }
             HStack(spacing: 10) {
@@ -87,6 +85,19 @@ struct PlayerView: View {
                 }
                 model.open(URL(fileURLWithPath: path))
             }
+        }
+    }
+
+    @ViewBuilder private var exportControls: some View {
+        if let gaze = model.gaze {
+            GazeControls(model: model, gaze: gaze, options: $gazeOptions)
+        } else if let audio = model.timeline?.metadata?.audio, model.mode == .source {
+            HStack {
+                Label(audio.map { $0.source.title }.joined(separator: " + "), systemImage: "waveform")
+                Text("Audio available for export").foregroundStyle(.secondary)
+                Spacer()
+                VideoExportButton(model: model, options: gazeOptions)
+            }.controlSize(.small)
         }
     }
 

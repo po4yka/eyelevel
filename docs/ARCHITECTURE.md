@@ -568,7 +568,9 @@ Background: v1.5 §11.1.
 | Apple Developer Program membership | Necessary to sign and activate a system extension while System Integrity Protection is on. The user has a membership |
 | Camera permission | The host requests it. The extension does not open the physical camera |
 | System extension approval | The user approves the activation in System Settings |
-| Accessibility, Input Monitoring, Screen Recording, microphone | Not used |
+| Screen Recording | Optional main display or system audio capture |
+| Microphone | Optional default input for [recording audio](specs/recording-audio.md) |
+| Accessibility, Input Monitoring | Not used |
 
 The bypass shortcut must work without the Accessibility and Input Monitoring permissions while a different application has the focus. The mechanism is the Carbon hot key API. Work 0.8 of [ROADMAP.md](ROADMAP.md) ran it on the reference machine: the host received the key presses of the user. A conflict with the shortcut of a different application is not tested. If the system refuses the registration, the host shows the status, and the switch in its window starts the bypass.
 

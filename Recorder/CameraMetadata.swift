@@ -30,6 +30,7 @@ struct RecordingContext {
     var distanceMM: Double?
     var zoom = "unknown"
     var profile: String?
+    var audio: [RecordingAudio]?
     var screen: ScreenTrack?
     var synthetic = false
     var activeFormat: ActiveCameraFormat?
@@ -87,6 +88,7 @@ struct CameraMetadata: Codable, Sendable {
     static let file = "camera.json"
     let version: Int
     let sessionID: UUID
+    let audio: [RecordingAudio]?
     let screen: ScreenTrack?
     let synthetic: Bool
     let started: String
@@ -109,6 +111,7 @@ struct CameraMetadata: Codable, Sendable {
     init(_ context: RecordingContext, session: UUID, first: StoredFrame, quality: RecordingQuality, count: Int) {
         version = 1
         sessionID = session
+        audio = context.audio
         screen = context.screen
         synthetic = context.synthetic
         started = context.started
@@ -163,6 +166,7 @@ struct CameraMetadata: Codable, Sendable {
             first.pixelFormat == mode.pixelFormat, first.effects == mode.effects,
             targets == (plannedTargets != nil), (distanceMM ?? 1) > 0
         else { throw RecorderError.file("inconsistent camera metadata") }
+        if audio != nil && !hostClock { throw RecorderError.file("Audio requires host timestamps.") }
         if let screenCornersMM { try Self.validateScreen(screenCornersMM) }
         if let format = mode.activeFormat {
             guard format.index >= 0, format.minimumSeconds > 0, format.maximumSeconds >= format.minimumSeconds else {

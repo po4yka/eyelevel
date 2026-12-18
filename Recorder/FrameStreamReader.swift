@@ -66,9 +66,15 @@ struct FrameStreamReader {
         -> Report
     {
         var first: StoredFrame?
+        var last: StoredFrame?
         let report = try verifyRaw { entry, planes in
             if first == nil { first = entry.frame }
+            if let frame = entry.frame { last = frame }
             try visit(entry, planes)
+        }
+        if let tracks = report.metadata?.audio {
+            try RecordingAudio.checkTiming(tracks, first: first?.pts, last: last?.pts)
+            for track in tracks { try track.open(directory).close() }
         }
         if let camera = report.metadata, let link = camera.screen {
             let display = report.targets.map { [$0.session.widthPixels, $0.session.heightPixels] }

@@ -7,6 +7,11 @@ struct RecordingSetup {
     var root: URL?
     var seconds: String
     var recordScreen = false
+    var systemAudio = false
+    var microphone = false
+    var sources: [SoundSource] {
+        SoundSource.allCases.filter { $0 == .system ? systemAudio : microphone }
+    }
     var lighting = ""
     var distance = ""
     var zoom = ""
@@ -34,6 +39,7 @@ struct RecordingSetup {
         else { return nil }
         return RecordingSpace.required(size: request.mode.size, seconds: Double(duration))
             + (recordScreen ? ScreenTrack.budget(Double(duration)) : 0)
+            + RecordingAudio.budget(Double(duration), count: sources.count)
     }
 
     func validate() throws -> RecordingContext {
@@ -64,7 +70,7 @@ struct RecordingSetup {
 
     func launch(folder: URL, day: String) -> [String] {
         ["--record", folder.path, seconds, "--session-day", day, "--scenario"] + plan.options + cameraOptions + metadata
-            + (recordScreen ? ["--record-screen"] : [])
+            + (recordScreen ? ["--record-screen"] : []) + sources.map(\.flag)
     }
 
     func prepareFolder() throws -> URL {

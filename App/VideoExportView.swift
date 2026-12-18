@@ -2,6 +2,18 @@ import CoreMedia
 import SwiftUI
 import UniformTypeIdentifiers
 
+struct VideoExportButton: View {
+    let model: PlayerModel
+    let options: GazeOptions
+    @State private var video: GazeVideo?
+
+    var body: some View {
+        Button("Export video…", systemImage: "square.and.arrow.up") { video = model.videoSource() }
+            .disabled(model.frame == nil || model.scanProgress != nil)
+            .sheet(item: $video) { VideoExportView(video: $0, player: options, url: model.url) }
+    }
+}
+
 struct VideoExportView: View {
     let video: GazeVideo
     let url: URL?
@@ -22,11 +34,16 @@ struct VideoExportView: View {
         self.video = video
         self.url = url
         _position = State(initialValue: Double(video.current.index))
+        let sources = video.timeline.metadata?.audio?.map(\.source) ?? []
+        let gain: Float = sources.count > 1 ? 0.5 : 1
+        let levels = SoundLevels(
+            system: sources.contains(.system) ? gain : 0,
+            microphone: sources.contains(.microphone) ? gain : 0)
         _options = State(
             initialValue: GazeVideo.Options(
                 eye: player.eye, path: player.path,
                 fixations: player.fixations, history: player.duration,
-                clip: video.selection.count < video.timeline.times.count))
+                clip: video.selection.count < video.timeline.times.count, sound: levels))
     }
 
     private var range: ClosedRange<Int> { video.range(options) }
@@ -36,9 +53,10 @@ struct VideoExportView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Export gaze video").font(.title2.bold())
+                Text(video.gaze == nil ? "Export video" : "Export gaze video").font(.title2.bold())
                 Spacer()
-                Text("MP4 · H.264 · No audio").foregroundStyle(.secondary)
+                Text(options.sound.audible ? "MP4 · H.264 · AAC stereo" : "MP4 · H.264 · No audio").foregroundStyle(
+                    .secondary)
             }
             ZStack {
                 Color.black
@@ -48,7 +66,7 @@ struct VideoExportView: View {
                     ProgressView()
                 }
             }
-            .frame(height: 284).clipShape(.rect(cornerRadius: 8))
+            .frame(height: video.timeline.metadata?.audio == nil ? 284 : 232).clipShape(.rect(cornerRadius: 8))
             .accessibilityLabel("Preview of frame \(index)")
             timeline
             controls.disabled(work != nil || saved != nil)
@@ -86,27 +104,19 @@ struct VideoExportView: View {
                     Text("Full video").tag(false)
                     Text("A–B · \(video.selection.lowerBound)–\(video.selection.upperBound)").tag(true)
                 }.pickerStyle(.segmented)
-                Picker("Eye", selection: $options.eye) {
-                    ForEach(GazeTrace.Eye.allCases, id: \.self) { Text($0.rawValue) }
-                }.fixedSize()
+                if video.gaze != nil {
+                    Picker("Eye", selection: $options.eye) {
+                        ForEach(GazeTrace.Eye.allCases, id: \.self) { Text($0.rawValue) }
+                    }.fixedSize()
+                }
             }
-            HStack {
-                Toggle("Cursor", isOn: $options.cursor)
-                Toggle("Path", isOn: $options.path)
-                Toggle("Fixations", isOn: $options.fixations)
-                Toggle("Heat map", isOn: $options.heat)
-                Spacer()
-                Picker("History", selection: $options.history) {
-                    ForEach([0.5, 1, 2, 5], id: \.self) { Text(String(format: "%g s", $0)) }
-                }.fixedSize()
-            }
-            if options.heat {
-                HStack {
-                    Slider(value: $options.opacity, in: 0.1...1, step: 0.05) {
-                        Text("Opacity \(Int((options.opacity * 100).rounded()))%")
-                    }
-                    Slider(value: $options.radius, in: 0.005...0.05, step: 0.005) {
-                        Text("Radius \(options.radius * 100, specifier: "%.1f")%")
+            if video.gaze != nil { gazeControls }
+            if let tracks = video.timeline.metadata?.audio {
+                HStack(spacing: 18) {
+                    ForEach(tracks, id: \.source) { track in
+                        SoundControl(
+                            source: track.source,
+                            gain: track.source == .system ? $options.sound.system : $options.sound.microphone)
                     }
                 }
             }
@@ -114,14 +124,39 @@ struct VideoExportView: View {
         }
     }
 
+    @ViewBuilder private var gazeControls: some View {
+        HStack {
+            Toggle("Cursor", isOn: $options.cursor)
+            Toggle("Path", isOn: $options.path)
+            Toggle("Fixations", isOn: $options.fixations)
+            Toggle("Heat map", isOn: $options.heat)
+            Spacer()
+            Picker("History", selection: $options.history) {
+                ForEach([0.5, 1, 2, 5], id: \.self) { Text(String(format: "%g s", $0)) }
+            }.fixedSize()
+        }
+        if options.heat {
+            HStack {
+                Slider(value: $options.opacity, in: 0.1...1, step: 0.05) {
+                    Text("Opacity \(Int((options.opacity * 100).rounded()))%")
+                }
+                Slider(value: $options.radius, in: 0.005...0.05, step: 0.005) {
+                    Text("Radius \(options.radius * 100, specifier: "%.1f")%")
+                }
+            }
+        }
+    }
+
     private var privacy: some View {
         HStack {
-            if video.gaze.screen == nil { Toggle("Include camera", isOn: $options.camera) }
+            if video.gaze?.screen == nil { Toggle("Include camera", isOn: $options.camera) }
             Spacer()
             Text(
                 options.camera
                     ? "Includes face video."
-                    : video.gaze.onDisplay ? "Includes the recorded display." : "Gaze map only."
+                    : video.hasDisplay
+                        ? "Includes the recorded display."
+                        : video.gaze == nil ? "Select the camera to export." : "Gaze map only."
             )
             .foregroundStyle(.secondary)
             Text("Save in local data/.").foregroundStyle(.secondary)
@@ -141,11 +176,11 @@ struct VideoExportView: View {
                 Text("\(count) / \(range.count)").monospacedDigit()
                 Button("Cancel export") { work.cancel() }.keyboardShortcut(.cancelAction)
             } else {
-                if !options.visible { Text("Select at least one layer.") }
+                if video.gaze != nil && !options.visible { Text("Select at least one layer.") }
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Save MP4…", action: choose).keyboardShortcut(.defaultAction)
-                    .disabled(!options.visible || image == nil)
+                    .disabled(!video.ready(options) || image == nil)
             }
         }
     }
@@ -184,6 +219,27 @@ struct VideoExportView: View {
             } catch {
                 self.error = Task.isCancelled ? "Export cancelled." : error.localizedDescription
             }
+        }
+    }
+}
+
+private struct SoundControl: View {
+    let source: SoundSource
+    @Binding var gain: Float
+    @State private var previous: Float = 1
+
+    var body: some View {
+        HStack {
+            Toggle(
+                source.title,
+                isOn: Binding(
+                    get: { gain > 0 },
+                    set: { on in
+                        if !on { previous = gain }
+                        gain = on ? previous : 0
+                    }))
+            Slider(value: $gain, in: 0...1, step: 0.05).accessibilityLabel("\(source.title) volume")
+            Text("\(Int((gain * 100).rounded()))%").monospacedDigit().frame(width: 46, alignment: .trailing)
         }
     }
 }

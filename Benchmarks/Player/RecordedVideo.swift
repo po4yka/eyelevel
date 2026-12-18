@@ -36,6 +36,7 @@ final class RecordedVideo {
         guard report.failed == 0 else { throw LocalFailure("Recording checksum failed.") }
         var result = try PlayerTimeline(times: entries.map(\.pts), gaps: gaps, sessionID: sessionID)
         result.metadata = report.metadata
+        if report.metadata?.audio != nil { result.audioDirectory = directory }
         result.displayPixels = report.metadata?.screen?.pixels
         screenFrames = display
         screenFile =

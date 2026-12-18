@@ -86,22 +86,8 @@ private struct SetupView: View {
                 }
             }
             camera
-            Section("Local storage") {
-                Toggle("Record the entire main display with the camera", isOn: $wizard.setup.recordScreen)
-                if wizard.setup.recordScreen {
-                    Text(
-                        "Includes windows and notifications from startup through breaks. No audio. Close private content before you start."
-                    )
-                }
-                Button("Choose data folder…") { select(folder: true) }
-                space
-                TextField("Time limit in seconds", text: $wizard.setup.seconds)
-                if let bytes = wizard.setup.bytes {
-                    LabeledContent(
-                        "Required with reserve",
-                        value: ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))
-                }
-            }
+            audio
+            storage
             Section("Session conditions") {
                 TextField("Lighting", text: $wizard.setup.lighting, prompt: Text("Optional"))
                 TextField("Distance in mm", text: $wizard.setup.distance, prompt: Text("Measured, optional"))
@@ -117,6 +103,35 @@ private struct SetupView: View {
                     model.isRunning || model.isChanging || wizard.setup.root == nil
                         || !wizard.formats.contains(wizard.setup.format))
         }.padding()
+    }
+
+    private var storage: some View {
+        Section("Local storage") {
+            Toggle("Record the entire main display with the camera", isOn: $wizard.setup.recordScreen)
+            if wizard.setup.recordScreen {
+                Text(
+                    "Includes windows and notifications from startup through breaks. Close private content before you start."
+                )
+            }
+            Button("Choose data folder…") { select(folder: true) }
+            space
+            TextField("Time limit in seconds", text: $wizard.setup.seconds)
+            if let bytes = wizard.setup.bytes {
+                LabeledContent(
+                    "Required with reserve",
+                    value: ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))
+            }
+        }
+    }
+
+    private var audio: some View {
+        Section("Audio · optional") {
+            Toggle("System audio", isOn: $wizard.setup.systemAudio)
+            Toggle("Default microphone", isOn: $wizard.setup.microphone)
+            if !wizard.setup.sources.isEmpty {
+                Text("Audio includes breaks. Get consent from everyone whose voice you record.")
+            }
+        }
     }
 
     @ViewBuilder private var space: some View {

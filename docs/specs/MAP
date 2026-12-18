@@ -217,3 +217,8 @@ App/VideoExportView.swift docs/specs/gaze-video.md
 Benchmarks/Player/GazeVideo.swift docs/specs/gaze-video.md
 Benchmarks/Player/VideoDrawing.swift docs/specs/gaze-video.md
 Tests/BenchmarksTests/GazeVideoTests.swift docs/specs/gaze-video.md
+Recorder/RecordingAudio.swift docs/specs/recording-audio.md
+Recorder/AudioRecorder.swift docs/specs/recording-audio.md
+Benchmarks/Player/VideoSound.swift docs/specs/recording-audio.md
+Tests/BenchmarksTests/VideoSoundTests.swift docs/specs/recording-audio.md
+App/Info.plist docs/specs/recording-audio.md

@@ -8,6 +8,8 @@ The [gaze calibration wizard](gaze-calibration.md) uses the current library to s
 
 A display icon identifies [paired recordings](screen-recording.md). Include both pixel files in the storage total and check both streams on verification.
 
+Include the [audio files](recording-audio.md) in the storage total and integrity check.
+
 ## Invariants
 
 - Read session folders under the gaze directory of a local data folder. Apply the recorder storage checks. Reject symbolic links in stream paths and parent references in catalogs.
