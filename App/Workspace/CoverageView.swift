@@ -34,6 +34,7 @@ struct CoverageView: View {
                     filters
                     if visible.contains(groupIndex) {
                         groupMenu
+                        ReportExport(label: "Export selected goal…") { ReportBook.coverage(device, group: group) }
                         CoverageMap(group: group, selected: $selected)
                         if let action { recommendation(action) }
                     } else {

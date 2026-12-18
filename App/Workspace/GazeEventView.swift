@@ -40,6 +40,7 @@ struct LiveGazeActivity: View {
 }
 
 struct GazeEventTimeline: View {
+    let session: String
     let log: AccuracyReport.EventLog
     let display: [Int]
     @State private var selection = 0
@@ -48,7 +49,7 @@ struct GazeEventTimeline: View {
         Section("Gaze map") {
             if let samples = log.trace, !samples.isEmpty {
                 RecordedGazeMap(
-                    samples: samples, display: display, events: log.items,
+                    session: session, samples: samples, display: display, events: log.items,
                     event: log.items.indices.contains(selection) ? log.items[selection] : nil)
             } else {
                 Text("No frame coordinates. Run a new personal evaluation with eye movements to see the map.")

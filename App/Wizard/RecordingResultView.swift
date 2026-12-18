@@ -69,6 +69,7 @@ struct RecordingSummary: View {
                 LabeledContent("Continuous capture", value: report.continuous ? "Passed" : "Failed")
                 if !report.usable { Text("Capture failed verification. Repeat all steps in this session.") }
             }
+            ReportExport(label: "Export recording report…") { ReportBook.recording(report) }
             outcomes
             capture
             details

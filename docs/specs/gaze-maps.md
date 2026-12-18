@@ -8,6 +8,8 @@ Enable [areas of interest](gaze-areas.md) to compare regions in the selected int
 
 For aligned time charts, use the [session comparison](area-study.md). It uses the full traces regardless of the selected map interval.
 
+Select [Export gaze map](report-export.md) in Accuracy for the selected interval. The CSV includes the selected gaze coordinates.
+
 ## Invariants
 
 - Use the original calibrated coordinates after optional head compensation and before display smoothing. Use the capture clock. Keep the display aspect ratio and the top left origin.

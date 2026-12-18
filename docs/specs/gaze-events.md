@@ -4,6 +4,8 @@
 
 Estimate periods of stable screen gaze and rapid shifts between positions. Use one causal detector for [live gaze](live-gaze.md) and [independent replay](tracker-evaluation.md).
 
+The [gaze map export](report-export.md) includes detected movements that overlap the selected time interval.
+
 ## Invariants
 
 - Measure both eyes in display pixels after calibration and head compensation, before display smoothing. Use the capture clock. Keep only the previous observation and running statistics in the detector.

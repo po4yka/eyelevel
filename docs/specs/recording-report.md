@@ -6,6 +6,8 @@ Show the result of one [guided recording](scenarios.md) as soon as verification 
 
 Use Continue to gaze calibration on a saved, usable pilot, grid or head training session or a fine evaluator session. A matching evaluator recording on another day can return to the [saved profile](gaze-calibration.md#scenario-evaluate-another-day).
 
+Use [Export recording report](report-export.md) in the wizard or session library to save the results and step outcomes.
+
 ## Invariants
 
 - Use the verified frame timestamps and the confirmed target log. Count frames during the checksum pass. Keep only the plan, events and counters for each step.

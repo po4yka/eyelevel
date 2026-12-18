@@ -6,6 +6,8 @@ Give the operator one place to prepare a single-camera session, review local rep
 
 Use [gaze calibration](gaze-calibration.md) to prepare Head movement. Live Camera shows whether the selected map compensates for motion. Accuracy shows the [paired comparison](tracker-evaluation.md#requirement-compare-head-motion-compensation-on-independent-frames) for a motion profile.
 
+Use the [export preview](report-export.md) to save a report or a figure from the current selection.
+
 ## Invariants
 
 - Opening the window, navigating and reading a report cannot start capture, activate the extension or write a recording.

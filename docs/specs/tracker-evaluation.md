@@ -6,6 +6,8 @@ Measure [eye tracking](tracking.md) and [iris detection](irises.md) against manu
 
 The [gaze calibration wizard](gaze-calibration.md) can save a fixed map before the evaluation day. Use the gaze command with `--profile` to reuse it. The `verify-map` command checks a personal profile for [live gaze](live-gaze.md). It reads no evaluation sessions and reports no accuracy.
 
+Select [Export accuracy](report-export.md) to save the summaries and target maps.
+
 ## Invariants
 
 - Use one physical camera per session. Use local catalogs and a trusted host build. Do not open a camera during evaluation.

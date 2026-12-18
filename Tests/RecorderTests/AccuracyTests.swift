@@ -61,6 +61,17 @@ struct AccuracyTests {
         #expect(result.pooled.eligibleFrames == 3)
     }
 
+    @MainActor @Test func accuracyExport() async throws {
+        let input = try await read(report)
+        let book = ReportBook.accuracy(input, eye: .right, metric: .direction, p95: true)
+        #expect(book.pages.contains { $0.figure != nil && $0.heading.contains("Direction P95") })
+        let bytes = try await book.data(.csv, page: 0)
+        let text = try #require(String(data: bytes, encoding: .utf8))
+        #expect(text.contains("Original / Both eyes"))
+        #expect(text.contains("\"P95 °\",\"3.0\""))
+        #expect(text.contains("\"Med px\",\"\""))
+    }
+
     @Test func noGeometry() async throws {
         let pixels = report.replacing("[500,250,600,0,0,64]", with: "null")
             .replacing(#"{"median":1,"p95":3}"#, with: "null")

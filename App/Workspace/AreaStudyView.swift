@@ -39,6 +39,9 @@ struct AreaStudyView: View {
                         systemImage: "exclamationmark.triangle")
                 }
             }
+            ReportExport(label: "Export comparison…") {
+                ReportBook.comparison(study, first: first, second: second, area: area, metric: metric)
+            }
             coverage("A", a)
             if first != second { coverage("B", b) }
             Picker("Compare", selection: $metric) {

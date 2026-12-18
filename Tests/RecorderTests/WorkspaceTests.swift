@@ -56,6 +56,11 @@ struct WorkspaceTests {
         #expect(report.sessions.first?.frames == 30)
         #expect(report.next?.seed == 2)
         let group = report.setups[0].groups[0]
+        await MainActor.run {
+            let book = ReportBook.coverage(report.setups[0], group: group)
+            #expect(book.pages.first?.figure != nil)
+            #expect(book.pages.dropFirst().flatMap(\.rows).count == 25)
+        }
         let next = try #require(report.next)
         #expect(group.firstGap == 1)
         #expect(try group.missingPlan(next).sourceSteps == Array(1...24))

@@ -15,6 +15,9 @@ struct AccuracyView: View {
     }
 
     var body: some View {
+        if !comparing {
+            ReportExport(label: "Export accuracy…") { ReportBook.accuracy(report, eye: eye, metric: metric, p95: p95) }
+        }
         if let sessions = report.sessions, let display = report.displayPixels {
             if !report.instrument {
                 Section {
@@ -71,7 +74,7 @@ struct AccuracyView: View {
             }.onChange(of: sessionIndex) { selected = nil }
         }
         if let events = session.gazeEvents {
-            GazeEventTimeline(log: events, display: display).id(session.session)
+            GazeEventTimeline(session: session.session, log: events, display: display).id(session.session)
         }
         Section("Target map") {
             Picker("Eye", selection: $eye) {

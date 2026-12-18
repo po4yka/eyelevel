@@ -4,6 +4,8 @@
 
 Compare the distribution of measured gaze across [areas of interest](gaze-areas.md) in personal evaluation sessions. Show how the distribution changes during a recording and across dates.
 
+Select [Export comparison](report-export.md) to save the selected metric and time charts with session summaries.
+
 ## Invariants
 
 - Apply one ordered layout and one eye selection to all full recordings. Keep Outside as the last area. Count only connected time on screen. Do not pool frames across sessions.

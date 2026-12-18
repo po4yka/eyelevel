@@ -6,6 +6,8 @@ Compare the time that the estimated gaze spends in named parts of the display. U
 
 Use [Compare gaze distribution](area-study.md) to apply the same layout to multiple recordings.
 
+Keep the areas visible in Accuracy to include the layout and distribution in the [gaze map export](report-export.md).
+
 ## Invariants
 
 - Use the eye, time interval and connected measurements of the [gaze map](gaze-maps.md). Do not use the colors or the blur radius to assign gaze to an area.

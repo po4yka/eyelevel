@@ -1,0 +1,41 @@
+# Local report export
+
+## Intent
+
+Save report tables and figures for review outside Eyelevel. Use the existing measurements. Show a preview before the operator selects a file.
+
+## Invariants
+
+- Take a snapshot when the operator opens the preview. Never start capture, change a score or run an evaluation. Do not include camera frames, video paths or calibration files.
+- Preserve missing values. Use a dash in the document and an empty field in the table. Do not substitute zero.
+- Write only to the selected local file. Prepare a private file on the destination volume before the final rename. A failed write leaves the preview open.
+
+## Non-goals
+
+An export cannot replace a recording, the original evaluation JSON or an input to training. Do not record live gaze history. The application does not send exports to a service.
+
+## Requirement: select the report
+
+### Scenario: review recording quality or dataset coverage
+
+Select Export recording report after verification or in Sessions. Check the capture result and each step. A failed capture has no eligible frames. In Coverage, select a goal and export it. The report includes the goal cells and a visits map for each spatial task and pose. Tests are `ReportExportTests.recordingFailure` and `WorkspaceTests.coverageImport`.
+
+### Scenario: review a personal evaluation
+
+In Accuracy, select Export accuracy. Check the pooled and per-session summaries, poses, target coordinates, coverage and errors. When available, include the fixed baseline, smoothing comparison and angular errors. The target maps use the selected eye, metric and statistic. Test with `AccuracyTests.accuracyExport` and the manual preview check.
+
+Select Export gaze map for the current interval, eye, mode and radius. Include visible areas, distribution, directed transitions and detected movements clipped to the interval. Only the gaze map CSV includes frame coordinates. It contains the original frame index, capture time relative to session start, normalized X and Y for the selected eye or midpoint, and the reset flag. Keep off-screen values. Leave missing coordinates empty. Test with `ReportExportTests.selectedFramesAndAreas`.
+
+### Scenario: compare sessions
+
+In Compare gaze distribution, select Export comparison. Check the selected metric and the difference between B and A, the area layout and each session summary. The time charts show the selected area. Include its interval measurements for all sessions. Exclude individual gaze samples. Test with `ReportExportTests.comparison`.
+
+## Requirement: export the preview
+
+### Scenario: select pages and file type
+
+Use the page menu or arrows. Save PDF for all pages, PNG for the selected page at twice the preview document resolution, or CSV for data from all pages. In the manual preview check, compare the saved map and charts with the preview. Open the PDF and verify the page count, labels and Unicode text. Cancel the save panel and check that no file appears. Test file types, permissions, replacement and write errors with `ReportExportTests.paginationAndFiles`.
+
+### Scenario: read numerical data
+
+Read CSV as UTF-8 with comma delimiters and double-quoted text. Each table value has a report, page, section, context, item and metric. Coordinates appear in extra columns on Trace rows of gaze map exports. Use decimal points and preserve the numerical precision of the source values. Escape quotes and prefix text that can start a spreadsheet formula with an apostrophe. Keep negative measurements numeric. Test with `ReportExportTests.safeCSV`.

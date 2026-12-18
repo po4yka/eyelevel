@@ -32,6 +32,8 @@ Enable [Areas of interest (AOI)](docs/specs/gaze-areas.md) on either map. Draw a
 
 In **Accuracy**, enable [Compare gaze distribution](docs/specs/area-study.md). Choose two sessions or add another personal report. Compare area metrics, select a time interval on either chart or review changes by date.
 
+Use [Export](docs/specs/report-export.md) in the recording report, Coverage or Accuracy. Preview the pages. Save the full PDF, all table values in CSV or one page as PNG. A gaze map CSV also contains the selected frame coordinates. Keep it private.
+
 Use the [single-camera gaze check](docs/specs/fixations.md#record-and-measure) to record fixation targets, calibrate each eye and measure screen error on a separate day. Keep the head still. Supply measured geometry for angular estimates.
 
 ## What the project must do

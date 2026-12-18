@@ -200,3 +200,5 @@ Runtime/AreaStudy.swift docs/specs/area-study.md
 App/Workspace/AreaComparison.swift docs/specs/area-study.md
 App/Workspace/AreaStudyView.swift docs/specs/area-study.md
 Tests/RuntimeTests/AreaStudyTests.swift docs/specs/area-study.md
+App/Workspace/Exports/ docs/specs/report-export.md
+Tests/RuntimeTests/ReportExportTests.swift docs/specs/report-export.md
