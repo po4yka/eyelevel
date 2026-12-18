@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Observation
 
@@ -15,6 +16,7 @@ struct GazeProfile: Decodable {
     struct Coverage: Decodable {
         let frames, eligible, positions: Int
     }
+    private(set) var fileDigest: String?
     let version: Int
     let session, camera, day: String
     let instrument: Bool
@@ -32,7 +34,8 @@ struct GazeProfile: Decodable {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         let data = try CameraMetadata.readFile(url)
-        let info = try decoder.decode(Self.self, from: data)
+        var info = try decoder.decode(Self.self, from: data)
+        info.fileDigest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
         let detail = try SessionDetail.load(fit.id)
         guard info.version == 1, info.day == fit.day, info.camera == fit.camera,
             UUID(uuidString: info.session) == detail.metadata.sessionID,
@@ -87,8 +90,7 @@ struct GazeCommand {
 
     var python: URL { training.appendingPathComponent(".venv/bin/python") }
 
-    func arguments(host: URL, evaluation: [LibrarySession], profile: URL?, geometry: GazeGeometry) throws -> [String] {
-        guard fit.canFit(instrument: instrument) else { throw LocalFailure("Choose a valid calibration recording.") }
+    var prefix: [String] {
         let launch = """
             import signal,sys
             sys.path.insert(0,sys.argv.pop(1))
@@ -96,7 +98,12 @@ struct GazeCommand {
             from eyelevel_data.tracker_eval import main
             main()
             """
-        var args = ["-I", "-B", "-c", launch, training.path]
+        return ["-I", "-B", "-c", launch, training.path]
+    }
+
+    func arguments(host: URL, evaluation: [LibrarySession], profile: URL?, geometry: GazeGeometry) throws -> [String] {
+        guard fit.canFit(instrument: instrument) else { throw LocalFailure("Choose a valid calibration recording.") }
+        var args = prefix
         if let profile {
             guard !evaluation.isEmpty, evaluation.allSatisfy({ $0.canEvaluate(fit) }),
                 Set(evaluation.map(\.id)).count == evaluation.count,
@@ -221,6 +228,32 @@ final class GazeCalibration {
                 }
             } catch { problem = error.localizedDescription }
         }
+    }
+
+    func livePlan(fit: LibrarySession) async throws -> LiveGazePlan {
+        guard !busy, let training, let saved, !saved.info.instrument, let digest = saved.info.fileDigest,
+            fit.id == fitURL, fit.canFit(instrument: false)
+        else {
+            throw LocalFailure("Select a personal gaze profile and the trusted Training folder.")
+        }
+        busy = true
+        defer {
+            process = nil
+            cancelling = false
+            busy = false
+        }
+        let job = GazeCommand(training: training, fit: fit, instrument: false, output: saved.url)
+        let args =
+            job.prefix + [
+                "verify-map", fit.catalog.path, "--profile", saved.url.path, "--expected-hash", digest,
+                "--settle", String(saved.info.settle), "--timing-margin-ms", String(saved.info.timingMarginMs),
+            ]
+        try await run(job, args)
+        return try await Task.detached {
+            let detail = try SessionDetail.load(fit.id)
+            let header = try TargetLog.read(directory: detail.stream.deletingLastPathComponent()).session
+            return try LiveGazePlan(profile: saved.info, metadata: detail.metadata, display: header)
+        }.value
     }
 
     private func run(_ job: GazeCommand, _ args: [String]) async throws {

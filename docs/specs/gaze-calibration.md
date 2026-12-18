@@ -15,6 +15,8 @@ Fit one fixed-head screen map per eye from a single-camera recording. Save the m
 
 The maps estimate screen positions from the normalized iris coordinates. They do not change the live stream, estimate a 3D eye origin or calibrate the camera lens.
 
+Select Open Live Camera to use a personal profile for [live gaze](live-gaze.md). The host checks the selected bytes with the local `verify-map` command before capture. This check does not fit a map or run an evaluation.
+
 ## Requirement: prepare a calibration session
 
 ### Scenario: select or record one session

@@ -29,7 +29,8 @@ struct Overview: View {
                         .coverage, value: coverage,
                         note: workspace.report.map { "Report from " + $0.day } ?? "Open a local report")
                     card(
-                        .live, value: model.isRunning ? "Streaming" : "Stopped",
+                        .live,
+                        value: model.publishing ? "Streaming" : (model.isRunning ? "Tracking locally" : "Stopped"),
                         note: model.cameras.first { $0.id == model.cameraID }?.name ?? "No camera selected")
                 }
                 recent

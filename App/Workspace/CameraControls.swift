@@ -2,7 +2,8 @@ import SwiftUI
 
 struct CameraControls: View {
     @Bindable var model: AppModel
-    let reserved: Bool
+    let workspace: Workspace
+    private var reserved: Bool { workspace.wizard.busy }
     let settings: Bool
 
     private var bypass: some View {
@@ -38,12 +39,13 @@ struct CameraControls: View {
                     }
                     LabeledContent("State", value: model.streamStatus)
                     if reserved { Text("The recording wizard has the camera.") }
-                    Button(model.isRunning ? "Stop" : "Start") {
+                    Button(model.isRunning ? "Stop" : "Start virtual camera") {
                         Task { if model.isRunning { await model.stop() } else { await model.start() } }
                     }
                     .disabled(model.isChanging || reserved || (!model.isRunning && model.cameraID.isEmpty))
                 }
-                bypass
+                LiveGazeView(model: model, workspace: workspace)
+                if model.gaze.run?.publish != false { bypass }
             }
         }
         .formStyle(.grouped)

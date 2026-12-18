@@ -1,0 +1,119 @@
+import CoreMedia
+import Foundation
+import Testing
+
+struct LiveGazeTests {
+    let session = UUID()
+
+    private func profile(instrument: Bool = false) throws -> GazeProfile {
+        let eye = """
+            {"frames":12,"fixations":4,"positions":4,"matrix":[[2,0],[0,3],[0.5,0.5]]}
+            """
+        let json = """
+            {"version":1,"session":"\(session)","camera":"\(CameraModeKey.key("test"))",
+            "day":"2026-12-18","instrument":\(instrument),"settle":0.3,"timingMarginMs":0,
+            "right":\(eye),"left":\(eye),"coverage":{"frames":12,"eligible":4,"positions":4}}
+            """
+        return try JSONDecoder().decode(GazeProfile.self, from: Data(json.utf8))
+    }
+
+    @Test func screenCoordinates() throws {
+        let map = try profile()
+        func mark(_ x: Double) -> IrisMark {
+            let fit = IrisFit(x: x, y: 23.5, radius: 10, quality: 0.8)
+            return IrisMark(IrisReading(state: .visible, fit: fit), geometry: nil, warp: nil)
+        }
+        func sample(_ left: IrisMark, faces: Int = 1, phase: BlinkPhase = .open) -> LiveGazeReading {
+            let eyes = IrisFrame(right: mark(55.5), left: left, phase: phase)
+            return LiveGazeReading(eyes: eyes, profile: map, faces: faces, index: 12, timestamp: 3)
+        }
+        let result = sample(mark(39.5))
+        #expect(result.right.point == CGPoint(x: 0.75, y: 0.125))
+        #expect(result.left.point == CGPoint(x: 0.25, y: 0.125))
+        #expect(result.paired == CGPoint(x: 0.5, y: 0.125))
+        #expect(result.current(at: 3.25))
+        #expect(!result.current(at: 3.251))
+        #expect(!result.current(at: 2.99))
+        #expect(sample(mark(80)).state == "Off screen")
+        let weak = sample(IrisMark(IrisReading(state: .weak), geometry: nil, warp: nil))
+        #expect(weak.paired == nil && weak.right.point != nil)
+        for invalid in [sample(mark(40), faces: 0), sample(mark(40), faces: 2), sample(mark(40), phase: .closed)] {
+            #expect(invalid.paired == nil && invalid.right.point == nil && invalid.left.point == nil)
+        }
+    }
+
+    private func plan(instrument: Bool = false, synthetic: Bool = false) throws -> LiveGazePlan {
+        let plane = StoredPlane(
+            width: 1280, height: 720, bytesPerRow: 1280, offset: 0, storedLength: 921600, rawLength: 921600)
+        let first = StoredFrame(
+            index: 0, presentationValue: 0, presentationTimescale: 30, hostSeconds: 0,
+            pixelFormat: VirtualCamera.pixelFormat, planes: [plane], sha256: "", attachments: [:], effects: [:])
+        let format = ActiveCameraFormat(
+            index: 4, subtype: first.pixelFormat, minimumSeconds: 1 / 30, maximumSeconds: 1 / 30,
+            backend: "AVFoundation")
+        let context = RecordingContext(
+            selector: "test", configuration: "test", hostClock: true,
+            started: "2026-12-18", seconds: 1, synthetic: synthetic, activeFormat: format)
+        let metadata = CameraMetadata(context, session: session, first: first, quality: RecordingQuality(), count: 1)
+        let display = TargetSession(
+            sessionID: session, displayName: "Test", widthPoints: 800, heightPoints: 500,
+            topInsetPoints: 25, widthPixels: 1600, heightPixels: 1000, widthMillimeters: 300, heightMillimeters: 200,
+            symbolPoints: 18, captureTimestampsOnHostClock: true)
+        return try LiveGazePlan(profile: profile(instrument: instrument), metadata: metadata, display: display)
+    }
+
+    @Test func generatedFrames() async throws {
+        #expect(throws: LocalFailure.self) { try plan(instrument: true) }
+        #expect(throws: LocalFailure.self) { try plan(synthetic: true) }
+        let setup = try plan()
+        #expect(setup.mode.index == 4)
+        let input = LiveGazeInput()
+        let buffer = try LocalBuffers(size: .hd).take()
+        try SyntheticSource.paint(buffer, token: 1)
+        func send(_ i: Int64) throws {
+            input.receive(
+                try LocalBuffers.sample(
+                    buffer, at: CMTime(value: i, timescale: 30), duration: VirtualCamera.frameDuration))
+        }
+        for index in 0...9 { try send(Int64(index)) }
+        let latest = try #require(input.take())
+        #expect(latest.index == 9 && latest.reset)
+        #expect(input.take() == nil)
+        var detector = LiveGazeDetector()
+        let reading = try await detector.measure(latest, plan: setup)
+        #expect(reading.faces == 0 && reading.paired == nil)
+        try send(10)
+        #expect(input.take()?.reset == false)
+        input.drop()
+        try send(11)
+        #expect(input.take()?.reset == true)
+        try send(15)
+        #expect(input.take()?.reset == true)
+        input.fail("Stopped")
+        #expect(input.error == "Stopped")
+    }
+
+    @MainActor @Test func restart() async throws {
+        let monitor = LiveGazeMonitor()
+        let setup = try plan()
+        let first = LiveGazeRun(plan: setup, publish: false)
+        monitor.begin(first)
+        await monitor.end()
+        let second = LiveGazeRun(plan: setup, publish: true)
+        monitor.begin(second)
+        let buffer = try LocalBuffers(size: .hd).take()
+        try SyntheticSource.paint(buffer, token: 2)
+        let sample = try LocalBuffers.sample(buffer, at: .zero, duration: VirtualCamera.frameDuration)
+        first.input.receive(sample)
+        second.input.receive(sample)
+        let deadline = ContinuousClock.now + .seconds(5)
+        while monitor.processed == 0 && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(monitor.processed == 1)
+        #expect(monitor.paired == 0)
+        #expect(monitor.reading == nil)
+        await monitor.end()
+        #expect(monitor.run == nil)
+    }
+}

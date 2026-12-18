@@ -97,20 +97,30 @@ private actor CameraStream {
     private var passthrough: Passthrough?
     private var capture: CameraCapture?
 
-    func start(cameraID: String, bypass: BypassSwitch) throws -> Timings {
-        let passthrough = try passthrough ?? Passthrough(sink: sink, bypass: bypass)
-        self.passthrough = passthrough
-        let capture = CameraCapture { passthrough.processCapture($0, newerQueued: $1) }
+    func start(cameraID: String, bypass: BypassSwitch, gaze: LiveGazeRun?) throws -> Timings? {
+        let mode = gaze?.plan.mode ?? CaptureMode()
+        let publish = gaze?.publish ?? true
+        let pipeline = try publish ? Passthrough(sink: sink, bypass: bypass, size: mode.size) : nil
+        passthrough = pipeline
+        let capture = CameraCapture(
+            onFrame: { sample, newer in
+                pipeline?.processCapture(sample, newerQueued: newer)
+                gaze?.input.receive(sample)
+            }, onDrop: gaze.map { session in { @Sendable _ in session.input.drop() } })
         capture.onEffects = { effects in
             bypass.set(.centerStage, effects["centerStage"] == true)
+            if let gaze, !effects.isEmpty, effects != gaze.plan.camera.effects {
+                gaze.input.fail("Camera effects changed. Restore the calibrated settings.")
+            }
         }
-        capture.onDrain = { passthrough.advanceEpoch() }
-        passthrough.advanceEpoch()
+        capture.onDrain = { pipeline?.advanceEpoch() }
+        pipeline?.advanceEpoch()
         do {
-            try sink.start()
-            try capture.start(cameraID: cameraID)
+            if publish { try sink.start() }
+            try capture.start(cameraID: cameraID, mode: mode)
             self.capture = capture
-            return passthrough.timings
+            try gaze?.plan.check(capture)
+            return pipeline?.timings
         } catch {
             stop()
             throw error
@@ -119,7 +129,7 @@ private actor CameraStream {
 
     func snapshot() -> (CaptureMonitor.Status, [String: Bool])? {
         guard let capture else { return nil }
-        guard !sink.stalled else {
+        guard passthrough == nil || !sink.stalled else {
             let cause = "The camera extension stopped reading frames. Start the stream again, or open Eyelevel again."
             return (.failed(cause), capture.observedEffects)
         }
@@ -130,6 +140,7 @@ private actor CameraStream {
         capture?.stop()
         capture = nil
         sink.stop()
+        passthrough = nil
     }
 }
 
@@ -140,6 +151,8 @@ final class AppModel {
     var streamStatus = "Stopped"
     var cameras: [CameraChoice] = []
     var cameraID = ""
+    let gaze = LiveGazeMonitor()
+    var publishing: Bool { isRunning && (gaze.run?.publish ?? true) }
     var isRunning = false
     var summary = TimingSummary()
     /// Bypass: the host publishes the source frame without correction.
@@ -172,40 +185,89 @@ final class AppModel {
     func activate() { activator.activate() }
     func deactivate() { activator.deactivate() }
 
-    func start() async {
+    @ObservationIgnored private var gazeStart: Task<Void, Never>?
+
+    func startGaze(_ calibration: GazeCalibration, fit: LibrarySession, publish: Bool) {
+        guard gazeStart == nil, !isRunning, !isChanging else { return }
+        gazeStart = Task {
+            defer { gazeStart = nil }
+            await start(calibration: calibration, fit: fit, publish: publish)
+        }
+    }
+
+    var startingGaze: Bool { isChanging && gazeStart != nil }
+
+    func closeGaze() {
+        gazeStart?.cancel()
+        if gaze.run != nil { Task { await stop() } }
+    }
+
+    func start(calibration: GazeCalibration? = nil, fit: LibrarySession? = nil, publish: Bool = true) async {
         guard !isChanging, !isRunning else { return }
         isChanging = true
         defer {
             isChanging = false
             if !isRunning { refreshCameras() }
         }
-        streamStatus = "Starting"
-        guard await AVCaptureDevice.requestAccess(for: .video) else {
-            streamStatus = "No camera permission"
-            return
-        }
         do {
-            timings = try await stream.start(cameraID: cameraID, bypass: bypass)
+            var tracking: LiveGazeRun?
+            if let calibration {
+                streamStatus = "Checking calibration"
+                guard let fit, fit.camera == CameraModeKey.key(cameraID) else {
+                    throw LocalFailure("Select the camera used for calibration.")
+                }
+                let plan = try await calibration.livePlan(fit: fit)
+                let run = LiveGazeRun(plan: plan, publish: publish)
+                guard run.displayMatches else {
+                    throw LocalFailure("Restore the calibrated primary display and resolution.")
+                }
+                tracking = run
+            }
+            try Task.checkCancellation()
+            streamStatus = "Starting"
+            guard await AVCaptureDevice.requestAccess(for: .video) else { throw LocalFailure("No camera permission") }
+            try Task.checkCancellation()
+            timings = try await stream.start(cameraID: cameraID, bypass: bypass, gaze: tracking)
+            if Task.isCancelled {
+                await stream.stop()
+                throw CancellationError()
+            }
+            summary = TimingSummary()
+            if let tracking { gaze.begin(tracking) }
             isRunning = true
             streamStatus = "Waiting for frames"
-            // Keep supervision active even when the window is closed.
-            supervisor = Task { [weak self, stream] in
-                while !Task.isCancelled, let (status, effects) = await stream.snapshot() {
-                    guard !Task.isCancelled, let self else { return }
-                    self.effects = effects
-                    switch status {
-                    case .waiting: self.streamStatus = "Waiting for frames"
-                    case .running: self.streamStatus = "Running"
-                    case .interrupted: self.streamStatus = "Interrupted"
-                    case .failed(let reason):
-                        await self.stop(reason: reason)
-                        return
-                    }
-                    try? await Task.sleep(for: .seconds(1))
-                }
-            }
+            supervise()
+        } catch is CancellationError {
+            streamStatus = "Stopped"
         } catch {
             streamStatus = error.localizedDescription
+        }
+    }
+
+    private func supervise() {
+        supervisor = Task { [weak self, stream] in
+            while !Task.isCancelled, let (status, effects) = await stream.snapshot() {
+                guard !Task.isCancelled, let self else { return }
+                self.effects = effects
+                if let reason = self.gaze.check() {
+                    await self.stop(reason: reason)
+                    return
+                }
+                switch status {
+                case .waiting: self.streamStatus = "Waiting for frames"
+                case .running: self.streamStatus = self.publishing ? "Running" : "Tracking locally"
+                case .interrupted:
+                    if self.gaze.run != nil {
+                        await self.stop(reason: "Camera interrupted. Restart gaze tracking.")
+                        return
+                    }
+                    self.streamStatus = "Interrupted"
+                case .failed(let reason):
+                    await self.stop(reason: reason)
+                    return
+                }
+                try? await Task.sleep(for: .milliseconds(self.gaze.run == nil ? 1000 : 100))
+            }
         }
     }
 
@@ -216,6 +278,8 @@ final class AppModel {
         supervisor = nil
         streamStatus = "Stopping"
         await stream.stop()
+        await gaze.end()
+        if timings == nil { summary = TimingSummary() }
         effects = [:]
         isRunning = false
         isChanging = false

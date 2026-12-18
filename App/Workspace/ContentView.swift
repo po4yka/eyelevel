@@ -46,7 +46,9 @@ struct ContentView: View {
                 workspace.library.refresh(root)
             }
         }
+        .onDisappear { model.closeGaze() }
         .task {
+            if CommandLine.arguments.contains("--live-gaze") { workspace.destination = .live }
             if let flag = CommandLine.arguments.firstIndex(of: "--accuracy-report"),
                 let path = CommandLine.arguments.dropFirst(flag + 1).first, !path.hasPrefix("-")
             {
@@ -79,7 +81,7 @@ struct ContentView: View {
         } label: {
             HStack {
                 Circle().fill(model.isRunning ? Color.green : Color.secondary).frame(width: 8, height: 8)
-                Text(model.isRunning ? "Stream on" : "Stream off")
+                Text(model.publishing ? "Stream on" : (model.isRunning ? "Tracking locally" : "Stream off"))
                 Spacer()
                 if model.isBypassed { Image(systemName: "arrow.turn.up.right").accessibilityLabel("Bypass on") }
             }.contentShape(Rectangle()).padding()
@@ -89,8 +91,8 @@ struct ContentView: View {
     @ToolbarContentBuilder private var controls: some ToolbarContent {
         if model.isRunning {
             ToolbarItem {
-                Button("Stop stream", systemImage: "stop.circle") { Task { await model.stop() } }
-                    .disabled(model.isChanging).help("Stop stream")
+                Button("Stop camera", systemImage: "stop.circle") { Task { await model.stop() } }
+                    .disabled(model.isChanging).help("Stop camera")
             }
         }
         ToolbarItem {
@@ -106,7 +108,7 @@ struct ContentView: View {
     @ViewBuilder private var detail: some View {
         switch workspace.destination {
         case .live, .settings:
-            CameraControls(model: model, reserved: workspace.wizard.busy, settings: workspace.destination == .settings)
+            CameraControls(model: model, workspace: workspace, settings: workspace.destination == .settings)
         case .overview: Overview(model: model, workspace: workspace)
         case .record: WizardView(workspace: workspace, model: model, wizard: workspace.wizard)
         case .sessions: LibraryView(workspace: workspace, library: workspace.library, model: model)

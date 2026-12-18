@@ -10,6 +10,8 @@ A call client selects the camera "Eyelevel" and receives the video that the host
 
 The [gaze calibration wizard](gaze-calibration.md) runs iris export on stored frames without a camera client or an active extension.
 
+[Live gaze](live-gaze.md) can use the same capture as video publication. Local tracking starts no extension stream. The video path never waits for a gaze estimate.
+
 ## Invariants
 
 - The [target timing check](recorder.md#scenario-check-the-display-without-a-camera) opens only a display window. It does not start the virtual camera.

@@ -170,3 +170,6 @@ Training/eyelevel_data/gaze_profile.py docs/specs/gaze-calibration.md
 Training/eyelevel_data/direction_eval.py docs/specs/gaze-calibration.md
 Training/eyelevel_data/tracker_eval.py docs/specs/gaze-calibration.md
 Training/tests/test_tracker_eval.py docs/specs/gaze-calibration.md
+App/Workspace/LiveGaze docs/specs/live-gaze.md
+App/Workspace/CameraControls.swift docs/specs/live-gaze.md
+Tests/RecorderTests/LiveGazeTests.swift docs/specs/live-gaze.md

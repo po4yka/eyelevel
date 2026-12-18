@@ -1,5 +1,6 @@
 """Read local metadata without following paths outside the data root."""
 
+import hashlib
 import json
 import math
 import os
@@ -39,11 +40,13 @@ def _unique(pairs: list[tuple[str, Any]]) -> Record:
     return result
 
 
-def document(path: Path, limit: int = 1 << 20) -> Any:
+def document(path: Path, limit: int = 1 << 20, *, expected_hash: str | None = None) -> Any:
     with path.open("rb") as src:
         raw = src.read(limit + 1)
     if len(raw) > limit:
         raise ValueError("metadata too large")
+    if expected_hash is not None and hashlib.sha256(raw).hexdigest() != expected_hash:
+        raise ValueError("selected profile changed")
     return json.loads(raw, object_pairs_hook=_unique)
 
 

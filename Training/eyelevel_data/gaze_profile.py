@@ -101,7 +101,7 @@ def matrix(data: Record) -> Array:
 def load(
     path: Path, fit: Source, args: argparse.Namespace, layout: list[tuple]
 ) -> tuple[Models, Record]:
-    profile = document(local(path))
+    profile = document(local(path), expected_hash=getattr(args, "expected_hash", None))
     if not isinstance(profile, dict) or profile.pop("sha256", None) != digest(profile):
         raise ValueError("damaged gaze profile")
     if any(profile.get(k) != v for k, v in binding(fit, args).items()):

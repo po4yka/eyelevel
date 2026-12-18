@@ -90,10 +90,25 @@ struct IrisFrame: Encodable, Sendable {
 }
 
 struct PlayerIris {
+    struct Timing {
+        let index: Int
+        let time: Double
+        let reset: Bool
+    }
+
     private var tracking = IrisTracking(input: .vision)
 
     mutating func process(_ image: CGImage, eyes: [[CGPoint]], index: Int, timeline: PlayerTimeline) -> IrisFrame {
-        let lens = timeline.calibratedCamera ?? NormalizationCamera.estimate(width: image.width, height: image.height)
+        process(
+            image, eyes: eyes,
+            timing: Timing(index: index, time: timeline.elapsed(index), reset: timeline.gaps.contains(index)),
+            camera: timeline.calibratedCamera)
+    }
+
+    mutating func process(
+        _ image: CGImage, eyes: [[CGPoint]], timing: Timing, camera: NormalizationCamera?
+    ) -> IrisFrame {
+        let lens = camera ?? NormalizationCamera.estimate(width: image.width, height: image.height)
         var warp: Normalization?
         var right: IrisGeometry?
         var left: IrisGeometry?
@@ -113,7 +128,7 @@ struct PlayerIris {
         }
         let pair = tracking.update(
             right: right?.patch(image), left: left?.patch(image),
-            index: index, time: timeline.elapsed(index), reset: timeline.gaps.contains(index))
+            index: timing.index, time: timing.time, reset: timing.reset)
         return IrisFrame(
             right: IrisMark(pair.right, geometry: right, warp: warp),
             left: IrisMark(pair.left, geometry: left, warp: warp), phase: pair.phase)

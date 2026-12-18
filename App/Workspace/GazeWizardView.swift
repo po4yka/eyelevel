@@ -99,6 +99,12 @@ struct GazeWizardView: View {
             Text("Eligible frames · \(saved.info.coverage.frames) across \(saved.info.coverage.eligible) fixations")
             counts("Right eye", saved.info.right)
             counts("Left eye", saved.info.left)
+            if !saved.info.instrument {
+                Button("Open Live Camera") {
+                    model.presented = false
+                    workspace.destination = .live
+                }.disabled(model.busy)
+            }
             Button("Show profile in Finder") { NSWorkspace.shared.activateFileViewerSelecting([saved.url]) }
         }
     }

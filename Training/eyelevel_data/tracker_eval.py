@@ -15,6 +15,12 @@ from .tracking import with_tracking
 
 
 def dispatch(args: argparse.Namespace) -> Record:
+    if args.command == "verify-map":
+        source = check_session(args.fit)
+        gaze_profile.validate_fit(source, False)
+        gaze_profile.timing(args)
+        gaze_profile.load(args.profile, source, args, [])
+        return {"verified": True}
     if args.command == "calibrate":
         return gaze_profile.create(check_session(args.fit), args)
     if args.command == "gaze":
@@ -52,9 +58,14 @@ def main() -> None:
     anchors.add_argument("catalog", type=Path)
     direction = commands.add_parser("gaze", help="Fit once and score independent days")
     fit = commands.add_parser("calibrate", help="Save fixed gaze maps for both eyes")
+    verify = commands.add_parser("verify-map", help="Verify a personal map before live use")
+    verify.add_argument("--profile", required=True, type=Path)
+    verify.add_argument("--expected-hash", required=True)
+    verify.set_defaults(instrument=False)
     for command in (direction, fit):
-        command.add_argument("fit", type=Path)
         command.add_argument("--instrument", action="store_true", help="Fit on fine evaluator data")
+    for command in (direction, fit, verify):
+        command.add_argument("fit", type=Path)
         command.add_argument("--settle", type=float, default=0.3)
         command.add_argument("--timing-margin-ms", type=float, default=0)
     direction.add_argument("held", type=Path, nargs="+")

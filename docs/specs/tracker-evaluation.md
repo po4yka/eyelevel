@@ -4,7 +4,7 @@
 
 Measure [eye tracking](tracking.md) and [iris detection](irises.md) against manual observations. Measure screen gaze on recordings that the fitting step never uses. Keep these two experiments separate. A small difference between prediction and measurement can hide an error in both.
 
-The [gaze calibration wizard](gaze-calibration.md) can save a fixed map before the evaluation day. Use the gaze command with `--profile` to reuse it.
+The [gaze calibration wizard](gaze-calibration.md) can save a fixed map before the evaluation day. Use the gaze command with `--profile` to reuse it. The `verify-map` command checks a personal profile for [live gaze](live-gaze.md). It reads no evaluation sessions and reports no accuracy.
 
 ## Invariants
 

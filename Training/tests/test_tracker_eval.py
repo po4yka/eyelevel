@@ -282,6 +282,21 @@ def test_profile_cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         "sys.argv", ["tracker_eval", "calibrate", str(train), "--output", str(profile)]
     )
     tracker_eval.main()
+    verify = [
+        "tracker_eval",
+        "verify-map",
+        str(train),
+        "--profile",
+        str(profile),
+        "--expected-hash",
+    ]
+    digest = hashlib.sha256(profile.read_bytes()).hexdigest()
+    monkeypatch.setattr("sys.argv", [*verify, digest])
+    tracker_eval.main()
+    for options in (["0" * 64], [digest, "--settle", "0.4"]):
+        monkeypatch.setattr("sys.argv", [*verify, *options])
+        with pytest.raises(SystemExit, match="1"):
+            tracker_eval.main()
     for name, geometry in (
         ("pixels", []),
         ("degrees", ["--geometry-mm", "400", "200", "500", "0", "0", "64"]),

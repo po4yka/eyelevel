@@ -13,13 +13,15 @@ Give the operator one place to prepare a single-camera session, review local rep
 
 ## Non-goals
 
-Only the [gaze calibration wizard](gaze-calibration.md) runs the local Python evaluator after the operator selects the tool directory and starts the calculation. The window does not confirm gaze correction. The [recording wizard](recording-wizard.md) checks the selected collection for split conflicts.
+The [gaze calibration wizard](gaze-calibration.md) runs the local Python evaluator for calibration, evaluation and the profile check before live tracking. The operator selects the tool directory and starts each operation. The window does not confirm gaze correction. The [recording wizard](recording-wizard.md) checks the selected collection for split conflicts.
 
 ## Requirement: navigate by mouse and keyboard
 
 #### Scenario: switch sections
 
 Start the host without arguments. Overview opens first. Use Navigate or Command–1 through Command–9 for Overview, Live Camera, Record, Sessions, Coverage, Player, Detectors, Accuracy and Settings. Hide the sidebar and repeat the shortcuts. Toggle the stream inspector from the toolbar. Change the window size and check that each form scrolls. Check the stream status and bypass switch after a section change. Tests: manual window check and `WorkspaceTests.navigationOrder`.
+
+Open Live Camera with Command–2 or `--live-gaze`. Check that capture stays off. Start [live gaze](live-gaze.md) locally and check the sidebar status in another section. Stop the camera from the toolbar. Use the manual window check for this scenario.
 
 #### Scenario: inspect a recording
 
