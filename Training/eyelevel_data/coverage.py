@@ -69,12 +69,9 @@ def distribution(item: Scan, geometry: Geometry | None) -> list[Record]:
 def summaries(scans: list[Scan], geometry: Geometry | None) -> list[Record]:
     if geometry and len({setup(s.source)["setup"] for s in scans if not s.exclusions}) > 1:
         raise ValueError("use one setup for measured geometry")
-    if geometry and any(
-        (s.source.metadata or {}).get("distanceMM", geometry.distance) != geometry.distance
-        for s in scans
-        if not s.exclusions
-    ):
-        raise ValueError("geometry differs from recorded distance")
+    for item in scans:
+        if geometry and not item.exclusions:
+            geometry.check_distance(item.source.metadata)
     return [
         {**item.summary(), "fixation_positions": distribution(item, geometry)} for item in scans
     ]

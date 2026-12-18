@@ -244,6 +244,7 @@ private final class FixationController: NSObject, NSApplicationDelegate {
     }
 
     private func requestEnd() {
+        interval.stop(at: hostSeconds())
         if !session.isFinished { stoppedEarly = true }
         closing = true
         guard gate.pending == nil, warming == nil else { return }
@@ -251,6 +252,7 @@ private final class FixationController: NSObject, NSApplicationDelegate {
     }
 
     private func end(failure: String? = nil) -> Never {
+        interval.stop(at: hostSeconds())
         let reason = failure ?? (displayMatches ? nil : "The fixation display changed.")
         if run == nil { window.orderOut(nil) }
         do {

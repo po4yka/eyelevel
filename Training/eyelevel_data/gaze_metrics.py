@@ -27,6 +27,10 @@ class Geometry:
         if not np.isfinite(values).all() or min(values[:4]) <= 0:
             raise ValueError("invalid screen or eye geometry")
 
+    def check_distance(self, metadata: Record | None) -> None:
+        if (metadata or {}).get("distanceMM", self.distance) != self.distance:
+            raise ValueError("geometry differs from recorded distance")
+
     def rays(self, points: Array, side: int) -> Array:
         # Screen coordinates increase right and down from the viewer's perspective.
         origin = [self.x + (0.5 - side) * self.ipd, self.y]

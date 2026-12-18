@@ -45,7 +45,6 @@ enum GuidedCatalog {
         else { throw RecorderError.file("Cannot catalog this recording. Check the date, capture and target log.") }
         let session = stream.deletingLastPathComponent()
         let folder = session.deletingLastPathComponent()
-        try check(folder.deletingLastPathComponent(), day: day, split: scenario.split)
         let entry = Entry(
             path: session.lastPathComponent + "/" + stream.lastPathComponent,
             day: day, split: scenario.split, intent: scenario.name.rawValue, fps: 30,
@@ -54,11 +53,24 @@ enum GuidedCatalog {
     }
 
     static func write(_ entry: Entry, folder: URL) throws {
+        // Python takes the same lock on the gaze directory before publishing a catalog.
+        let root = folder.deletingLastPathComponent()
+        let fd = open(root.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard fd >= 0 else { throw RecorderError.file("Cannot open the catalog directory.") }
+        defer { close(fd) }
+        guard flock(fd, LOCK_EX) == 0 else { throw RecorderError.file("Cannot lock the catalog directory.") }
+        try check(root, day: entry.day, split: entry.split)
         let encoder = JSONEncoder()
         encoder.keyEncodingStrategy = .convertToSnakeCase
         let data = try encoder.encode([entry])
         let url = folder.appendingPathComponent("catalog.json")
-        try data.write(to: url, options: .withoutOverwriting)
-        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        let temporary = folder.appendingPathComponent(".catalog-\(UUID().uuidString)")
+        let file = try createRecordingFile(temporary)
+        defer { try? FileManager.default.removeItem(at: temporary) }
+        try file.write(contentsOf: data)
+        try closeRecordingFile(file)
+        guard renamex_np(temporary.path, url.path, UInt32(RENAME_EXCL)) == 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
     }
 }

@@ -72,8 +72,10 @@ extension ReportBook {
 
     private mutating func summary(_ stats: GazeDistribution, areas: [GazeArea], detail: String) {
         let rows = stats.rows.enumerated().map { i, row in
-            [
-                Self.name(i, areas), Self.number(row.seconds), stats.total > 0 ? Self.number(row.share * 100) : "",
+            let name = Self.name(i, areas)
+            guard stats.total > 0 else { return [name, "", "", "", "", "", ""] }
+            return [
+                name, Self.number(row.seconds), Self.number(row.share * 100),
                 String(row.visits), Self.number(row.first), String(row.fixations), Self.number(row.fixedSeconds),
             ]
         }
@@ -138,7 +140,8 @@ extension ReportBook {
                     [
                         String(i + 1), Self.number(Double(i) * width), Self.number(Double(i + 1) * width),
                         Self.number(bin.observed),
-                        Self.number(bin.seconds[area]), Self.number(bin.share(area).map { $0 * 100 }),
+                        Self.number(bin.observed > 0 ? bin.seconds[area] : nil),
+                        Self.number(bin.share(area).map { $0 * 100 }),
                     ]
                 })
         }

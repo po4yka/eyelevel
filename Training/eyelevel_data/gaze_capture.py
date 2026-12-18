@@ -1,5 +1,6 @@
 """Make one private, independently verifiable catalog per recording attempt."""
 
+import fcntl
 import hashlib
 import json
 import os
@@ -193,10 +194,26 @@ def record(split: str, camera: str | None, mode: str, plan: Plan) -> Path:
     }
     if plan.scenario:
         entry["intent"] = plan.scenario["name"]
+    return publish(folder, day, entry)
+
+
+def publish(folder: Path, day: date, entry: Record) -> Path:
     catalog = child(folder, "catalog.json")
-    with catalog.open("x") as output:
-        os.fchmod(output.fileno(), 0o600)
-        json.dump([entry], output)
+    base = folder.parent
+    # GuidedCatalog locks the same directory. No lock is held during capture.
+    descriptor = os.open(base, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        fcntl.flock(descriptor, fcntl.LOCK_EX)
+        check_day(base, day, entry["split"])
+        if day != date.today() or entry["day"] != day.isoformat():
+            raise ValueError("session crossed midnight, repeat on one local day")
+        with tempfile.NamedTemporaryFile(dir=folder, mode="w") as output:
+            json.dump([entry], output)
+            output.flush()
+            os.fsync(output.fileno())
+            os.link(output.name, catalog)
+    finally:
+        os.close(descriptor)
     return catalog
 
 
@@ -218,6 +235,9 @@ def check_session(path: Path) -> Source:
     source = dataset.sources[0]
     if source.dropped:
         raise ValueError(f"capture dropped {source.dropped} frames, repeat this session")
+    metadata = source.metadata or {}
+    if metadata.get("gaps") or metadata.get("changes"):
+        raise ValueError("capture time gap or mode change, repeat this session")
     if not source.targets or not source.targets.display["captureTimestampsOnHostClock"]:
         raise ValueError("expected fixation events on the camera clock")
     return source

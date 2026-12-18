@@ -161,19 +161,22 @@ struct SessionDetail {
         return (nil, nil)
     }
 
-    func verify() throws -> String {
+    func verify() throws -> (detail: Self, message: String) {
         let current = try Self.load(folder)
         guard current.stream == stream, current.metadata.sessionID == metadata.sessionID else {
             throw RecorderError.file("Session changed. Refresh the library.")
         }
-        let result = try FrameStreamReader(directory: stream).verify { _, _ in try Task.checkCancellation() }
-        if let report = current.report, report.frames != result.frames || report.duration != result.quality.span {
-            throw RecorderError.file("Recording report differs from the stream")
+        if let issue = current.issue { throw RecorderError.file(issue) }
+        let result: FrameStreamReader.Report
+        if let report = current.report {
+            result = try report.check(stream)
+        } else {
+            result = try FrameStreamReader(directory: stream).verify { _, _ in try Task.checkCancellation() }
         }
         guard result.usable, result.metadata?.sessionID == metadata.sessionID else {
             throw RecorderError.file("Capture failed verification.")
         }
-        return "Verified \(result.frames) frames. " + result.captureReport
+        return (current, "Verified \(result.frames) frames. " + result.captureReport)
     }
 
     private struct Entry: Decodable {

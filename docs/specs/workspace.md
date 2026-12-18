@@ -51,7 +51,7 @@ Choose a scenario in Record. Select a permitted split, seed and number of rounds
 
 #### Scenario: inspect session history
 
-Use Open report to select a full [coverage report](coverage.md) from the output option. Compare the counts, date and sessions with the file. Prepare the next scenario from Overview or Coverage. Keep the previous report if the new file is invalid. Tests: `WorkspaceTests.coverageImport` and manual report check. Sessions opens the [local library](session-library.md). Overview shows recent local sessions when a folder is selected. In Coverage, inspect the [condition map](coverage.md#requirement-inspect-coverage-in-the-main-window). The window marks the snapshot as stale when the recorder finishes. Import a new report to update it.
+Use Open report to select a full [coverage report](coverage.md) from the output option. Compare the counts, date and sessions with the file. Prepare the next scenario from Overview or Coverage only when the report permits it today. After a recording or a date change, refresh the report before using the recommendation. The operator can still prepare a manual plan. Test: `WorkspaceTests.coverageImport`. Keep the previous report if the new file is invalid. Tests: `WorkspaceTests.coverageImport` and manual report check. Sessions opens the [local library](session-library.md). Overview shows recent local sessions when a folder is selected. In Coverage, inspect the [condition map](coverage.md#requirement-inspect-coverage-in-the-main-window). The window marks the snapshot as stale when the recorder finishes. Import a new report to update it.
 
 #### Scenario: inspect independent accuracy
 

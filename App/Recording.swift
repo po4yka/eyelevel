@@ -35,6 +35,7 @@ enum Recording {
                 else { throw RecorderError.file("Expected a guided session under data/gaze.") }
                 try GuidedCatalog.check(directory.deletingLastPathComponent(), day: day, split: scenario.split)
             }
+            if all.contains("--camera-profile-sha256") { _ = try LensProfile.read(all) }
             try preflight(directory, request.mode.size, limits.seconds, arguments: all)
         } catch {
             print("FAIL: \(error.localizedDescription)")
@@ -234,7 +235,7 @@ final class RecordingRun: @unchecked Sendable {
 
     /// Stops the capture, closes the stream, and gives the report.
     func stop(failure: String?, targetsSHA256: String) throws -> String {
-        // `stop` returns after the last callback, so the sink has no other user from here.
+        window.stop(at: hostSeconds())
         capture.stop()
         context.screen = try screen?.finish()
         context.audio = try audio?.finish()

@@ -26,6 +26,26 @@ struct LibraryTests {
         #expect(filter.apply(rows).isEmpty)
     }
 
+    @Test func conflictingPublication() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let folders = ["train", "evaluator"].map { root.appendingPathComponent($0) }
+        for folder in folders {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try GuidedCatalog.check(root, day: GuidedCatalog.today, split: folder.lastPathComponent)
+        }
+        func publish(_ folder: URL) throws {
+            let entry = GuidedCatalog.Entry(
+                path: "session/cam", day: GuidedCatalog.today,
+                split: folder.lastPathComponent, intent: "pilot", fps: 30, cameraKey: "test",
+                mode: "hd", plannedTargets: 9)
+            try GuidedCatalog.write(entry, folder: folder)
+        }
+        try publish(folders[0])
+        #expect(throws: RecorderError.self) { try publish(folders[1]) }
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folders[1].path).isEmpty)
+    }
+
     @Test func folderBoundary() throws {
         let temp = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
             .appendingPathComponent(UUID().uuidString)
@@ -41,7 +61,7 @@ struct LibraryTests {
         let folder = base.appendingPathComponent("escape")
         try manager.createDirectory(at: folder, withIntermediateDirectories: false)
         let entry = GuidedCatalog.Entry(
-            path: "../outside", day: "2026-12-17", split: "train", intent: "pilot",
+            path: "../outside", day: GuidedCatalog.today, split: "train", intent: "pilot",
             fps: 30, cameraKey: "test", mode: "hd", plannedTargets: 9)
         try GuidedCatalog.write(entry, folder: folder)
         #expect(throws: RecorderError.self) { try SessionDetail.load(folder) }

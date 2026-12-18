@@ -1,14 +1,14 @@
 import Foundation
 
 /// A snapshot of the capture and the exact visits in one guided plan.
-struct RecordingReport: Codable {
+struct RecordingReport: Codable, Equatable {
     enum Outcome: String, Codable {
         case correct, completed, wrong, timeout, interrupted, ended, missing, tooShort, truncated
 
         var accepted: Bool { self == .correct || self == .completed }
     }
 
-    struct Visit: Codable {
+    struct Visit: Codable, Equatable {
         let sourceIndex: Int
         var outcome: Outcome
         let correctAnswer: Bool
@@ -54,10 +54,29 @@ struct RecordingReport: Codable {
     }
 
     static func verify(_ directory: URL, plan: RecordingScenario, folder: URL) throws -> FrameStreamReader.Report {
+        let (result, report) = try rebuild(directory, plan: plan, folder: folder)
+        let url = folder.appendingPathComponent(filename)
+        try JSONEncoder().encode(result).write(to: url, options: .withoutOverwriting)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        return report
+    }
+
+    func check(_ directory: URL) throws -> FrameStreamReader.Report {
+        let session = directory.deletingLastPathComponent()
+        let folder = stream.contains("/") ? session.deletingLastPathComponent() : session
+        let (snapshot, report) = try Self.rebuild(directory, plan: scenario, folder: folder)
+        guard snapshot == self else { throw RecorderError.file("Recording report differs from the stream.") }
+        return report
+    }
+
+    private static func rebuild(_ directory: URL, plan: RecordingScenario, folder: URL) throws
+        -> (Self, FrameStreamReader.Report)
+    {
         let log = try TargetLog.read(directory: directory.deletingLastPathComponent())
         guard log.session.scenario == plan else { throw RecorderError.file("Recorded plan differs from request.") }
         var scan = VisitScan(plan: plan, events: log.events)
         let report = try FrameStreamReader(directory: directory).verify { entry, _ in
+            try Task.checkCancellation()
             if let frame = entry.frame {
                 scan.observe(Double(frame.presentationValue) / Double(frame.presentationTimescale))
             }
@@ -76,10 +95,7 @@ struct RecordingReport: Codable {
             frames: report.frames, failed: report.failed, dropped: report.dropped, gaps: report.quality.gaps,
             changes: report.quality.changes, longestInterval: report.quality.longest,
             presentationP95MS: FrameStatistics.percentile(delays, 0.95), visits: scan.finish())
-        let url = folder.appendingPathComponent(filename)
-        try JSONEncoder().encode(result).write(to: url, options: .withoutOverwriting)
-        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
-        return report
+        return (result, report)
     }
 
     static func read(_ folder: URL, plan: RecordingScenario, cameraID: String) throws -> Self {

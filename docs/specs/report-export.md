@@ -30,13 +30,17 @@ Select Export gaze map for the current interval, eye, mode and radius. Include v
 
 ### Scenario: compare sessions
 
-In Compare gaze distribution, select Export comparison. Check the selected metric and the difference between B and A, the area layout and each session summary. The time charts show the selected area. Include its interval measurements for all sessions. Exclude individual gaze samples. Test with `ReportExportTests.comparison`.
+In Compare gaze distribution, select Export comparison. Check the selected metric and the difference between B and A, the area layout and each session summary. The time charts show the selected area. Include its interval measurements for all sessions. Exclude individual gaze samples. When the observed time is zero, leave all area measurements empty, including interval dwell. Preserve the observed time and missing sample count. If the operator observed the display but never visited an area, keep the measured zeros. Test with `ReportExportTests.comparison` and `ReportExportTests.unobservedAreas`.
 
 ## Requirement: export the preview
 
 ### Scenario: select pages and file type
 
 Use the page menu or arrows. Save PDF for all pages, PNG for the selected page at twice the preview document resolution, or CSV for data from all pages. In the manual preview check, compare the saved map and charts with the preview. Open the PDF and verify the page count, labels and Unicode text. Cancel the save panel and check that no file appears. Test file types, permissions, replacement and write errors with `ReportExportTests.paginationAndFiles`.
+
+### Scenario: reject a nonlocal destination
+
+Check the destination before the first write and before replacement. Reject a network volume, an unknown volume, an iCloud item, a known cloud storage directory or a symbolic link in the path. Keep the existing file on failure. The application cannot detect custom file synchronization rules. Test with `ReportExportTests.rejectUnsafeDestinations`.
 
 ### Scenario: read numerical data
 

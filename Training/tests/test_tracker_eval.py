@@ -106,7 +106,7 @@ def test_bad_landmarks(change):
 def test_multi_day(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     root = tmp_path / "data"
     train = stream(root, "train", 1)
-    a = stream(root, "evaluator", 2)
+    a = stream(root, "evaluator", 2, distance=500)
     b = stream(root / "other", "evaluator", 3)
     monkeypatch.setattr(gaze, "player", lambda s, host: with_irises(s.read(), rows(s)))
     args = argparse.Namespace(
@@ -128,6 +128,9 @@ def test_multi_day(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     assert result["pooled"]["right"]["jitter_px"]["vertical"]["median"] == pytest.approx(0)
     assert result["sessions"][0]["overall"]["right"]["horizontal_deg"]["median"] > 0
     json.dumps(result, allow_nan=False)
+    args.held = [a, stream(root / "moved", "evaluator", 4, distance=900)]
+    with pytest.raises(ValueError, match="recorded distance"):
+        tracker_eval.dispatch(args)
     args.held = [a, a]
     with pytest.raises(ValueError, match="duplicate"):
         tracker_eval.dispatch(args)
@@ -258,6 +261,14 @@ def test_frozen_profile(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     args.settle = 0.4
     with pytest.raises(ValueError, match="profile does not match"):
         tracker_eval.dispatch(args)
+    args.command = "calibrate"
+    replacement = tracker_eval.dispatch(args)
+    args.command = "gaze"
+    args.expected_hash = hashlib.sha256(args.profile.read_bytes()).hexdigest()
+    args.profile.write_text(json.dumps(replacement))
+    with pytest.raises(ValueError, match="selected profile changed"):
+        tracker_eval.dispatch(args)
+    args.expected_hash = None
     args.settle = 0.3
     profile["right"]["matrix"][0][0] = 12
     args.profile.write_text(json.dumps(profile))
@@ -311,6 +322,8 @@ def test_profile_cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
                 str(held),
                 "--profile",
                 str(profile),
+                "--expected-hash",
+                digest,
                 "--settle",
                 "0.3",
                 "--timing-margin-ms",

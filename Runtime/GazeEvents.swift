@@ -40,6 +40,8 @@ struct GazeEventDetector {
         let right, left: CGPoint
         var point: CGPoint { CGPoint(x: right.x / 2 + left.x / 2, y: right.y / 2 + left.y / 2) }
 
+        var separation: CGPoint { CGPoint(x: right.x - left.x, y: right.y - left.y) }
+
         func distance(from other: Self) -> Double {
             hypot(point.x - other.point.x, point.y - other.point.y)
         }
@@ -55,21 +57,38 @@ struct GazeEventDetector {
         }
     }
 
+    private struct Bounds {
+        var low, high: CGPoint
+        var spread: Double { hypot(high.x - low.x, high.y - low.y) }
+
+        init(_ point: CGPoint) {
+            low = point
+            high = point
+        }
+
+        mutating func include(_ point: CGPoint) {
+            low = CGPoint(x: min(low.x, point.x), y: min(low.y, point.y))
+            high = CGPoint(x: max(high.x, point.x), y: max(high.y, point.y))
+        }
+    }
+
     private struct Segment {
         let start: Sample
         var last: Sample
         var center: CGPoint
-        var low, high: CGPoint
+        var midpoints, right, left, separation: Bounds
         var count = 1
         var peak = 0.0
-        var spread: Double { hypot(high.x - low.x, high.y - low.y) }
+        var spread: Double { midpoints.spread }
 
         init(_ sample: Sample) {
             start = sample
             last = sample
             center = sample.point
-            low = center
-            high = center
+            midpoints = Bounds(center)
+            right = Bounds(sample.right)
+            left = Bounds(sample.left)
+            separation = Bounds(sample.separation)
         }
 
         mutating func add(_ sample: Sample, speed: Double) {
@@ -77,8 +96,10 @@ struct GazeEventDetector {
             let point = sample.point
             center.x += (point.x - center.x) / Double(count)
             center.y += (point.y - center.y) / Double(count)
-            low = CGPoint(x: min(low.x, point.x), y: min(low.y, point.y))
-            high = CGPoint(x: max(high.x, point.x), y: max(high.y, point.y))
+            midpoints.include(point)
+            right.include(sample.right)
+            left.include(sample.left)
+            separation.include(sample.separation)
             last = sample
             peak = max(peak, speed)
         }
@@ -180,7 +201,9 @@ struct GazeEventDetector {
             return Reading(phase: .acquiring)
         }
         window.add(current, speed: speed)
-        guard window.spread <= diagonal * 0.025, current.divergence(from: window.start) <= diagonal * 0.05 else {
+        guard max(window.spread, window.right.spread, window.left.spread) <= diagonal * 0.025,
+            window.separation.spread <= diagonal * 0.05
+        else {
             dwell = Segment(current)
             return Reading(phase: .moving)
         }

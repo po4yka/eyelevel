@@ -22,7 +22,7 @@ These are screen-space estimates. They cannot establish attention, clinical eye 
 
 ### Scenario: hold a position and resume after loss
 
-Check the diagonal of the box around the binocular midpoints and the change in separation of the two eye estimates. Confirm a fixation only after enough observations and elapsed capture time. Extend one event from the first stable sample. Report the mean position and box diagonal in pixels. Opposing movements of the eyes must not produce a fixation from a stationary midpoint. On loss of either eye, a blink, missing head geometry, a capture reset, a long gap or reversed time, discard the candidate and reacquire. Tests include `GazeEventTests.fixationAndLanding`, `GazeEventTests.opposingEyeMotion` and `GazeEventTests.lossAndDiscontinuity`.
+Keep separate bounding boxes for the binocular midpoint, each eye and the vector between the eyes. Check their diagonals over the full candidate interval. Restart the candidate when any limit is exceeded. Confirm a fixation only after enough observations and elapsed capture time. Extend one event from the first stable sample. Report the mean position and box diagonal in pixels. Opposing movements of the eyes must not produce a fixation from a stationary midpoint. On loss of either eye, a blink, missing head geometry, a capture reset, a long gap or reversed time, discard the candidate and reacquire. Tests include `GazeEventTests.fixationAndLanding`, `GazeEventTests.opposingEyeMotion`, `GazeEventTests.alternatingEyeMotion` and `GazeEventTests.lossAndDiscontinuity`.
 
 ## Requirement: distinguish a short shift from noise
 

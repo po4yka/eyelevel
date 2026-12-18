@@ -168,6 +168,23 @@ struct WizardTests {
         #expect(throws: (any Error).self) { try GuidedCatalog.finish(report, stream: stream, scenario: plan, day: day) }
     }
 
+    private func checkForgedVisit(_ item: SessionDetail, file: URL) throws {
+        let snapshot = try #require(item.report)
+        var document = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        var visits = try #require(document["visits"] as? [[String: Any]])
+        visits[0]["outcome"] = "correct"
+        visits[0]["correctAnswer"] = true
+        visits[0]["eligible"] = 1
+        document["visits"] = visits
+        let forged = try JSONSerialization.data(withJSONObject: document)
+        try forged.write(to: file)
+        let edited = try #require(try SessionDetail.load(item.folder).report)
+        #expect(edited.frames == snapshot.frames && edited.duration == snapshot.duration)
+        #expect(edited.correct == 1)
+        #expect(throws: RecorderError.self) { try item.verify() }
+        #expect(try Data(contentsOf: file) == forged)
+    }
+
     private func checkLibrary(folder: URL, stream: URL) throws {
         let root = folder.deletingLastPathComponent().deletingLastPathComponent()
         let other = folder.deletingLastPathComponent().appendingPathComponent("incomplete")
@@ -178,22 +195,25 @@ struct WizardTests {
         let item = try SessionDetail.load(folder)
         #expect(item.stream.path == stream.path)
         try GazeCalibrationTests.profileArguments(item)
-        #expect(try item.verify().contains("Verified 3 frames"))
+        #expect(try item.verify().message.contains("Verified 3 frames"))
         let file = folder.appendingPathComponent(RecordingReport.filename)
         let direct = stream.deletingLastPathComponent().appendingPathComponent(RecordingReport.filename)
         let contents = try String(contentsOf: file, encoding: .utf8)
+        try checkForgedVisit(item, file: file)
         try FileManager.default.removeItem(at: file)
-        #expect(try SessionDetail.load(folder).row.status == .unknown)
+        #expect(try item.verify().detail.row.status == .unknown)
         try contents.replacing("time\\/camera", with: "camera").replacing("time/camera", with: "camera")
             .write(to: direct, atomically: true, encoding: .utf8)
-        #expect(try SessionDetail.load(folder).row.status == .partial)
+        #expect(try item.verify().detail.row.status == .partial)
         try Data("{}".utf8).write(to: file)
         #expect(try SessionDetail.load(folder).row.status == .invalid)
+        #expect(throws: RecorderError.self) { try item.verify() }
+        try FileManager.default.removeItem(at: file)
         let frames = stream.appendingPathComponent(FrameStreamWriter.framesFile)
         try Data([0]).write(to: frames)
         #expect(throws: (any Error).self) { try item.verify() }
         try FileManager.default.removeItem(at: frames)
-        try FileManager.default.createSymbolicLink(at: frames, withDestinationURL: file)
+        try FileManager.default.createSymbolicLink(at: frames, withDestinationURL: direct)
         #expect(throws: RecorderError.self) { try SessionDetail.load(folder) }
     }
 }

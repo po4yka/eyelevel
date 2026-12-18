@@ -63,17 +63,14 @@ final class RecordingWizard {
         problem = nil
         stage = .preview
         requested = false
-        let configuration = setup
+        let selection = setup
         task = Task {
+            var prepared: RecordingSetup?
             do {
-                if configuration.microphone {
-                    guard await AVCaptureDevice.requestAccess(for: .audio), AVCaptureDevice.default(for: .audio) != nil
-                    else {
-                        throw LocalFailure("Allow microphone access and connect the default input.")
-                    }
-                    try Task.checkCancellation()
-                }
-                try await CameraPreview.run(configuration) { frame in
+                let (configuration, settings) = try await selection.preparePreview()
+                try Task.checkCancellation()
+                prepared = configuration
+                try await CameraPreview.run(configuration, settings: settings) { frame in
                     if self.stage == .preview { self.frame = frame }
                 }
             } catch is CancellationError {
@@ -84,8 +81,8 @@ final class RecordingWizard {
             }
             frame = nil
             task = nil
-            if requested {
-                await launch(configuration)
+            if requested, let prepared {
+                await launch(prepared)
             } else {
                 stage = .setup
             }

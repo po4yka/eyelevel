@@ -42,3 +42,7 @@ Open a row to see the session ID, camera settings, lighting, distance, calibrati
 Open video sends the stream to the local player. Verify reads the current files with the [recorder](recorder.md) and checks the session identity. Cancel stops the check between records. Keep a failed check visible during refresh of the current library. A successful check clears the failure. Tests: `WizardTests.sessionHandoff` and manual player and cancellation checks.
 
 Repeat plan uses the recorded plan. Repeat missing uses the original indices of missed steps. Return to camera setup with the matching camera if available. Review the format, lighting and distance. Select calibration data again. Require a new preview and confirmation. Tests: `RecordingReportTests.repeatSelection` and manual wizard handoff.
+
+#### Scenario: check a modified report
+
+`WizardTests.sessionHandoff` changes the outcome and eligible frame count of a visit without changing the stream or its duration. Verify must reject the changed report and any unreadable report. If the report is absent, verify the stream and show the current session without report actions. Refresh the details and library row from the checked files on success.

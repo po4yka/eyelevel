@@ -23,7 +23,7 @@ For a [paired recording](screen-recording.md), use the display at each camera ti
 
 ### Scenario: Clip a path and a fixation
 
-`GazeVideoTests.layers` checks the path, fixation ring, heat, camera pane and coordinate origin. The history starts at the first matched sample of the range or later. Use the same history breaks and sample limit as the player. Apply the [heat map kernel](gaze-maps.md) to this visible history. Normalize to its peak for each frame. Make zero dwell transparent. Do not hold a cursor or a heat map when gaze is missing.
+`GazeVideoTests.layers` checks the path, fixation ring, heat, camera pane and coordinate origin. The history starts at the first matched sample of the range or later. `PlayerGazeTests.delayedFirstMatch` checks this rule when the first frames of the selection have no match. Use the same history breaks and sample limit as the player. Apply the [heat map kernel](gaze-maps.md) to this visible history. Normalize to its peak for each frame. Make zero dwell transparent. Do not hold a cursor or a heat map when gaze is missing.
 
 ### Scenario: Check a paired composition
 

@@ -40,3 +40,11 @@ The initial heuristics require one face, two measurable eye regions with usable 
 #### Scenario: cancel or start
 
 Manual camera test with explicit permission: leave Record or select Stop preview. Check that capture stops and no session appears. Repeat and select Review recording. Check the split, time limit and destination. Cancel returns to preview. Only Start recording authorizes the separate recorder process. Keep the camera reserved until the child exits. Press Escape in the target window to finish early. Inspect the [automatic report](recording-report.md). Review the video or prepare a repeat. Use [coverage](coverage.md) to check the full collection. Test of the storage path without a camera: `WizardTests.sessionHandoff`. The [session library](session-library.md) refreshes after the recorder exits.
+
+#### Scenario: change the file after preview
+
+`CameraProfileTests.cameraModeBinding` replaces the selected lens profile with a different valid profile for the same camera. Keep the SHA-256 digest of the bytes used in preview. Check it before creating the session folder. Pass it to the recording process with `--camera-profile-sha256`. Check it before camera access and again on the bytes that the recorder uses. Require a new preview on a mismatch.
+
+### Scenario: Another recorder publishes a conflicting split
+
+Apply the [catalog publication rule](fixations.md#requirement-check-catalog-publication-and-capture-quality) after capture. In `LibraryTests.conflictingPublication`, both requests pass the initial day check. The second publication fails without leaving a partial catalog.

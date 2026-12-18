@@ -72,6 +72,7 @@ def main() -> None:
     direction.add_argument("--stabilize", choices=["balanced", "steady"])
     direction.add_argument("held", type=Path, nargs="+")
     direction.add_argument("--geometry-mm", type=float, nargs=6)
+    direction.add_argument("--expected-hash", help="SHA-256 of the selected profile file")
     direction.add_argument("--profile", type=Path, help="Use frozen maps without refitting")
     fit.add_argument("--output", required=True, type=Path, help="New profile under local data/")
     fit.add_argument("--host", type=Path, default=HOST)

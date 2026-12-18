@@ -6,7 +6,7 @@ Review a local video with the [gaze path](gaze-maps.md) and [eye movements](gaze
 
 For a [paired recording](screen-recording.md), use the recorded display instead of the inset. The player can attach the corresponding personal report automatically.
 
-The [video export](gaze-video.md) uses the same matching, history and fixation rules. History for a movie starts with its first matched sample.
+The [video export](gaze-video.md) uses the same matching, history and fixation rules. History for a movie starts with its first matched sample. Ignore unmatched frames at the start when you find this sample.
 
 ## Invariants
 
@@ -32,7 +32,7 @@ Select the session and enter the report time at movie start in seconds. Use zero
 
 ### Scenario: Use different frame rates
 
-`PlayerGazeTests.differentFrameRates` checks both offset signs and irregular presentation times. Use the latest sample at or before the adjusted frame time within the trace. Hide samples older than 100 ms. Reject a nonfinite offset, incompatible dimensions or no overlap.
+`PlayerGazeTests.delayedFirstMatch` checks a delayed trace when the first matching movie frame skips several samples. `PlayerGazeTests.differentFrameRates` checks both offset signs and irregular presentation times. Use the latest sample at or before the adjusted frame time within the trace. Hide samples older than 100 ms. Reject a nonfinite offset, incompatible dimensions or no overlap.
 
 ## Requirement: Review movement at the current frame
 

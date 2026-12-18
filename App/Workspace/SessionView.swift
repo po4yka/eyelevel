@@ -64,7 +64,7 @@ struct SessionView: View {
                     LabeledContent(
                         "Plan", value: "\(plan.steps.count) steps · seed \(plan.seed) · \(plan.rounds) rounds")
                 }
-                if let report = item.report {
+                if problem == nil, let report = item.report {
                     LabeledContent("Duration", value: String(format: "%.2f s", report.duration))
                     LabeledContent("Eligible frames", value: String(report.eligibleFrames))
                 }
@@ -126,10 +126,11 @@ struct SessionView: View {
         }
         guard !Task.isCancelled else { return }
         switch result {
-        case .success(let text):
+        case .success(let checked):
             problem = nil
-            verification = text
-            workspace.library.recordCheck(item, failure: nil)
+            detail = checked.detail
+            verification = checked.message
+            workspace.library.recordCheck(checked.detail, failure: nil)
         case .failure(let error):
             let message = "Verification failed. " + error.localizedDescription
             problem = message

@@ -17,6 +17,14 @@ struct RecordingSetup {
     var zoom = ""
     var corners = ""
     var profile: URL?
+    var profileDigest: String?
+
+    @concurrent func preparePreview() async throws -> (RecordingSetup, RecordingContext) {
+        let settings = try validate()
+        var configuration = self
+        configuration.profileDigest = settings.profile.map(LensProfile.digest)
+        return (configuration, settings)
+    }
 
     var metadata: [String] {
         var result = [String]()
@@ -28,6 +36,7 @@ struct RecordingSetup {
             if !text.isEmpty { result += [option, text] }
         }
         if let profile { result += ["--camera-profile", profile.path] }
+        if let profileDigest { result += ["--camera-profile-sha256", profileDigest] }
         return result
     }
 

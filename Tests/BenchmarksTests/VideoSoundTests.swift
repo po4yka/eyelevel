@@ -16,6 +16,31 @@ struct VideoSoundTests {
         return url
     }
 
+    @Test func sharedStopBoundary() throws {
+        let dir = try folder()
+        defer { try? FileManager.default.removeItem(at: dir.deletingLastPathComponent()) }
+        let camera = RecordingWindow(start: 10, seconds: 30)
+        let screen = camera
+        let microphone = camera
+        let crossing = try block([1, 2, 3, 4], at: 527998)
+        let late = try block([5, 6], at: 528000)
+        camera.stop(at: 11)
+        screen.stop(at: 12)
+        #expect(!screen.contains(11))
+        #expect(!microphone.contains(11.1))
+        #expect(camera.contains(10.99))
+        for source in SoundSource.allCases {
+            let writer = try SoundWriter(source, directory: dir)
+            try writer.append(crossing, window: microphone)
+            try writer.append(late, window: microphone)
+            let track = try writer.close()
+            #expect(track.start == 527998 && track.frames == 2)
+            let expected: [Float] = [1, 1, 2, 2]
+            let bytes = try track.open(dir).readToEnd()
+            #expect(bytes == expected.withUnsafeBytes { Data($0) })
+        }
+    }
+
     @Test func packetTiming() throws {
         let dir = try folder()
         defer { try? FileManager.default.removeItem(at: dir.deletingLastPathComponent()) }

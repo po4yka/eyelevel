@@ -67,6 +67,19 @@ struct PlayerGazeTests {
         }
     }
 
+    @Test func delayedFirstMatch() throws {
+        let source = input([0, 30, 60, 90])
+        let video = try timeline([0, 10, 100, 110], stream: false)
+        let track = try PlayerGaze(
+            input: source, display: pixels, timeline: video,
+            screen: .init(session: id.uuidString, offset: -0.02, aspect: 2))
+        for first in 0...2 {
+            let snapshot = try #require(track.snapshot(frame: 2, eye: .right, seconds: 5, firstFrame: first))
+            #expect(snapshot.history.map(\.time) == [0.06])
+            #expect(track.snapshot(frame: 3, eye: .right, seconds: 5, firstFrame: first)?.points.count == 2)
+        }
+    }
+
     @Test func differentFrameRates() throws {
         let source = input([0, 40, 80, 240, 280])
         let video = try timeline([0, 20, 70, 100, 210, 260, 320], stream: false)

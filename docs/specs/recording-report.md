@@ -33,3 +33,7 @@ Show the duration between frame timestamps, frame count, rate, gaps, drops, chan
 #### Scenario: repeat only the missing steps
 
 Open an intact stream in the player or show the report in Finder. Select Repeat missing to return to camera setup with the same conditions and the original indices of the failed steps. If capture failed, repeat the entire recorded plan. Require a new preview and confirmation. Create a separate session. New session returns to scenario selection. Tests: `RecordingReportTests.repeatSelection`, `RecordingReportTests.repeatAfterDrop`, manual wizard check. The [player](player.md) derives step intervals from verified timestamps. It does not read the report as a source of labels.
+
+#### Scenario: verify the snapshot again
+
+`WizardTests.sessionHandoff` verifies a snapshot in either supported location. During library verification, repeat the visit scan with the checked target log and frame times. Compare the complete result with the saved report. Reject any difference. Do not rewrite the snapshot.

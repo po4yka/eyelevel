@@ -102,6 +102,9 @@ def score(train: Path, evaluation: Path, args: argparse.Namespace) -> Record:
     assert second.targets
     display = second.targets.display
     geometry = Geometry(*args.geometry_mm) if args.geometry_mm else None
+    if geometry:
+        for recorded in (first, second):
+            geometry.check_distance(recorded.metadata)
     screen = Screen((display["widthPixels"], display["heightPixels"]), geometry)
     layout = []
     calibration, a = analyze(first, args, layout)

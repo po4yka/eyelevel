@@ -137,6 +137,10 @@ With `--targets <count>` after the arguments of `--record`, a window on the comp
 - When the log has a missing event, a different target in a pair, an invalid answer field, a time that goes backwards or an answer at or after the timeout, verification fails even if the count is correct
 - Test: `FixationSessionTests.session`, `FixationSessionTests.malformedEvents`
 
+#### Scenario: stop all sources together
+
+Escape and Quit shorten the same recording interval for camera, display and [audio](recording-audio.md). Stop accepting samples before draining each source. Test: `VideoSoundTests.sharedStopBoundary`.
+
 #### Scenario: the deadline occurs while a different window has the keyboard
 
 - When the recording reaches its deadline, the timer ends the session before it checks focus or shows a new symbol. The deadline includes camera startup. The capture callbacks independently reject frames and drops from the deadline onwards

@@ -36,16 +36,28 @@ final class PreviewSamples: @unchecked Sendable {
 }
 
 enum CameraPreview {
-    @concurrent static func run(_ setup: RecordingSetup, publish: @MainActor @Sendable (PreviewFrame) -> Void)
-        async throws
-    {
-        let settings = try setup.validate()
-        let mode = try CaptureRequest(arguments: setup.cameraOptions).mode
+    private static func requestAccess(_ setup: RecordingSetup) async throws {
         try Task.checkCancellation()
+        if setup.microphone {
+            guard await AVCaptureDevice.requestAccess(for: .audio), AVCaptureDevice.default(for: .audio) != nil
+            else {
+                throw LocalFailure("Allow microphone access and connect the default input.")
+            }
+            try Task.checkCancellation()
+        }
         guard await AVCaptureDevice.requestAccess(for: .video) else {
             throw LocalFailure("Allow camera access for Eyelevel in System Settings → Privacy & Security → Camera.")
         }
         try Task.checkCancellation()
+    }
+
+    @concurrent static func run(
+        _ setup: RecordingSetup, settings: RecordingContext, publish: @MainActor @Sendable (PreviewFrame) -> Void
+    )
+        async throws
+    {
+        let mode = try CaptureRequest(arguments: setup.cameraOptions).mode
+        try await requestAccess(setup)
         let samples = PreviewSamples()
         let capture = CameraCapture(onFrame: { sample, _ in samples.receive(sample) }, onDrop: { _ in samples.drop() })
         try capture.start(cameraID: setup.cameraID, mode: mode)

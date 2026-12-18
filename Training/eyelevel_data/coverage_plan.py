@@ -124,16 +124,20 @@ def prioritize(goal: Goal, missing: list[Record]) -> int:
     return min(range(1, 33), key=cost)
 
 
+def useful_rounds(cell: Record, day: str | None) -> int:
+    # Leave one visit for each distinct day that must come after this recording.
+    new_day = cell["missing_days"] > 0 and day not in cell["days"]
+    reserve = cell["missing_days"] - int(new_day)
+    return max(int(new_day), cell["missing_visits"] - reserve)
+
+
 def suggestion(group: Record, today: str, occupied: str | None) -> Record:
     missing = [c for c in group["cells"] if c["missing_visits"] or c["missing_days"]]
-    available = occupied in (None, group["split"]) and any(
-        c["missing_days"] == 0 or today not in c["days"] or c["missing_visits"] > c["missing_days"]
-        for c in missing
-    )
+    useful = [c for c in missing if useful_rounds(c, today)]
+    available = occupied in (None, group["split"]) and bool(useful)
+    requested = useful if available else missing
     goal = Goal(group["split"], group["scenario"])
-    rounds = min(
-        10, max(max(1, c["missing_visits"] - max(0, c["missing_days"] - 1)) for c in missing)
-    )
+    rounds = min(10, max(useful_rounds(c, today if available else None) for c in requested))
     # Include time for the full answer window, transitions and manual breaks.
     seconds = ceil(
         rounds * sum((s["seconds"] or 5) + 0.7 + 5 * (s["seconds"] > 0) for s in goal.steps()) + 30
@@ -143,7 +147,7 @@ def suggestion(group: Record, today: str, occupied: str | None) -> Record:
         "scenario": goal.scenario,
         "lighting": group["lighting"],
         "rounds": rounds,
-        "seed": prioritize(goal, missing),
+        "seed": prioritize(goal, requested),
         "suggested_seconds": seconds,
         "missing_cells": len(missing),
         "can_record_today": available,

@@ -11,7 +11,7 @@ from test_gaze_pipeline import stream
 from test_scenarios import guided
 
 from eyelevel_data import coverage
-from eyelevel_data.coverage_plan import Goal, matrix, plan
+from eyelevel_data.coverage_plan import Goal, matrix, plan, suggestion, useful_rounds
 from eyelevel_data.coverage_scan import Cell, Policy, scan
 from eyelevel_data.gaze_capture import check_day, check_session
 from eyelevel_data.scenarios import check
@@ -184,6 +184,23 @@ def test_unguided_angles(tmp_path: Path):
     angles = positions[-1]["estimated_target_deg"]
     assert angles["right"][0] == pytest.approx(-angles["left"][0])
     assert angles["right"][0] != 0
+
+
+def test_mixed_day_quota():
+    group = matrix([], Goal("train", "grid", 4, 2), None)
+    today = "2026-12-17"
+    for cell in group["cells"]:
+        cell.update(days=[today], missing_days=1, missing_visits=0)
+    assert not suggestion(group, today, None)["can_record_today"]
+    cell = group["cells"][0]
+    assert useful_rounds(cell, today) == 0
+    assert useful_rounds(cell, "2026-12-18") == 1
+    cell["missing_visits"] = 3
+    action = suggestion(group, today, None)
+    assert action["can_record_today"]
+    assert action["rounds"] == 2
+    assert suggestion(group, "2026-12-18", None)["rounds"] == 3
+    assert not suggestion(group, today, "test")["can_record_today"]
 
 
 def test_collection_and_day_priority(tmp_path: Path):

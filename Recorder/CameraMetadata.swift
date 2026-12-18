@@ -68,17 +68,9 @@ struct RecordingContext {
             try CameraMetadata.validateScreen(numbers)
             screenCornersMM = numbers
         }
-        if let index = arguments.firstIndex(of: "--camera-profile") {
-            guard arguments.lastIndex(of: "--camera-profile") == index,
-                let path = arguments.dropFirst(index + 1).first, zoom != "unknown"
-            else { throw RecorderError.file("give a camera profile and confirm --zoom-setting") }
-            let url = try RecordingLimits.directory(path)
-            let bytes = try CameraMetadata.readFile(url)
-            guard bytes.count <= 16384 else { throw RecorderError.file("oversized camera profile") }
-            guard let text = String(data: bytes, encoding: .utf8) else {
-                throw RecorderError.file("invalid profile encoding")
-            }
-            profile = text
+        profile = try LensProfile.read(arguments)
+        if profile != nil {
+            guard zoom != "unknown" else { throw RecorderError.file("Confirm --zoom-setting.") }
             try checkSelection()
         }
     }
@@ -193,11 +185,38 @@ struct LensProfile: Decodable {
     let sessionID: UUID
     let indexSHA256: String
 
+    static func digest(_ profile: String) -> String {
+        SHA256.hash(data: Data(profile.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    static func read(_ arguments: [String]) throws -> String? {
+        let expected = arguments.firstIndex(of: "--camera-profile-sha256")
+        guard let index = arguments.firstIndex(of: "--camera-profile") else {
+            guard expected == nil else { throw RecorderError.file("Missing camera profile.") }
+            return nil
+        }
+        guard arguments.lastIndex(of: "--camera-profile") == index,
+            let path = arguments.dropFirst(index + 1).first
+        else { throw RecorderError.file("Give one camera profile.") }
+        let bytes = try CameraMetadata.readFile(RecordingLimits.directory(path))
+        guard bytes.count <= 16384, let text = String(data: bytes, encoding: .utf8) else {
+            throw RecorderError.file("Invalid camera profile size or encoding.")
+        }
+        if let expected {
+            guard expected == arguments.lastIndex(of: "--camera-profile-sha256"),
+                arguments.dropFirst(expected + 1).first == digest(text)
+            else { throw RecorderError.file("Camera profile changed. Start preview again.") }
+        }
+        return text
+    }
+
     static func check(_ profile: String, mode: CameraModeKey) throws {
         let bytes = Data(profile.utf8)
         let value = try JSONDecoder().decode(Self.self, from: bytes)
         guard value.version == 1, value.mode == mode, value.source == "checkerboard",
-            value.maxRMS > 0, value.indexSHA256.count == 64, (6...24).contains(value.viewRMS.count),
+            value.maxRMS > 0, value.indexSHA256.utf8.count == 64,
+            value.indexSHA256.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }),
+            (6...24).contains(value.viewRMS.count),
             (value.viewRMS + [value.rms, value.heldOutRMS]).allSatisfy({ (0...value.maxRMS).contains($0) }),
             mode.zoom != "unknown", mode.effects["centerStage"] != true
         else { throw RecorderError.file("camera calibration does not match the active mode") }

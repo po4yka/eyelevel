@@ -29,6 +29,10 @@ Convert each presentation time to host time and round it to a tick at 48 kHz. St
 
 Store the source, first tick, frame count, inserted silence count, trimmed frame count and SHA-256 digest. A frame contains one sample per channel. Require overlap with camera time. Reject a missing interval of more than one second at either end before closing the recording and during verification. Check the file type, length and digest during verification.
 
+### Scenario: Stop before the time limit
+
+Set one cutoff on the host clock when the operator requests a stop. Do this before waiting for display confirmation or device shutdown. Reject new callbacks at or after the cutoff. Clip queued audio blocks at the cutoff for both sources. Later shutdown steps cannot extend the interval. `VideoSoundTests.sharedStopBoundary` checks late blocks and a block across the cutoff.
+
 ### Scenario: Correct packet boundaries and detect damage
 
 `VideoSoundTests.packetTiming` checks start clipping, mono conversion, silence, overlap, clock errors, missing samples, invalid values and a change to file contents.

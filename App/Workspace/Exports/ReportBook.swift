@@ -136,8 +136,28 @@ import UniformTypeIdentifiers
         try await Self.write(bytes, to: url)
     }
 
+    private struct UnsafeDestination: LocalizedError {
+        var errorDescription: String? { "Choose a local file outside cloud storage without symbolic links." }
+    }
+
+    nonisolated private static func checkDestination(_ url: URL) throws {
+        let parent = url.deletingLastPathComponent()
+        guard url.isFileURL, parent.resolvingSymlinksInPath().path == parent.path,
+            (try? FileManager.default.destinationOfSymbolicLink(atPath: url.path)) == nil
+        else { throw UnsafeDestination() }
+        let keys: Set<URLResourceKey> = [.volumeIsLocalKey, .isUbiquitousItemKey]
+        guard RecordingLimits.isLocal(parent, volume: try parent.resourceValues(forKeys: keys)) else {
+            throw UnsafeDestination()
+        }
+        if FileManager.default.fileExists(atPath: url.path) {
+            guard RecordingLimits.isLocal(url, volume: try url.resourceValues(forKeys: keys)) else {
+                throw UnsafeDestination()
+            }
+        }
+    }
+
     @concurrent private static func write(_ bytes: Data, to url: URL) async throws {
-        guard url.isFileURL else { throw CocoaError(.fileWriteUnsupportedScheme) }
+        try checkDestination(url)
         let files = FileManager.default
         let directory = try files.url(
             for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: url, create: true)
@@ -146,6 +166,7 @@ import UniformTypeIdentifiers
         try bytes.write(to: temporary, options: .withoutOverwriting)
         try files.setAttributes([.posixPermissions: 0o600], ofItemAtPath: temporary.path)
         try Task.checkCancellation()
+        try checkDestination(url)
         guard rename(temporary.path, url.path) == 0 else {
             throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
         }

@@ -74,7 +74,16 @@ struct PlayerGaze: Sendable {
         fixationFrames = mapped.compactMap { $0.event.kind == .fixation ? $0.frames.lowerBound : nil }
         saccadeFrames = mapped.compactMap { $0.event.kind == .saccade ? $0.frames.lowerBound : nil }
         matches = indices
-        breaks = screen == nil ? timeline.gaps : []
+        if screen == nil {
+            breaks = timeline.gaps
+        } else {
+            // Stop history at the first matched sample after each unmatched run.
+            var boundaries = Set<Int>()
+            for i in indices.indices where i == 0 || indices[i - 1] == nil {
+                if let match = indices[i] { boundaries.insert(match) }
+            }
+            breaks = boundaries
+        }
     }
 
     private static func check(_ input: AreaStudy.Input, display: [Int], timeline: PlayerTimeline) throws {
@@ -135,7 +144,8 @@ struct PlayerGaze: Sendable {
     func snapshot(frame: Int, eye: GazeTrace.Eye, seconds: Double, firstFrame: Int = 0) -> Snapshot? {
         guard matches.indices.contains(frame), let end = matches[frame] else { return nil }
         guard matches.indices.contains(firstFrame), firstFrame <= frame else { return nil }
-        let lower = matches[firstFrame] ?? 0
+        // For an unmatched start the precomputed break bounds the backward scan.
+        let lower = matches[firstFrame] ?? samples.startIndex
         let time = samples[end].time
         var points = [CGPoint]()
         var i = end

@@ -99,12 +99,17 @@ def run(args: argparse.Namespace) -> Record:
         raise ValueError("event detection requires a personal map")
     if mode and args.instrument:
         raise ValueError("instrument evaluation must remain unsmoothed")
+    if getattr(args, "expected_hash", None) is not None and not args.profile:
+        raise ValueError("expected hash requires a selected profile")
     gaze_profile.timing(args)
     fit = check_session(args.fit)
     held = tuple(check_session(path) for path in args.held)
     validate_sessions(fit, held, args.instrument)
     assert fit.targets
     geometry = Geometry(*args.geometry_mm) if args.geometry_mm else None
+    if geometry:
+        for recorded in (fit, *held):
+            geometry.check_distance(recorded.metadata)
     screen = Screen(
         (fit.targets.display["widthPixels"], fit.targets.display["heightPixels"]), geometry
     )

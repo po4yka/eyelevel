@@ -63,7 +63,9 @@ def target_log(session: str) -> bytes:
     return lines([{"session": header}, *events, {"end": len(events)}])
 
 
-def stream(root: Path, split: str, day: int) -> Path:
+def stream(
+    root: Path, split: str, day: int, *, distance: int | None = None, gap: bool = False
+) -> Path:
     directory = root / split / "cam"
     directory.mkdir(parents=True)
     session = str(uuid4()).upper()
@@ -88,9 +90,9 @@ def stream(root: Path, split: str, day: int) -> Path:
             {
                 "frame": {
                     "index": i,
-                    "presentationValue": i,
+                    "presentationValue": i + int(gap and i > 0),
                     "presentationTimescale": 30,
-                    "hostSeconds": i / 30,
+                    "hostSeconds": (i + int(gap and i > 0)) / 30,
                     "pixelFormat": 875704438,
                     "planes": planes,
                     "effects": {},
@@ -108,6 +110,8 @@ def stream(root: Path, split: str, day: int) -> Path:
             "hostClock": True,
             "started": f"2026-01-0{day}T00:00:00Z",
             "plannedTargets": 4,
+            **({"distanceMM": distance} if distance is not None else {}),
+            "gaps": int(gap),
             "mode": {
                 "cameraKey": KEY,
                 "configuration": "720p",
@@ -201,12 +205,12 @@ def test_record_catalog_and_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPa
 
     monkeypatch.setattr(gaze_capture, "ROOT", tmp_path)
 
-    class Day:
-        @staticmethod
-        def today():
-            from datetime import date
+    from datetime import date
 
-            return date(2026, 1, 1)
+    class Day(date):
+        @classmethod
+        def today(cls, /):
+            return cls(2026, 1, 1)
 
     monkeypatch.setattr(gaze_capture, "date", Day)
 
@@ -312,3 +316,40 @@ def test_display_delay_and_key_cutoff(tmp_path: Path):
     assert guarded == list(range(11, 29))
     with pytest.raises(ValueError, match="margin"):
         list(gaze.fixations(source, 0.3, -0.1))
+
+
+def test_first_interval_gap(tmp_path: Path):
+    from eyelevel_data.gaze_capture import check_session
+
+    catalog = stream(tmp_path / "data", "train", 1, gap=True)
+    with pytest.raises(ValueError, match="capture time gap"):
+        check_session(catalog)
+
+
+def test_competing_splits(tmp_path: Path):
+    from concurrent.futures import ThreadPoolExecutor
+    from datetime import date
+    from threading import Barrier
+
+    from eyelevel_data.gaze_capture import check_day, publish
+
+    base = tmp_path / "data/gaze"
+    day = date.today()
+    ready = Barrier(2)
+
+    def publish_split(split: str):
+        folder = base / split
+        folder.mkdir(parents=True)
+        check_day(base, day, split)
+        ready.wait(timeout=5)
+        try:
+            return publish(folder, day, {"day": day.isoformat(), "split": split})
+        except ValueError as error:
+            if "already belongs to" not in str(error):
+                raise
+            return None
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(publish_split, ("train", "evaluator")))
+    assert results.count(None) == 1
+    assert len(list(base.rglob("catalog.json"))) == 1

@@ -59,9 +59,12 @@ struct RecordingLimits {
     }
 
     static func validate(_ directory: URL, volume: URLResourceValues) throws {
-        guard case true? = volume.volumeIsLocal, volume.isUbiquitousItem != true,
-            directory.pathComponents.contains("data"), !isSyncPath(directory)
+        guard directory.pathComponents.contains("data"), isLocal(directory, volume: volume)
         else { throw RecorderError.file("use a local data/ directory outside cloud storage") }
+    }
+
+    static func isLocal(_ url: URL, volume: URLResourceValues) -> Bool {
+        volume.volumeIsLocal == true && volume.isUbiquitousItem != true && !isSyncPath(url)
     }
 
     private static func isSyncPath(_ directory: URL) -> Bool {
@@ -84,13 +87,20 @@ struct RecordingLimits {
     }
 }
 
-struct RecordingWindow {
+/// All capture callbacks and queued audio writes share this monotonic cutoff.
+final class RecordingWindow: @unchecked Sendable {
     let start: Double
-    let deadline: Double
+    private let lock = NSLock()
+    private var cutoff: Double
+    var deadline: Double { lock.withLock { cutoff } }
+
+    func stop(at time: Double) {
+        lock.withLock { cutoff = min(cutoff, time) }
+    }
 
     init(start: Double, seconds: Double) {
         self.start = start
-        deadline = start + seconds
+        cutoff = start + seconds
     }
 
     enum Action { case end, interrupt, advance }

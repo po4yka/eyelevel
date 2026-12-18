@@ -43,8 +43,9 @@ struct CoverageCell: Decodable {
     let days: [String]
     let quality: [String: Int]?
 
-    var roundsNeeded: Int {
-        status == .complete ? 0 : max(1, missingVisits - max(0, missingDays - 1))
+    func roundsNeeded(on day: String?) -> Int {
+        let newDay = missingDays > 0 && !(day.map(days.contains) ?? false) ? 1 : 0
+        return max(newDay, missingVisits - (missingDays - newDay))
     }
 
     var status: Status {
@@ -75,8 +76,8 @@ struct CoverageGroup: Decodable {
     let lighting: String?
     let cells: [CoverageCell]
 
-    var targetRounds: Int {
-        min(10, cells.map { $0.roundsNeeded }.max() ?? 0)
+    func targetRounds(on day: String?) -> Int {
+        min(10, cells.map { $0.roundsNeeded(on: day) }.max() ?? 0)
     }
 
     var firstGap: Int { cells.firstIndex { $0.status != .complete } ?? 0 }
@@ -95,12 +96,12 @@ struct CoverageGroup: Decodable {
         }
     }
 
-    func missingPlan(_ action: SessionReport.Suggestion) throws -> SessionPlan {
+    func missingPlan(_ action: SessionReport.Suggestion, on day: String) throws -> SessionPlan {
         var result = SessionPlan(name: scenario, split: split, seed: action.seed, rounds: action.rounds)
-        guard action.scenario == scenario, action.split == split, action.lighting == lighting,
+        guard action.canRecordToday, action.scenario == scenario, action.split == split, action.lighting == lighting,
             let plan = result.scenario
         else { throw CocoaError(.fileReadCorruptFile) }
-        var needed = cells.map(\.roundsNeeded)
+        var needed = cells.map { $0.roundsNeeded(on: day) }
         var indices = [Int]()
         for (index, step) in plan.steps.enumerated() {
             guard let i = cells.firstIndex(where: { $0.matches(step) }), needed[i] > 0 else { continue }
@@ -167,6 +168,11 @@ struct SessionReport: Decodable {
     let next: Suggestion?
     let day: String
 
+    func recommendation(on date: String, stale: Bool) -> Suggestion? {
+        guard !stale, date == day, let next, next.canRecordToday else { return nil }
+        return next
+    }
+
     func validate() throws {
         guard requiredCells > 0, (0...requiredCells).contains(coveredCells),
             sessions.allSatisfy({ $0.frames >= 0 }), (next == nil) == (coveredCells == requiredCells)
@@ -190,7 +196,8 @@ struct SessionReport: Decodable {
         }
         for action in actions {
             guard action.missingCells > 0, let group = expected.removeValue(forKey: action.key),
-                group.missingCells == action.missingCells, action.rounds == group.targetRounds,
+                group.missingCells == action.missingCells,
+                action.rounds == group.targetRounds(on: action.canRecordToday ? day : nil),
                 (1...10).contains(action.rounds), (1...86400).contains(action.suggestedSeconds)
             else { throw CocoaError(.fileReadCorruptFile) }
         }

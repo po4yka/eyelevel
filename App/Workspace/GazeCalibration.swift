@@ -116,7 +116,9 @@ struct GazeCommand {
         return ["-I", "-B", "-c", launch, training.path]
     }
 
-    func arguments(host: URL, evaluation: [LibrarySession], profile: URL?, geometry: GazeGeometry) throws -> [String] {
+    func arguments(host: URL, evaluation: [LibrarySession], profile: GazeCalibration.Saved?, geometry: GazeGeometry)
+        throws -> [String]
+    {
         guard fit.canFit(instrument: instrument) else { throw LocalFailure("Choose a valid calibration recording.") }
         var args = prefix
         if let profile {
@@ -126,8 +128,10 @@ struct GazeCommand {
             else {
                 throw LocalFailure("Check evaluation days, camera and measured geometry.")
             }
-            let saved = try GazeProfile.read(profile, fit: fit)
-            guard saved.instrument == instrument else { throw LocalFailure("Profile mode mismatch.") }
+            let saved = profile.info
+            guard let digest = saved.fileDigest, saved.instrument == instrument,
+                try GazeProfile.read(profile.url, fit: fit).fileDigest == digest
+            else { throw LocalFailure("The selected gaze profile changed. Select it again.") }
             args += ["gaze", fit.catalog.path] + evaluation.map { $0.catalog.path }
             if !instrument {
                 args.append("--events")
@@ -135,7 +139,8 @@ struct GazeCommand {
             }
             args +=
                 [
-                    "--profile", profile.path, "--settle", String(saved.settle), "--timing-margin-ms",
+                    "--profile", profile.url.path, "--expected-hash", digest,
+                    "--settle", String(saved.settle), "--timing-margin-ms",
                     String(saved.timingMarginMs),
                 ] + dimensions
         } else {
@@ -236,7 +241,7 @@ final class GazeCalibration {
             }
             do {
                 let args = try job.arguments(
-                    host: host, evaluation: evaluation, profile: saved?.url, geometry: geometry)
+                    host: host, evaluation: evaluation, profile: saved, geometry: geometry)
                 try await run(job, args)
                 if saved == nil {
                     restore(output, fit: fit)

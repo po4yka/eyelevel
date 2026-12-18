@@ -73,6 +73,19 @@ struct GazeEventTests {
         }
     }
 
+    @Test func alternatingEyeMotion() {
+        var detector = GazeEventDetector(width: 1920, height: 1080)
+        let shifts = [0.0, 0.028, -0.028, 0.028, -0.028, 0.028]
+        for (i, shift) in shifts.enumerated() {
+            let sample = frame(i, 0.5 + shift, 0.5 - shift)
+            #expect(detector.update(sample, index: i).event == nil)
+        }
+        for i in 6...8 {
+            let result = detector.update(frame(i, 0.528, 0.472), index: i)
+            #expect((result.phase == .fixation) == (i == 8))
+        }
+    }
+
     @Test func rejectSpikesAndPursuit() {
         for trace in [
             [0.1, 0.9, 0.1, 0.1], [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.7],

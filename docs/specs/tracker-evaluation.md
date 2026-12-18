@@ -108,3 +108,9 @@ Personal replay with events or smoothing writes the [frame coordinates](gaze-map
 The [player](player-gaze.md) uses the report camera key, session identity, display dimensions and frame times to verify a recorded stream.
 
 Use the frame coordinates to [compare gaze distribution](area-study.md) across sessions. The comparison does not change any accuracy score.
+
+## Requirement: Check the measured viewing distance
+
+### Scenario: The eye distance changed between days
+
+Use one measured geometry for a pooled angular report. Check the supplied eye distance against each recorded distance in the fit and evaluation sessions before processing frames. Reject a conflict. Evaluate compatible sessions separately or omit geometry to obtain pixel errors only. If the recording has no distance, use the supplied value. `test_multi_day` checks matching, absent and conflicting distances.

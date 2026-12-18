@@ -69,7 +69,18 @@ struct GazeCalibrationTests {
         let job = GazeCommand(
             training: item.folder, fit: fit, instrument: false,
             output: item.folder.appendingPathComponent("report.json"))
-        let args = try job.arguments(host: item.folder, evaluation: [next], profile: profile, geometry: .init())
+        let selected = GazeCalibration.Saved(url: profile, info: try GazeProfile.read(profile, fit: fit))
+        let args = try job.arguments(host: item.folder, evaluation: [next], profile: selected, geometry: .init())
+        let digest = try #require(selected.info.fileDigest)
+        #expect(args.contains("--expected-hash") && args.contains(digest))
+        #expect(throws: LocalFailure.self) {
+            try job.arguments(host: item.folder, evaluation: [fit], profile: selected, geometry: .init())
+        }
+        try Data(json.replacing("0.3", with: "0.4").utf8).write(to: profile)
+        #expect(try GazeProfile.read(profile, fit: fit).settle == 0.4)
+        #expect(throws: LocalFailure.self) {
+            try job.arguments(host: item.folder, evaluation: [next], profile: selected, geometry: .init())
+        }
         #expect(args.contains("gaze") && args.contains(next.catalog.path))
         #expect(args.contains("--events"))
         #expect(args.contains("--stabilize") && args.contains("balanced"))
@@ -92,8 +103,5 @@ struct GazeCalibrationTests {
         #expect(args.contains("-I"))
         #expect(!args.contains("--record"))
         #expect(!args.contains("--stabilize"))
-        #expect(throws: LocalFailure.self) {
-            try job.arguments(host: host, evaluation: [fit], profile: job.output, geometry: .init())
-        }
     }
 }

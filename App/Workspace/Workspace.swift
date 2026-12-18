@@ -49,13 +49,17 @@ final class Workspace {
         }
     }
 
+    var recommendation: SessionReport.Suggestion? {
+        report?.recommendation(on: GuidedCatalog.today, stale: coverageStale)
+    }
+
     func prepare() {
         guard !wizard.busy else {
             destination = .record
             return
         }
         wizard.reset()
-        if let next = report?.next {
+        if let next = recommendation {
             plan = SessionPlan(name: next.scenario, split: next.split, seed: next.seed, rounds: next.rounds)
         }
         destination = .record

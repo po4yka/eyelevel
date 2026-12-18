@@ -7,11 +7,10 @@ struct RecordPlan: View {
     var body: some View {
         Form {
             options
-            if let next = workspace.report?.next, next.scenario == workspace.plan.name {
+            if let next = workspace.recommendation, next.scenario == workspace.plan.name {
                 Section("Report recommendation") {
                     if let camera = next.camera { LabeledContent("Camera key", value: camera).textSelection(.enabled) }
                     if let light = next.lighting { LabeledContent("Lighting", value: light) }
-                    if !next.canRecordToday { Text("Use a different day from the report date.") }
                 }
             }
             Section("Time budget") {
@@ -26,7 +25,7 @@ struct RecordPlan: View {
         HStack {
             Spacer()
             Button("Continue to camera setup") {
-                let next = workspace.report?.next
+                let next = workspace.recommendation
                 let camera = model.cameras.first { CameraModeKey.key($0.id) == next?.camera }
                 workspace.wizard.configure(workspace.plan, cameraID: camera?.id ?? model.cameraID, next: next)
             }.buttonStyle(.borderedProminent).keyboardShortcut(.return, modifiers: .command).disabled(

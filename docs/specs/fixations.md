@@ -121,3 +121,13 @@ The gaze report includes the timing source, transition count, settling time, mar
 #### Scenario: record a selected plan
 
 When a [guided plan](scenarios.md) specifies original step indices, pass them to the host. Check the recorded plan before accepting the session. Test: `test_repeat_coverage`.
+
+## Requirement: Check catalog publication and capture quality
+
+### Scenario: Two requests select different splits for one day
+
+The command and the [recording wizard](recording-wizard.md) take the same exclusive file lock on the gaze directory before publication. Check the local day and split again under the lock. Publish the complete private catalog in one operation. Never replace another catalog. Release the lock on success or failure. Do not hold it during capture. In `test_competing_splits`, both requests pass the first check. Exactly one can publish.
+
+### Scenario: Detect an initial timing gap
+
+In `test_first_interval_gap`, a session has a camera gap before the reader can estimate the cadence. Reject a capture with a recorded gap or mode change even if the device reports no dropped frames. Apply the same [measured distance check](tracker-evaluation.md#requirement-check-the-measured-viewing-distance) to the single-session score and the multi-session evaluation.

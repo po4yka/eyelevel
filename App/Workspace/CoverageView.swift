@@ -139,7 +139,9 @@ struct CoverageView: View {
 
     private func recommendation(_ item: SessionReport.Suggestion) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label(item.canRecordToday ? "Available on \(report.day)" : "Plan for another day", systemImage: "calendar")
+            let current = !workspace.coverageStale && report.day == GuidedCatalog.today
+            let message = item.canRecordToday ? "Available on \(report.day)" : "Plan for another day"
+            Label(current ? message : "Generate a new report for today", systemImage: "calendar")
                 .font(.headline)
             Text(
                 "\(item.split.capitalized) · Seed \(item.seed) · \(item.rounds) rounds · \(item.suggestedSeconds) s for the full plan"
@@ -147,7 +149,7 @@ struct CoverageView: View {
             HStack {
                 Button("Prepare missing steps") { prepare(item, missing: true) }.buttonStyle(.borderedProminent)
                 Button("Prepare full plan") { prepare(item, missing: false) }
-            }.disabled(workspace.wizard.busy || workspace.rehearsing)
+            }.disabled(!current || !item.canRecordToday || workspace.wizard.busy || workspace.rehearsing)
         }
     }
 
@@ -218,9 +220,12 @@ struct CoverageView: View {
 
     private func prepare(_ item: SessionReport.Suggestion, missing: Bool) {
         do {
+            guard !workspace.coverageStale, item.canRecordToday, report.day == GuidedCatalog.today else {
+                throw LocalFailure("Generate a current report with an available plan.")
+            }
             let plan =
                 missing
-                ? try group.missingPlan(item)
+                ? try group.missingPlan(item, on: report.day)
                 : SessionPlan(
                     name: item.scenario, split: item.split, seed: item.seed, rounds: item.rounds)
             let camera = model.cameras.first { CameraModeKey.key($0.id) == item.camera }

@@ -55,3 +55,7 @@ In `test_board_refinement` and `test_rendered_recording`, verify the recording a
 ### Scenario: reuse the profile
 
 In `CameraProfileTests.cameraModeBinding`, read a local profile and reject the wrong mode, zoom or per-view error. In `test_screen_target` and `CameraProfileTests.measuredScreen`, reject degenerate display axes and convert a fixation with the display inset to camera coordinates.
+
+### Scenario: reject a malformed pattern digest
+
+`CameraProfileTests.cameraModeBinding` requires exactly 64 lowercase hexadecimal characters in the pattern index digest. The recorder and the dataset reader use the same rule.

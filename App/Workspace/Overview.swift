@@ -63,6 +63,7 @@ struct Overview: View {
     private var banner: some View {
         let next = workspace.report?.next
         let done = workspace.report != nil && next == nil
+        let review = workspace.report != nil && workspace.recommendation == nil
         let name = next?.scenario ?? workspace.plan.name
         return HStack(spacing: 20) {
             VStack(alignment: .leading, spacing: 12) {
@@ -70,8 +71,8 @@ struct Overview: View {
                     .font(.caption.bold()).tracking(1.6).foregroundStyle(.cyan)
                 Text(done ? "Plan complete" : name.title).font(.largeTitle.bold())
                 Text(subtitle).fixedSize(horizontal: false, vertical: true)
-                Button(done ? "Review coverage" : "Prepare session") {
-                    if done { workspace.destination = .coverage } else { workspace.prepare() }
+                Button(review ? "Review coverage" : "Prepare session") {
+                    if review { workspace.destination = .coverage } else { workspace.prepare() }
                 }.buttonStyle(.borderedProminent).controlSize(.large).padding(.top, 6)
             }.foregroundStyle(.white)
             Spacer()
@@ -86,6 +87,9 @@ struct Overview: View {
 
     private var subtitle: String {
         guard let report = workspace.report else { return "Plan a single-camera session or rehearse without capture." }
+        if workspace.coverageStale || report.day != GuidedCatalog.today {
+            return "Generate a new coverage report before using its recommendations."
+        }
         guard let next = report.next else { return "All conditions in the selected report have been met." }
         return "\(next.split.capitalized) · \(next.suggestedSeconds) s suggested · "
             + (next.canRecordToday ? "Available on \(report.day)" : "Use another day")
