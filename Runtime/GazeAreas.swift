@@ -7,6 +7,7 @@ struct GazeArea: Codable, Identifiable, Equatable {
     }
 
     static let limit = 12
+    static func layoutKey(_ display: [Int]) -> String { "areas.\(display[0])x\(display[1])" }
     var id = UUID()
     var name: String
     var bounds: CGRect

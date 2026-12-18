@@ -30,6 +30,8 @@ Open **Accuracy → Gaze map** in a new personal evaluation or expand **Recent g
 
 Enable [Areas of interest (AOI)](docs/specs/gaze-areas.md) on either map. Draw areas or split the display in two. Compare dwell time, visits, fixations and transitions. Select **Copy JSON** to copy the summary.
 
+In **Accuracy**, enable [Compare gaze distribution](docs/specs/area-study.md). Choose two sessions or add another personal report. Compare area metrics, select a time interval on either chart or review changes by date.
+
 Use the [single-camera gaze check](docs/specs/fixations.md#record-and-measure) to record fixation targets, calibrate each eye and measure screen error on a separate day. Keep the head still. Supply measured geometry for angular estimates.
 
 ## What the project must do

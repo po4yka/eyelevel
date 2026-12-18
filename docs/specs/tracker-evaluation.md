@@ -102,3 +102,5 @@ The host command `--stabilize-gaze <mode> <width> <height>` reads one JSON objec
 Each output also includes `activity` from the [eye movement detector](gaze-events.md). Add `--events` to a personal `tracker_eval gaze` run to include the timeline without a smoothing comparison. Both smoothing modes include it automatically. Instrument evaluation rejects `--events`.
 
 Personal replay with events or smoothing writes the [frame coordinates](gaze-maps.md) to the local report. The command rejects reports larger than the 32 MiB input limit of Accuracy. Select fewer evaluation sessions if necessary.
+
+Use the frame coordinates to [compare gaze distribution](area-study.md) across sessions. The comparison does not change any accuracy score.

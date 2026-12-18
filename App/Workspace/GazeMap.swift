@@ -60,7 +60,7 @@ struct GazeMapPanel: View {
         self.samples = samples
         self.display = display
         self.events = events
-        _layout = AppStorage(wrappedValue: Data(), "areas.\(display[0])x\(display[1])")
+        _layout = AppStorage(wrappedValue: Data(), GazeArea.layoutKey(display))
     }
 
     private enum Mode: String, CaseIterable {

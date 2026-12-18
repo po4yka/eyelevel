@@ -72,6 +72,15 @@ struct AccuracyTests {
         #expect(session.overall.value(.binocular, .coverage, p95: false) == 200.0 / 3)
     }
 
+    private func checkStudyReports(_ result: AccuracyReport, mapped: String) async throws {
+        #expect(result.additionalInputs(from: result).isEmpty)
+        let other = mapped.replacing(#""held""#, with: #""second""#)
+        let compatible = try await read(other)
+        #expect(result.additionalInputs(from: compatible).map(\.session) == ["second"])
+        let different = try await read(other.replacing("[2000,1000]", with: "[1920,1080]"))
+        #expect(result.additionalInputs(from: different).isEmpty)
+    }
+
     @Test func detectedMovements() async throws {
         let event = """
             {"kind":"fixation","start":0,"end":0.1,"first":0,"last":3,"center":[50,20],
@@ -90,6 +99,7 @@ struct AccuracyTests {
         let mapped = data.replacing(#""items":"#, with: #""trace":[\#(trace)],"items":"#)
         let result = try await read(mapped)
         #expect(result.sessions?.first?.gazeEvents?.trace?.count == 5)
+        try await checkStudyReports(result, mapped: mapped)
         for invalid in [
             mapped.replacing(trace, with: points[0]),
             mapped.replacing(#""time":0.07"#, with: #""time":0.03"#),

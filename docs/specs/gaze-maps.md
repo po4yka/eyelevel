@@ -6,6 +6,8 @@ Show where the user looked on the calibrated display and how the estimated posit
 
 Enable [areas of interest](gaze-areas.md) to compare regions in the selected interval.
 
+For aligned time charts, use the [session comparison](area-study.md). It uses the full traces regardless of the selected map interval.
+
 ## Invariants
 
 - Use the original calibrated coordinates after optional head compensation and before display smoothing. Use the capture clock. Keep the display aspect ratio and the top left origin.

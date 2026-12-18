@@ -1,6 +1,13 @@
 import SwiftUI
 
 extension GazeArea {
+    static var halves: [GazeArea] {
+        [
+            GazeArea(name: "Left", bounds: CGRect(x: 0, y: 0, width: 0.5, height: 1)),
+            GazeArea(name: "Right", bounds: CGRect(x: 0.5, y: 0, width: 0.5, height: 1)),
+        ]
+    }
+
     static func tint(_ index: Int) -> Color {
         Color(hue: (Double(index) * 0.618 + 0.48).truncatingRemainder(dividingBy: 1), saturation: 0.68, brightness: 1)
     }
@@ -25,10 +32,7 @@ struct AreaEditor: View {
                 }
                 if areas.isEmpty {
                     Button("Split in two") {
-                        areas = [
-                            GazeArea(name: "Left", bounds: CGRect(x: 0, y: 0, width: 0.5, height: 1)),
-                            GazeArea(name: "Right", bounds: CGRect(x: 0.5, y: 0, width: 0.5, height: 1)),
-                        ]
+                        areas = GazeArea.halves
                         selection = areas.first?.id
                     }
                 } else {

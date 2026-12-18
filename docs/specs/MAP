@@ -196,3 +196,7 @@ Runtime/GazeAreas.swift docs/specs/gaze-areas.md
 App/Workspace/AreaEditor.swift docs/specs/gaze-areas.md
 App/Workspace/AreaResults.swift docs/specs/gaze-areas.md
 Tests/RuntimeTests/GazeAreaTests.swift docs/specs/gaze-areas.md
+Runtime/AreaStudy.swift docs/specs/area-study.md
+App/Workspace/AreaComparison.swift docs/specs/area-study.md
+App/Workspace/AreaStudyView.swift docs/specs/area-study.md
+Tests/RuntimeTests/AreaStudyTests.swift docs/specs/area-study.md

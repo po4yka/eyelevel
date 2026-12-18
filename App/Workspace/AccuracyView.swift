@@ -2,6 +2,7 @@ import SwiftUI
 
 struct AccuracyView: View {
     let report: AccuracyReport
+    @State private var comparing = false
     @State private var sessionIndex = 0
     @State private var eye = AccuracyReport.Eye.binocular
     @State private var metric: AccuracyReport.Metric
@@ -15,9 +16,18 @@ struct AccuracyView: View {
 
     var body: some View {
         if let sessions = report.sessions, let display = report.displayPixels {
-            analysis(sessions, display: display)
+            if !report.instrument {
+                Section {
+                    Toggle("Compare gaze distribution", isOn: $comparing)
+                }
+            }
+            if comparing {
+                AreaComparison(report: report, display: display)
+            } else {
+                analysis(sessions, display: display)
+            }
         }
-        Section("All sessions · Median / P95") {
+        Section(comparing ? "Original report · Median / P95" : "All sessions · Median / P95") {
             if let fit = report.fit {
                 HStack {
                     Text("Fit · \(fit.day)").help(fit.session)

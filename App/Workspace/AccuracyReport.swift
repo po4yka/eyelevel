@@ -251,3 +251,21 @@ extension AccuracyReport {
         }
     }
 }
+
+extension AccuracyReport {
+    var studyInputs: [AreaStudy.Input] {
+        guard !instrument, let fit else { return [] }
+        return (sessions ?? []).compactMap { session in
+            guard let log = session.gazeEvents, let trace = log.trace, trace.count >= 2 else { return nil }
+            return AreaStudy.Input(
+                session: session.session, day: session.day, scenario: session.scenario,
+                fit: fit.session, samples: trace, events: log.items)
+        }
+    }
+
+    func additionalInputs(from report: AccuracyReport) -> [AreaStudy.Input] {
+        guard displayPixels == report.displayPixels else { return [] }
+        let existing = Set(studyInputs.map(\.session))
+        return report.studyInputs.filter { !existing.contains($0.session) }
+    }
+}

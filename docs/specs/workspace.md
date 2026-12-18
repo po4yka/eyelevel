@@ -31,6 +31,8 @@ In Accuracy, select a session to inspect [detected fixations and saccades](gaze-
 
 Use the [gaze map](gaze-maps.md) above the timeline to inspect the full session, a moving window or the selected event.
 
+In Accuracy, enable [Compare gaze distribution](area-study.md) to compare full recordings. Add report applies only to the comparison. Turn comparison off to return to the original report.
+
 #### Scenario: inspect a recording
 
 Open the player with Shift–Command–P or from Player. Choose a stream. Select Compare detectors in Detectors. Check that the [player comparison](player.md#requirement-compare-eye-detectors-on-one-source-frame) opens. Select another mode in Detectors. The same player must show that mode with the same input. Use the Window menu to return to the main window. Tests: manual player handoff and [player checks](player.md). Use the player inspector to review the selected frame and scan results.
