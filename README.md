@@ -14,6 +14,8 @@ To [record the main display and camera together](docs/specs/screen-recording.md)
 
 Select **Gaze…** in the player to [synchronize the gaze path and fixations](docs/specs/player-gaze.md) with a recorded stream or a full-screen movie. Use a personal evaluation with frame coordinates.
 
+In **Source**, select **Export video…** to [save a local MP4](docs/specs/gaze-video.md) with the gaze path, fixations and heat map. Preview the full video or an A–B clip. The camera pane is optional.
+
 Use the [recording wizard](docs/specs/recording-wizard.md) in Record to select a camera, check both eyes and start a session. Only the preview and the recording use the camera in this workflow. Use the [automatic report](docs/specs/recording-report.md) to review the video and repeat missing steps.
 
 Use [guided recording scenarios](docs/specs/scenarios.md) to preview a plan, rehearse without a camera, record one camera and check each block.

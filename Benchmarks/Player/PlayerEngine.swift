@@ -80,6 +80,13 @@ actor PlayerEngine {
         return video.timeline
     }
 
+    func exportFrame(_ index: Int, timelineID: UUID) async throws -> PlayerFrame {
+        guard (movie?.timeline ?? recording?.timeline)?.id == timelineID else {
+            throw LocalFailure("The video changed. Open the export again.")
+        }
+        return try await frame(index, mode: .source)
+    }
+
     func frame(_ index: Int, mode: PlayerMode, proxies: URL? = nil, settings: NormalizationOptions = .init())
         async throws -> PlayerFrame
     {

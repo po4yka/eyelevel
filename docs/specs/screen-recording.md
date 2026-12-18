@@ -4,6 +4,8 @@
 
 Record the main display with one local camera. Review both images and the [gaze trace](player-gaze.md) on the camera timeline. Use the same recording for independent personal evaluation.
 
+The [video export](gaze-video.md) uses the paired display by default. The operator can add a separate camera pane.
+
 ## Invariants
 
 - Capture the display only on explicit selection. Record no microphone or system audio. The entire main display can contain private information, including windows, menus and notifications.

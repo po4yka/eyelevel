@@ -213,3 +213,7 @@ App/PlayerMarks.swift docs/specs/player.md
 Benchmarks/Player/ScreenReport.swift docs/specs/screen-recording.md
 Tests/RecorderTests/ScreenTrackTests.swift docs/specs/screen-recording.md
 Tests/BenchmarksTests/PlayerReviewTests.swift docs/specs/screen-recording.md
+App/VideoExportView.swift docs/specs/gaze-video.md
+Benchmarks/Player/GazeVideo.swift docs/specs/gaze-video.md
+Benchmarks/Player/VideoDrawing.swift docs/specs/gaze-video.md
+Tests/BenchmarksTests/GazeVideoTests.swift docs/specs/gaze-video.md

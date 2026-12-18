@@ -104,6 +104,14 @@ struct PlayerReviewTests {
         let sample = model.gaze?.snapshot(frame: model.index, eye: .binocular, seconds: 2)
         #expect(sample?.time == 7.0 / 30)
         #expect(sample?.points.count == 8)
+        if paired {
+            let video = try #require(model.videoSource())
+            let output = stream.deletingLastPathComponent().appendingPathComponent("single.mp4")
+            try await video.save(.init(clip: true), to: output) { _ in }
+            let decoded = try await MovieVideo(url: output)
+            #expect(decoded.timeline.times == [.zero])
+            #expect(try await decoded.image(0).extent.width == 1280)
+        }
         model.open(stream)
         #expect(model.gaze == nil)
         try await wait(0)

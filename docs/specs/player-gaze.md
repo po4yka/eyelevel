@@ -6,6 +6,8 @@ Review a local video with the [gaze path](gaze-maps.md) and [eye movements](gaze
 
 For a [paired recording](screen-recording.md), use the recorded display instead of the inset. The player can attach the corresponding personal report automatically.
 
+The [video export](gaze-video.md) uses the same matching, history and fixation rules. History for a movie starts with its first matched sample.
+
 ## Invariants
 
 - Use the frame that the player shows. Do not advance the overlay on a separate clock. Do not draw on a pinned reference or a detector result.

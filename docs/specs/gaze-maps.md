@@ -12,6 +12,8 @@ Select [Export gaze map](report-export.md) in Accuracy for the selected interval
 
 For a path over local video, use [synchronized gaze playback](player-gaze.md).
 
+The [video export](gaze-video.md) uses a transparent heat map over the selected history.
+
 ## Invariants
 
 - Use the original calibrated coordinates after optional head compensation and before display smoothing. Use the capture clock. Keep the display aspect ratio and the top left origin.

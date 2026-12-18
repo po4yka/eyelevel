@@ -4,6 +4,8 @@
 
 Save report tables and figures for review outside Eyelevel. Use the existing measurements. Show a preview before the operator selects a file.
 
+For a movie with gaze layers, use the [video export](gaze-video.md) in the player.
+
 ## Invariants
 
 - Take a snapshot when the operator opens the preview. Never start capture, change a score or run an evaluation. Do not include camera frames, video paths or calibration files.

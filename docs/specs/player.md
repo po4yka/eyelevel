@@ -8,6 +8,8 @@ For [iris export](irises.md), use the same landmark observation to measure the e
 
 For a [paired recording](screen-recording.md), open the camera directory. Select both sources or one source in Source mode.
 
+Select **Export video…** in Source to [save an MP4](gaze-video.md) from the current synchronized recording.
+
 ## Invariants
 
 - Use the [recorded camera key](recorder.md#format) for detector rows when present. A directory change keeps the same identity.

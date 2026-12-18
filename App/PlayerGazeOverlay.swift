@@ -13,6 +13,7 @@ struct GazeControls: View {
     let model: PlayerModel
     let gaze: PlayerGaze
     @Binding var options: GazeOptions
+    @State private var video: GazeVideo?
 
     var body: some View {
         HStack {
@@ -33,8 +34,13 @@ struct GazeControls: View {
             Spacer()
             Text(gaze.screen.map { String(format: "Manual · %+.3f s", $0.offset) } ?? "Frame sync")
                 .help(gaze.session).lineLimit(1)
+            if model.mode == .source {
+                Button("Export video…", systemImage: "square.and.arrow.up") { video = model.videoSource() }
+                    .disabled(model.frame == nil)
+            }
             Button("Detach gaze", systemImage: "xmark.circle") { model.attach(nil) }.labelStyle(.iconOnly)
         }.controlSize(.small).disabled(model.scanProgress != nil)
+            .sheet(item: $video) { VideoExportView(video: $0, player: options, url: model.url) }
     }
 }
 

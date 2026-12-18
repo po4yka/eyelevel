@@ -36,7 +36,9 @@ final class MovieVideo {
             timeline = try await PlayerTimeline.labeled(csv, scale: track.load(.naturalTimeScale))
             try timeline.checkSamples(times)
         } else {
-            timeline = try PlayerTimeline(times: times)
+            var video = try PlayerTimeline(times: times)
+            video.movieEnd = try await track.load(.timeRange).end
+            timeline = video
         }
         sampleTimes = times
     }

@@ -43,7 +43,7 @@ struct GazeHeat: Sendable {
         [13, 23, 42], [35, 65, 153], [10, 175, 199], [64, 218, 157], [255, 214, 80], [255, 88, 57],
     ]
 
-    func image() -> CGImage? {
+    func image(transparent: Bool = false) -> CGImage? {
         guard peak > 0 else { return nil }
         let colors = Self.palette
         var pixels = [UInt8]()
@@ -55,13 +55,13 @@ struct GazeHeat: Sendable {
             pixels.append(UInt8(clamping: Int(color.x)))
             pixels.append(UInt8(clamping: Int(color.y)))
             pixels.append(UInt8(clamping: Int(color.z)))
-            pixels.append(255)
+            pixels.append(transparent ? UInt8((value / peak).squareRoot() * 255) : 255)
         }
         guard let provider = CGDataProvider(data: Data(pixels) as CFData) else { return nil }
         return CGImage(
             width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,
             bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
-            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
+            bitmapInfo: CGBitmapInfo(rawValue: (transparent ? CGImageAlphaInfo.last : .noneSkipLast).rawValue),
             provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
     }
 }

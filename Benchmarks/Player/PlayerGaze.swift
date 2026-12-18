@@ -16,6 +16,7 @@ struct PlayerGaze: Sendable {
 
     struct Snapshot {
         let time: Double
+        let history: ArraySlice<GazeTrace.Sample>
         let points: [CGPoint]
         let circles: [Circle]
         let active: GazeEvent?
@@ -131,12 +132,14 @@ struct PlayerGaze: Sendable {
         return spans
     }
 
-    func snapshot(frame: Int, eye: GazeTrace.Eye, seconds: Double) -> Snapshot? {
+    func snapshot(frame: Int, eye: GazeTrace.Eye, seconds: Double, firstFrame: Int = 0) -> Snapshot? {
         guard matches.indices.contains(frame), let end = matches[frame] else { return nil }
+        guard matches.indices.contains(firstFrame), firstFrame <= frame else { return nil }
+        let lower = matches[firstFrame] ?? 0
         let time = samples[end].time
         var points = [CGPoint]()
         var i = end
-        while time - samples[i].time <= seconds && points.count < 600 {
+        while i >= lower && time - samples[i].time <= seconds && points.count < 600 {
             guard let point = samples[i].position(eye), Self.visible(point) else { break }
             points.append(point)
             guard i > 0, !breaks.contains(i), !samples[i].reset, samples[i].time - samples[i - 1].time <= 0.1 else {
@@ -157,7 +160,7 @@ struct PlayerGaze: Sendable {
             return Circle(center: center, seconds: samples[upper].time - samples[lower].time, active: upper == end)
         }
         return Snapshot(
-            time: time, points: positions, circles: circles,
+            time: time, history: samples[start..<(end + 1)], points: positions, circles: circles,
             active: movements.last(where: { $0.last >= end }),
             outside: points.isEmpty && samples[end].position(eye) != nil)
     }

@@ -31,6 +31,14 @@ final class PlayerModel {
     private(set) var reference: PlayerFrame?
     private(set) var gaze: PlayerGaze?
 
+    func videoSource() -> GazeVideo? {
+        guard let timeline, let gaze, mode == .source, let frame, scanProgress == nil else { return nil }
+        if playing { toggle() }
+        return GazeVideo(
+            engine: engine, timeline: timeline, gaze: gaze, current: frame,
+            selection: lower...upper)
+    }
+
     func attach(_ track: PlayerGaze?) {
         guard track == nil || track?.timelineID == timeline?.id else { return }
         gaze = track
