@@ -103,7 +103,11 @@ struct PreviewView: View {
 
     private func checks(_ frame: PreviewFrame) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            if let exposure = frame.exposure { Text(exposure).font(.caption) }
+            if let sample = frame.lighting {
+                LightingView(sample: sample)
+            } else {
+                Text("Lighting summary unavailable.")
+            }
             Text(
                 "Faces: \(frame.faces) · \(frame.cadence.fps.map { String(format: "%.1f fps", $0) } ?? "Checking rate") · Drops or gaps: \(frame.cadence.drops)"
             )

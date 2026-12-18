@@ -6,6 +6,8 @@ Show the result of one [guided recording](scenarios.md) as soon as verification 
 
 Use Continue to gaze calibration on a saved, usable pilot, grid or head training session or a fine evaluator session. A matching evaluator recording on another day can return to the [saved profile](gaze-calibration.md#scenario-evaluate-another-day).
 
+Show the separate [lighting summary](lighting.md) next to the verified snapshot. Keep it out of the snapshot and the step outcomes. Check with `LightingTests.sessionBinding`.
+
 Use [Export recording report](report-export.md) in the wizard or session library to save the results and step outcomes.
 
 ## Invariants

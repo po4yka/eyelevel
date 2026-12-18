@@ -243,3 +243,7 @@ Recorder/PlacementLibrary.swift docs/specs/camera-placement.md
 App/Wizard/PlacementControl.swift docs/specs/camera-placement.md
 App/Workspace/ProgramGrid.swift docs/specs/recording-program.md
 Tests/RecorderTests/CameraPlacementTests.swift docs/specs/camera-placement.md
+App/Wizard/LightingAnalysis.swift docs/specs/lighting.md
+App/Wizard/LightingView.swift docs/specs/lighting.md
+App/Wizard/LightingReport.swift docs/specs/lighting.md
+Tests/RecorderTests/LightingTests.swift docs/specs/lighting.md

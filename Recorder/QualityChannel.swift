@@ -25,6 +25,7 @@ struct QualityChannel: Sendable {
     struct Reply: Codable, Sendable {
         let index: Int
         let check: LiveEyeCheck
+        var brightness: UInt8?
     }
 
     static func pair() throws -> (host: Self, recorder: Self) {

@@ -84,6 +84,7 @@ struct RecordingSummary: View {
             }
             ReportExport(label: "Export recording report…") { ReportBook.recording(report) }
             if saved && report.usable && report.scenario.split != "test" {
+                LightingReview(report: report, stream: stream)
                 ConditionReview(report: report, stream: stream)
             }
             outcomes

@@ -76,3 +76,4 @@ Use each term with one meaning only. Add a term here before you use it in a seco
 | Extension | The Camera Extension process that publishes the virtual camera |
 | Parity | Agreement between the training model and an exported inference artifact on the same inputs |
 | Design value | A number chosen for the project that is not yet measured |
+| Lighting sample | Image brightness, contrast and related estimates from one camera frame. The operator supplies the separate lighting label |

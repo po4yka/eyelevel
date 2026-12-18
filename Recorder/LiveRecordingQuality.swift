@@ -34,6 +34,7 @@ struct LiveQualityState: Sendable {
     var arrival: Double?
     var fps: Double?
     private var timestamps = [Double]()
+    private(set) var brightness: UInt8?
     private(set) var sample: LiveEyeCheck?
     private(set) var sampledAt: Double?
     private(set) var streak = 0
@@ -59,10 +60,11 @@ struct LiveQualityState: Sendable {
         }
     }
 
-    mutating func observe(_ result: LiveEyeCheck, at time: Double) {
+    mutating func observe(_ result: LiveEyeCheck, at time: Double, brightness: UInt8? = nil) {
         guard checkImages, time.isFinite, time > (sampledAt ?? -.infinity) else { return }
         let continuous = sampledAt.map { time - $0 <= 1.5 } ?? false
         streak = result.serious ? (continuous && sample == result ? streak + 1 : 1) : 0
+        self.brightness = brightness
         sample = result
         sampledAt = time
         inspected += 1
@@ -101,7 +103,7 @@ final class LiveRecordingQuality: @unchecked Sendable {
         lock.withLock {
             if let channel, let pending {
                 if let reply = channel.read(QualityChannel.Reply.self), reply.index == pending.index {
-                    state.observe(reply.check, at: pending.time)
+                    state.observe(reply.check, at: pending.time, brightness: reply.brightness)
                     self.pending = nil
                 } else if hostSeconds() - pending.time >= 2 {
                     state.observe(.unavailable, at: pending.time)

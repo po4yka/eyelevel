@@ -38,6 +38,10 @@ struct LiveQualityTests {
         }
         let state = monitor.snapshot()
         #expect(state.frames == 1 && state.inspected == 1)
+        worker.cancel()
+        let lighting = await worker.value
+        #expect(lighting[.scene]?.count == 1 && lighting.count(.dark) == 1)
+        #expect(lighting[.face] == nil && state.brightness == 0)
         #expect(state.sample == .dark && state.warnings == 1)
         #expect((state.free ?? 0) >= RecordingSpace.reserve)
         sink.enqueue(image, time: CMTime(value: 1, timescale: 30), arrival: hostSeconds(), effects: [:])
@@ -58,7 +62,8 @@ struct LiveQualityTests {
         let request = QualityChannel.Request(directory: folder, frame: stored)
         let base = folder.deletingLastPathComponent().deletingLastPathComponent()
         let result = try await LiveEyeCheck.inspect(request, in: base, context: CIContext())
-        #expect(result == .missing)
+        #expect(result.check == .missing)
+        #expect(result.lighting?.values[.scene] != nil)
         let file = folder.appendingPathComponent(FrameStreamWriter.framesFile)
         let handle = try FileHandle(forWritingTo: file)
         try handle.truncate(atOffset: 0)
@@ -200,7 +205,7 @@ struct LiveQualityTests {
         state.delay = 0.012
         state.queueFraction = 0.06
         state.observe(.clear, at: 19)
-        state.observe(.dark, at: 20)
+        state.observe(.dark, at: 20, brightness: 12)
         var prompt = QualityPrompt()
         let initial = prompt.due(at: 20, entering: true)
         #expect(initial)
@@ -210,6 +215,9 @@ struct LiveQualityTests {
         view.prompt(step, plan: plan, recording: true, panel: panel)
         #expect(view.bounds.contains(view.guide.frame))
         #expect(view.guide.stringValue.contains("30.0 fps") && view.guide.stringValue.contains("Too dark"))
+        #expect(panel.details.contains("12/255"))
+        let expired = prompt.panel(state, window: window, now: 23, plan: plan, step: step)
+        #expect(!expired.details.contains("12/255"))
         #expect(panel.warning && view.guide.stringValue.contains(step.task.instruction))
         view.prompt(step, plan: plan, recording: false)
         #expect(!view.guide.stringValue.contains("fps"))

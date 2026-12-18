@@ -31,6 +31,7 @@ struct PreviewEye: Sendable {
 struct PreviewFrame: Sendable {
     let image: CGImage
     let faces: Int
+    var lighting: LightingSample?
     var faceBox: CGRect?
     var hold = 0.0
     var head: HeadReading?
@@ -73,6 +74,7 @@ struct PreviewFrame: Sendable {
 }
 
 struct PreviewAnalysis {
+    private var history = LightingHistory()
     private var tracking = IrisTracking(input: .vision)
     private var index = 0
 
@@ -142,15 +144,23 @@ extension PreviewAnalysis {
                 pitch: face.pitch.converted(to: .degrees).value,
                 roll: face.roll.converted(to: .degrees).value)
         }
-        return analyze(value, contours: eyes)
+        value = analyze(value, contours: eyes)
+        if var light = LightingSample(
+            frame.image, face: value.faceBox, left: value.left?.quality.signal,
+            right: value.right?.quality.signal)
+        {
+            history.observe(&light, at: frame.time)
+            value.lighting = light
+        }
+        return value
     }
 }
 
 extension PreviewFrame {
     var exposure: String? {
         guard let a = left?.quality.signal, let b = right?.quality.signal else { return nil }
-        return String(
-            format: "Eye brightness %.0f / %.0f of 255 · Detail %.1f / %.1f · Clipped dark %.1f%% · Bright %.1f%%",
+        return AppText.format(
+            "Eye brightness %.0f / %.0f of 255 · Detail %.1f / %.1f · Clipped dark %.1f%% · Bright %.1f%%",
             a.mean, b.mean, a.detail, b.detail, max(a.dark, b.dark) * 100, max(a.bright, b.bright) * 100)
     }
 }

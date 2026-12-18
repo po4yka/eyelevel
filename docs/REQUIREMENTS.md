@@ -243,3 +243,11 @@ If only one group of criteria passes, the project is not complete. A component t
 ### Camera placement inputs
 
 For [camera placement](specs/camera-placement.md), accept finite offsets from −5000 to 5000 mm per axis. Yaw and pitch must be strictly between −90° and 90°. Accept roll from −180° to 180°. The nine grid presets use 0° and ±15° on each axis. Two more presets use ±30° horizontally. Use 600 mm as the planning distance when the operator supplies none. These are input limits and planning values. They do not specify tracking accuracy.
+
+### Lighting estimates
+
+Use these design values for [lighting samples](specs/lighting.md). Render a 128 × 72 sRGB image. Compute brightness as 0.2126 R + 0.7152 G + 0.0722 B on the 0–255 scale. Count shadows at 8 or less and highlights at 247 or more. Require a face rectangle of at least 8 × 8 pixels. Exclude 15% at each edge for face measurements. Require at least 10% of the frame outside the full face rectangle for the background.
+
+Warn at mean brightness below 48 or above 215, or if the corresponding extreme fraction exceeds 30%. Use the face if available. Otherwise use the scene. Flag a background at least 48 units brighter than the face, a difference of at least 32 between face halves, an eye brightness difference above 42 or at least 5% highlights in either eye.
+
+Keep at most 96 scene means from the last 3 seconds. Start again after a gap above 1.2 seconds or a non-increasing timestamp. Require at least 4 samples over at least 0.8 seconds to report the range. Flag fluctuations when the range is at least 24 and the samples cross between the bands within 6 units of each extreme at least 3 times.

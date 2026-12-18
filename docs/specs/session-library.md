@@ -35,7 +35,7 @@ Search by date, folder, scenario, split, camera key or lighting. Match all words
 
 #### Scenario: inspect a partial session
 
-Open a row to see the session ID, camera settings, lighting, distance, calibration status and plan. Show the [recording report](recording-report.md) when it matches the stream. Show No report when the file is absent. Keep a damaged session visible with an error and access to Finder. An invalid report cannot supply steps to repeat. Test: `WizardTests.sessionHandoff`.
+Open the report to review the [lighting samples](lighting.md) separately from the operator label. Check with `LightingTests.sessionBinding`. Open a row to see the session ID, camera settings, lighting, distance, calibration status and plan. Show the [recording report](recording-report.md) when it matches the stream. Show No report when the file is absent. Keep a damaged session visible with an error and access to Finder. An invalid report cannot supply steps to repeat. Test: `WizardTests.sessionHandoff`.
 
 #### Scenario: verify and repeat
 

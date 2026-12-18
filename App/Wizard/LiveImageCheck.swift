@@ -36,11 +36,13 @@ extension LiveEyeCheck {
         }
     }
 
-    static func inspect(_ request: QualityChannel.Request, in folder: URL, context: CIContext) async throws -> Self {
+    static func inspect(_ request: QualityChannel.Request, in folder: URL, context: CIContext) async throws -> (
+        check: Self, lighting: LightingSample?
+    ) {
         let image = try load(request, in: folder, context: context)
         switch PlayerReliability.sceneIssue(image) {
-        case .darkScene: return .dark
-        case .brightScene: return .bright
+        case .darkScene: return (.dark, LightingSample(image))
+        case .brightScene: return (.bright, LightingSample(image))
         default: break
         }
         let faces = try await DetectFaceLandmarksRequest(.revision3).perform(on: image)
@@ -48,7 +50,8 @@ extension LiveEyeCheck {
         let sample = PreviewFrame(
             image: image, faces: faces.count, cadence: PreviewCadence(),
             effects: [:], time: request.frame.hostSeconds)
-        return Self(analysis.inspect(sample, faces: faces))
+        let frame = analysis.inspect(sample, faces: faces)
+        return (Self(frame), frame.lighting)
     }
 
     private static func load(_ request: QualityChannel.Request, in folder: URL, context: CIContext) throws -> CGImage {
@@ -100,24 +103,31 @@ extension QualityChannel {
         return pair?.host
     }
 
-    func serve(folder: URL) async {
+    func serve(folder: URL) async -> LightingReport {
+        var history = LightingHistory()
+        var report = LightingReport()
         let context = CIContext()
         while !Task.isCancelled {
             guard let request = read(Request.self) else {
-                do { try await Task.sleep(for: .milliseconds(80)) } catch { return }
+                do { try await Task.sleep(for: .milliseconds(80)) } catch { break }
                 continue
             }
             let age = hostSeconds() - request.frame.hostSeconds
-            let result: LiveEyeCheck
-            if (0..<1).contains(age) {
-                do { result = try await LiveEyeCheck.inspect(request, in: folder, context: context) } catch {
-                    result = .unavailable
-                }
-            } else {
-                result = .unavailable
+            let result =
+                (0..<1).contains(age)
+                ? try? await LiveEyeCheck.inspect(request, in: folder, context: context) : nil
+            guard !Task.isCancelled else { break }
+            var sample = result?.lighting
+            if var light = sample {
+                history.observe(&light, at: request.frame.hostSeconds)
+                sample = light
             }
-            guard !Task.isCancelled else { return }
-            _ = write(Reply(index: request.frame.index, check: result))
+            report.add(sample, stream: request.session + "/" + request.stream)
+            _ = write(
+                Reply(
+                    index: request.frame.index, check: result?.check ?? .unavailable,
+                    brightness: sample?.values[.scene].map { UInt8(clamping: Int($0.rounded())) }))
         }
+        return report
     }
 }

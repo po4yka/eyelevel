@@ -98,6 +98,8 @@ struct CollectionProgramTests {
         let report = try #require(detail.report)
         let samples = try await ConditionSample.inspect(report, stream: detail.stream)
         #expect(samples.count == 1 && samples.first?.id == 2)
+        #expect(samples.first?.lighting?.values[.scene] != nil)
+        #expect(samples.first?.lighting?.values[.face] == nil)
         #expect(samples.first?.head == nil && samples.first?.issue != nil)
         let program = CollectionProgram(profiles: [profile])
         #expect(try program.tasks(LibrarySession.scan(root))[0].completed == 1)

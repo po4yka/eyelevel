@@ -86,9 +86,10 @@ struct QualityPrompt {
             return AppText.format("Eye visibility can change during this task · Sampled frames %lld", state.inspected)
         }
         let label = showResult ? AppText.text(sample.rawValue) + "   ·   " : ""
+        let light = state.brightness.map { AppText.format(" · Scene %lld/255", Int($0)) } ?? ""
         return label
             + AppText.format(
                 "Sampled frames %lld   ·   Flagged %lld   ·   Unavailable %lld", state.inspected, state.warnings,
-                state.unavailable)
+                state.unavailable) + light
     }
 }

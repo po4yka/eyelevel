@@ -219,7 +219,8 @@ final class RecordingWizard {
                 return (process.terminationStatus, String(data: data ?? Data(), encoding: .utf8) ?? "")
             }.value
             monitor.cancel()
-            await complete(configuration, destination: destination, result: result, budget: budget)
+            await complete(
+                configuration, destination: destination, result: result, budget: budget, lighting: await monitor.value)
         } catch {
             stage = .setup
             problem = error.localizedDescription
@@ -237,8 +238,10 @@ final class RecordingWizard {
             }
         }
     }
-    private func complete(_ configuration: RecordingSetup, destination: URL, result: (Int32, String), budget: Int) async
-    {
+    private func complete(
+        _ configuration: RecordingSetup, destination: URL, result: (Int32, String), budget: Int,
+        lighting: LightingReport?
+    ) async {
         let catalog = destination.appendingPathComponent("catalog.json")
         saved = result.0 == 0 && FileManager.default.fileExists(atPath: catalog.path)
         await loadReport(destination, configuration: configuration)
@@ -248,6 +251,13 @@ final class RecordingWizard {
                 ?? "Recording or verification failed. Keep this folder separate and repeat the session."
         }
         if let report, saved {
+            if report.usable, let lighting, lighting[.scene] != nil {
+                do {
+                    try await Task.detached { try lighting.save(for: report, in: destination) }.value
+                } catch {
+                    problem = AppText.text("Could not save the lighting report.")
+                }
+            }
             noteCapture(
                 seconds: report.duration, minutes: configuration.breakMinutes, budget: budget, now: hostSeconds())
         }

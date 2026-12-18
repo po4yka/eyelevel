@@ -8,6 +8,7 @@ struct ConditionSample: Identifiable, Sendable {
     let pose: ScenarioStep.Pose
     let head: HeadReading?
     let exposure: String?
+    let lighting: LightingSample?
     let issue: String?
 
     init(visit: PlayerVisit, step: ScenarioStep, frame: PreviewFrame) {
@@ -15,6 +16,7 @@ struct ConditionSample: Identifiable, Sendable {
         pose = step.pose
         head = frame.head
         exposure = frame.exposure
+        lighting = frame.lighting
         if frame.faces != 1 {
             issue = "Expected one face."
         } else if frame.uneven {
@@ -85,7 +87,8 @@ struct ConditionReview: View {
     private func results(_ rows: [ConditionSample]) -> some View {
         let reference = rows.first { $0.pose == .level && $0.head != nil }?.head
         let flagged = rows.count {
-            $0.head == nil || $0.issue != nil || $0.head?.advice(for: $0.pose, relativeTo: reference) != nil
+            ($0.lighting?.cues.isEmpty == false) || $0.head == nil || $0.issue != nil
+                || $0.head?.advice(for: $0.pose, relativeTo: reference) != nil
         }
         return DisclosureGroup("Review \(flagged) of \(rows.count) sampled steps") {
             Text(
@@ -95,6 +98,9 @@ struct ConditionReview: View {
             ForEach(rows) { row in
                 VStack(alignment: .leading) {
                     Text("Step \(row.id + 1) · \(row.pose.rawValue) · \(row.head?.description ?? "Pose unavailable")")
+                    if let sample = row.lighting {
+                        LightingView(sample: sample)
+                    }
                     if let exposure = row.exposure { Text(exposure).foregroundStyle(.secondary) }
                     if let warning = row.head?.advice(for: row.pose, relativeTo: reference) {
                         Text(warning).foregroundStyle(.orange)
