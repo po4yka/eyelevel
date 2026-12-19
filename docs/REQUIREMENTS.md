@@ -257,3 +257,7 @@ Keep at most 96 scene means from the last 3 seconds. Start again after a gap abo
 For [adaptive calibration](specs/gaze-calibration.md#requirement-select-a-set-of-compatible-personal-maps), require at least five face samples and face measurements for at least half the measured scenes. Divide the differences in face brightness, scene brightness, horizontal balance, vertical balance and scene red minus blue by 36, 52, 40, 40 and 48 respectively. Use the Euclidean norm of the scaled differences. These scales and thresholds are design values.
 
 Use the median distance over five consecutive lighting samples. Clear this window for missing samples, non-increasing times or a gap above 0.5 s. Accept a distance up to 1 for initial selection. Suspend estimates above 1.25 after selection.
+
+### Setup recommendation limits
+
+For a [setup recommendation](specs/tracker-evaluation.md#requirement-recommend-a-camera-placement-and-lighting), compare at least two eligible setups. In each selected session slice, require at least three distinct target positions, 30 frames with estimates for both eyes and 95% paired coverage. Require a difference of at least 0.01 degree or 0.01 pixel between the two lowest scores. Mark the result as preliminary until each eligible setup has evaluations on at least two distinct days. These limits are design values. They do not measure statistical significance.

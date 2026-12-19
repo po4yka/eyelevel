@@ -7,6 +7,11 @@ final class RecordingWizard {
     private(set) var stage = Stage.scenario
     var setup = RecordingSetup(plan: SessionPlan(), cameraID: "", format: "")
     var evaluationSetup: LibrarySession?
+    var lightGoal: (setup: PositionGuide.Setup, mean: Double)?
+    var recommendedBrightness: Double? {
+        guard let lightGoal, lightGoal.setup == PositionGuide.Setup(setup) else { return nil }
+        return lightGoal.mean
+    }
     private enum Draft { case empty, scenario, configured }
     private var draft = Draft.empty
     var hasDraft: Bool { draft != .empty }
@@ -105,6 +110,7 @@ final class RecordingWizard {
 
     private func clearResult() {
         evaluationSetup = nil
+        lightGoal = nil
         problem = nil
         restStarted = nil
         eyesTired = false

@@ -24,6 +24,7 @@ struct SessionRows: View {
 
 struct Reports: View {
     let workspace: Workspace
+    let model: AppModel
 
     var body: some View {
         @Bindable var model = workspace.calibration
@@ -62,7 +63,15 @@ struct Reports: View {
 
     @ViewBuilder private var accuracy: some View {
         if let report = workspace.accuracy {
-            AccuracyView(report: report).id(report.id)
+            AccuracyView(report: report) { choice in
+                guard let camera = self.model.cameras.first(where: { CameraModeKey.key($0.id) == report.camera }) else {
+                    workspace.failure = AppText.text("Connect the camera used for calibration.")
+                    return
+                }
+                guard workspace.allowNewPlan() else { return }
+                workspace.wizard.prepareRecommendation(choice, cameraID: camera.id, root: workspace.library.root)
+                workspace.destination = .record
+            }.id(report.id)
         } else {
             Section("Independent evaluation") {
                 Text(

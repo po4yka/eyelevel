@@ -33,7 +33,7 @@ struct AccuracyTests {
             .replacing("MISS", with: #"{"frames":0,"screen_px":null,"direction_deg":null}"#)
     }
 
-    private func read(_ json: String) async throws -> AccuracyReport {
+    func read(_ json: String) async throws -> AccuracyReport {
         let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try Data(json.utf8).write(to: url)
         defer { try? FileManager.default.removeItem(at: url) }
@@ -179,7 +179,7 @@ struct AccuracyTests {
 }
 
 extension AccuracyTests {
-    private func conditions(_ id: String, light: String = "day", yaw: Int = 0) -> String {
+    func conditions(_ id: String, light: String = "day", yaw: Int = 0) -> String {
         let pose = """
             "position":"desk","distance_mm":600,"placement":{"source":"measured","x":0,"y":0,"z":0,
             "yaw":\(yaw),"pitch":0,"roll":0}

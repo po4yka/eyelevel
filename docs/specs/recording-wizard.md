@@ -90,3 +90,9 @@ Open [Camera placement](camera-placement.md) in Session conditions. Apply a pres
 Check the planned end time before preview and before capture. Reject a session that would reach the next local day. Keep the date and split check at publication. Check all catalog.json files under the selected data directory, including manual catalogs. Allow a new directory with no catalogs. Stop on an unreadable catalog and identify it so the operator can repair it. Tests include `RecordingAuditTests.dayBoundary` and `RecordingAuditTests.catalogScopeAndFirstLaunch`.
 
 If startup fails or the operator cancels, remove only the empty attempt folder. Keep all partial data. Bind the recording process to the wizard process ID even for the final test. If the wizard exits before startup, cancel capture. During a recording, loss of the wizard has the same effect as Escape. An independent command has no wizard owner. Tests include `RecordingAuditTests.privatePublicationAndEmptyFolder` and `RecordingAuditTests.wizardLifetime`. For the manual device check, quit the wizard during a permitted recording. Check that the child stops and verifies the segment.
+
+## Requirement: prepare a recommended setup
+
+### Scenario: repeat an evaluation from Accuracy
+
+Use the camera from the comparison. Prepare a new evaluator draft with the recommended scenario, position, placement, distance and lighting label. Keep optional capture sources off. Do not start preview or recording. Use the default format and scenario settings. Ask the operator to verify the format, lens profile and screen geometry. When preview has a face measurement, show its difference from the recommended brightness only for the matching setup. Clear the goal on draft replacement. The test is `AccuracyTests.recommendationHandoff`.

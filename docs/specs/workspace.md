@@ -98,3 +98,9 @@ Open a full report. Prepare a recommended session with the original camera. Rest
 ### Scenario: inspect tracking conditions
 
 In Accuracy, open a personal report and select [Compare tracking conditions](tracker-evaluation.md#requirement-compare-tracking-accuracy-by-camera-angle-and-lighting). Keep the original report separate from the comparison and the gaze distribution view. Use one bar scale for all visible conditions. Select Reset comparison to remove added reports. Tests are `AccuracyTests.conditionExport` and `AccuracyTests.compareConditions`.
+
+## Requirement: show a setup recommendation in Accuracy
+
+### Scenario: start a repeat evaluation
+
+Show the [recommendation](tracker-evaluation.md#requirement-recommend-a-camera-placement-and-lighting) above the condition scores. Update it when the comparison changes. Allow the operator to inspect exclusions. Require the original camera and use the existing draft replacement confirmation before opening the recording wizard. The panel and draft test is `AccuracyTests.recommendationHandoff`.

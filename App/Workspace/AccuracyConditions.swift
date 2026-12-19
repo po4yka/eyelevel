@@ -55,6 +55,7 @@ struct AccuracyConditions {
         let session, day, scenario, fit, fitDay: String
         let fitLighting: String?
         let light: AccuracyLight?
+        let targets: [AccuracyRecommendation.Target: Int]
         let overall: AccuracyReport.Group
         let poses: [String: AccuracyReport.Group]
         let placement: CameraPlacement?
@@ -67,6 +68,9 @@ struct AccuracyConditions {
             fitDay = fit.day
             fitLighting = fit.lighting
             light = item.measuredLight
+            targets = item.fixations.reduce(into: [:]) { counts, fix in
+                counts[.init(pose: fix.pose, point: fix.target), default: 0] += 1
+            }
             overall = item.overall
             poses = item.poses
             placement = item.placement

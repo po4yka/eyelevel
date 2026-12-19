@@ -134,3 +134,21 @@ Open Accuracy and select Compare tracking conditions. Select Add reports to incl
 Select a scenario, an optional head pose, an eye, a metric and a reference condition. Group sessions by camera position, exact placement and source, screen arrangement, lighting label and distance. Keep sessions with missing position or lighting separate. For Camera angle, hold lighting and recorded distance constant. For Lighting, hold position, spatial placement, screen arrangement and recorded distance constant. An unspecified distance gives no evidence that the actual distances agree. Use All conditions to inspect all groups. Use Show each session separately to inspect variation within a group.
 
 Use original estimates. For each error metric, average the available session medians or session P95 values with equal session weights. This statistic differs from a percentile over pooled frames. For coverage, divide the total measured frames by the total eligible frames for the selected eye and pose. Use the larger eye error on paired frames. Show the number of sessions with values and the frame counts. Keep a missing metric and a difference with a missing operand unavailable. Subtract the reference value from each value. Use percentage points for coverage differences. Show the calibration day, session and lighting for each evaluation. Different profiles, days and target distributions can contribute to differences. This comparison cannot establish the cause of an error. Tests are `AccuracyTests.compareConditions` and `AccuracyTests.conditionExport`.
+
+## Requirement: recommend a camera placement and lighting
+
+Use only the personal reports in the current comparison. The recommendation applies to the tested setups. It does not establish a cause or predict the effect of a new placement. It does not change the calibration.
+
+### Scenario: select a setup from repeated evaluations
+
+Use the selected scenario, head pose, comparison axis and reference. Group all sessions for each setup even when the chart shows separate sessions. Ignore chart controls for eye, metric and statistic. Require position and lighting labels. Apply the [setup recommendation limits](../REQUIREMENTS.md#setup-recommendation-limits) to each session. If a session fails, exclude the setup and show the reason.
+
+Use the larger eye error on each paired frame. Use direction error when the report has measured geometry. Otherwise use screen error in pixels. For each setup, take the highest session P95. Recommend the setup with the lowest such value. Show its highest session median, minimum coverage, evaluation days, session count and advantage over the next setup. Indicate when the result is preliminary. Withhold the choice for a tie or insufficient evidence. The tests are `AccuracyTests.recommendationGuardrails` and `AccuracyTests.recommendationPixels`.
+
+### Scenario: detect different target distributions
+
+Compare the number of visits to each target coordinate and head pose. Ignore visit order. Exclude a setup with different distributions across its sessions. If the remaining setups have different distributions, request matching targets and poses. The test is `AccuracyTests.recommendationTargets`.
+
+### Scenario: reproduce a tested setup
+
+Show changes in camera coordinates and angles from the reference when both placements are available. Show the recommended lighting label and the mean face brightness if available. Use this value as a visual guide. It is an image measurement, not illuminance. Offer a [new evaluation](recording-wizard.md#requirement-prepare-a-recommended-setup) for a supported scenario. The test is `AccuracyTests.recommendationHandoff`.

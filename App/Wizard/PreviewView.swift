@@ -105,6 +105,13 @@ struct PreviewView: View {
         VStack(alignment: .leading, spacing: 8) {
             if let sample = frame.lighting {
                 LightingView(sample: sample)
+                if let goal = wizard.recommendedBrightness, let face = sample.values[.face] {
+                    Text(
+                        AppText.format(
+                            "Recommended face brightness %.0f/255 · Current difference %+.0f", goal, face - goal)
+                    )
+                    .monospacedDigit()
+                }
             } else {
                 Text("Lighting summary unavailable.")
             }

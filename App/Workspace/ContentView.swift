@@ -120,9 +120,9 @@ struct ContentView: View {
             if let report = workspace.report {
                 CoverageView(workspace: workspace, model: model, report: report).id(workspace.coverageID)
             } else {
-                Reports(workspace: workspace)
+                Reports(workspace: workspace, model: model)
             }
-        case .accuracy: Reports(workspace: workspace)
+        case .accuracy: Reports(workspace: workspace, model: model)
         case .player, .detectors: AnalysisTools(workspace: workspace)
         }
     }

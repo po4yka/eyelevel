@@ -2,6 +2,7 @@ import SwiftUI
 
 struct AccuracyView: View {
     let report: AccuracyReport
+    let prepare: (AccuracyRecommendation.Candidate) -> Void
     @State private var comparing = false
     @State private var conditions = false
     @State private var sessionIndex = 0
@@ -10,7 +11,8 @@ struct AccuracyView: View {
     @State private var p95 = false
     @State private var selected: Int?
 
-    init(report: AccuracyReport) {
+    init(report: AccuracyReport, prepare: @escaping (AccuracyRecommendation.Candidate) -> Void) {
+        self.prepare = prepare
         self.report = report
         _metric = State(initialValue: report.geometryMm == nil ? .screen : .direction)
     }
@@ -31,7 +33,7 @@ struct AccuracyView: View {
                 }
             }
             if conditions {
-                AccuracyConditionsView(report: report).id(report.id)
+                AccuracyConditionsView(report: report, prepare: prepare).id(report.id)
             } else if comparing {
                 AreaComparison(report: report, display: display)
             } else {

@@ -27,6 +27,7 @@ extension ReportBook {
             book.addCondition(
                 row, heading: heading, description: (metric, context), selection: selection, study: study)
         }
+        book.addRecommendation(.init(study: study, selection: selection, base: base))
         return book
     }
 

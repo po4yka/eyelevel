@@ -49,3 +49,9 @@ Read CSV as UTF-8 with comma delimiters and double-quoted text. Each table value
 ### Scenario: export tracking conditions
 
 In [Compare tracking conditions](tracker-evaluation.md#requirement-compare-tracking-accuracy-by-camera-angle-and-lighting), select Export conditions. Keep the selected scenario, pose, eye, metric and reference. Include the differences, coverage and denominators. Link the camera coordinates, session scores, measured brightness and calibration records to each condition. Keep missing measurements empty in CSV. Test with `AccuracyTests.conditionExport` for CSV, PDF and PNG.
+
+## Requirement: include the setup recommendation in the condition report
+
+### Scenario: export the comparison evidence
+
+Use the same [recommendation](tracker-evaluation.md#requirement-recommend-a-camera-placement-and-lighting) as the comparison view. Add the ranked session statistics and applicable changes from the reference, or give the reason for no choice. Include excluded setups and reasons. Use the same report pages for PDF, CSV and PNG selection. The tests are `AccuracyTests.recommendationHandoff` and `AccuracyTests.conditionExport`.

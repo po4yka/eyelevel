@@ -50,7 +50,7 @@ Open **Accuracy → Gaze map** in a new personal evaluation or expand **Recent g
 
 Enable [Areas of interest (AOI)](docs/specs/gaze-areas.md) on either map. Draw areas or split the display in two. Compare dwell time, visits, fixations and transitions. Select **Copy JSON** to copy the summary.
 
-In **Accuracy → Compare tracking conditions**, [compare errors and coverage](docs/specs/tracker-evaluation.md#requirement-compare-tracking-accuracy-by-camera-angle-and-lighting) across lighting conditions or camera placements. Fit and evaluate each placement separately. Add the reports and select a reference condition.
+In **Accuracy → Compare tracking conditions**, [compare errors and coverage](docs/specs/tracker-evaluation.md#requirement-compare-tracking-accuracy-by-camera-angle-and-lighting) across lighting conditions or camera placements. Fit and evaluate each placement separately. Add the reports and select a reference condition. Eyelevel recommends a tested setup when the reports have comparable targets and sufficient paired coverage. Select **Prepare another evaluation** to check the result on another day.
 
 In **Accuracy**, enable [Compare gaze distribution](docs/specs/area-study.md). Choose two sessions or add another personal report. Compare area metrics, select a time interval on either chart or review changes by date.
 

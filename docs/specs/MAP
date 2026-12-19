@@ -281,3 +281,11 @@ App/Workspace/Exports/ConditionExport.swift docs/specs/report-export.md
 Tests/RecorderTests/AccuracyTests.swift docs/specs/report-export.md
 Training/eyelevel_data/gaze_conditions.py docs/specs/tracker-evaluation.md
 Training/tests/test_gaze_conditions.py docs/specs/tracker-evaluation.md
+App/Workspace/AccuracyRecommendation.swift docs/specs/tracker-evaluation.md
+App/Workspace/AccuracyRecommendation.swift docs/specs/recording-wizard.md
+App/Workspace/AccuracyAdvice.swift docs/specs/workspace.md
+App/Workspace/AccuracyAdvice.swift docs/specs/report-export.md
+Tests/RecorderTests/RecommendationTests.swift docs/specs/recording-wizard.md
+Tests/RecorderTests/RecommendationTests.swift docs/specs/workspace.md
+Tests/RecorderTests/RecommendationTests.swift docs/specs/tracker-evaluation.md
+Tests/RecorderTests/RecommendationTests.swift docs/specs/report-export.md

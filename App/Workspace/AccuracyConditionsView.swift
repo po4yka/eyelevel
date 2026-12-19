@@ -3,6 +3,7 @@ import UniformTypeIdentifiers
 
 struct AccuracyConditionsView: View {
     let report: AccuracyReport
+    let prepare: (AccuracyRecommendation.Candidate) -> Void
     @State private var study: AccuracyConditions?
     @State private var selection = AccuracyConditions.Selection(scenario: "")
     @State private var problem: String?
@@ -26,6 +27,8 @@ struct AccuracyConditionsView: View {
                         ForEach(rows) { row in Text(row.label).tag(row.id) }
                     }
                     let visible = rows.filter { selection.includes($0.id, relativeTo: base.id) }
+                    AccuracyAdvice(advice: .init(study: study, selection: selection, base: base), prepare: prepare)
+                        .disabled(loading)
                     ConditionScores(rows: visible, base: base, selection: selection)
                     ReportExport(label: "Export conditions…") {
                         ReportBook.conditions(study, rows: visible, base: base, selection: selection)
