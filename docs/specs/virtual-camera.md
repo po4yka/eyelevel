@@ -485,6 +485,13 @@ Use `--fps` for the input rate, `--delay-ms` for the simulated capture delay, `-
 
 The [proxy generator warm-up](proxy-graphs.md#scenario-the-first-frame-uses-a-ready-generator) finishes before the delivery clock starts. The first timing of each frame stage includes the first frame. The report lists this timing separately from the nearest-rank percentiles of the last 900 samples of each stage. Without proxies one command buffer combines the crop and composite. GPU queue time starts before commit. The host footprint includes the local source and sink. The sampled peak can miss short peaks. At the nominal input rate without simulated omissions, a run of at least one throughput window also checks minimum deliveries, gaps, preparation and generator percentiles, the sampled peak and the final footprint against section 3 of REQUIREMENTS. These checks use the last timing window and the complete delivery counts. The longest gap includes the wait for the first frame and the interval from the last delivery to the end. It cannot confirm camera delay, call performance or model quality.
 
+#### Scenario: verify every delivery on a slow host
+
+- Use `--verify-delivery <seconds>` in place of `--measure <seconds>` for a local integrity test. Reject a command with both options. The CI matrix uses `Scripts/check-local-video.sh --verify-delivery <host executable> 1` and a separate [replay](recorder.md#requirement-replay-one-verified-video-stream-locally).
+- Keep the original presentation times. Before the local source takes the next buffer, wait for a free scheduler slot if the active and pending slots are full. Use the pipeline drain timeout. Count only actual submissions. A failed frame releases its slot but does not count as an accepted frame. Require complete delivery and the same identity checks as in a measurement.
+- This test can take longer than the input interval. Do not use its timing for throughput acceptance. The default matrix, `--measure` and live capture do not wait for a free slot. They keep the newest pending frame during overload.
+- Tests: `LocalPipelineTests.deliveryUnderGPUStall`, `deliveryCountsActualSubmissions`, `stress` and `StreamGroupTests.roundTrip`
+
 #### Scenario: the source ID survives scaling
 
 - Each synthetic frame carries the low bits of its presentation time in the luma plane outside the edit region. Reject a different ID or a repeated timestamp. A second ID in the center must agree after the identity composite or bypass. A proxy replaces the center, so only the outer ID is checked for proxy output

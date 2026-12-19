@@ -108,5 +108,5 @@ jobs:
             "$host" "--check-$check" --frames "$root/data/session/a" > "$root/$check.jsonl"
             (cd Training && uv run --locked python -m eyelevel_data --recordings "$root/data/catalog.json" --split auxiliary_only --camera a "--$check" "$root/$check.jsonl")
           done
-          Scripts/check-local-video.sh "$host" 1
-          "$host" --measure 1 --source replay --stream "$root/data/session/a" --output local
+          Scripts/check-local-video.sh --verify-delivery "$host" 1
+          "$host" --verify-delivery 1 --source replay --stream "$root/data/session/a" --output local

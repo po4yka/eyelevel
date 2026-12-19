@@ -268,7 +268,7 @@ Use `--measure <seconds> --source replay --stream <stream directory> --output lo
 
 #### Scenario: replay generated input
 
-- A verified stream passes through the scheduler, renderer and local sink. Reject a damaged stream before replay
+- A verified stream passes through the scheduler, renderer and local sink. In [delivery verification](virtual-camera.md#scenario-verify-every-delivery-on-a-slow-host), wait for capacity before taking each replay buffer. Require all frames in the selected interval. Reject a damaged stream before replay
 - Test: `StreamGroupTests.roundTrip` and the local CI command
 
 ### Requirement: bind the camera to the recording

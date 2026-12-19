@@ -95,7 +95,7 @@ With the arguments `--measure <seconds> --proxies <directory> <compute units>` t
 - With `cpuAndGPU`, the host runs the loaded generator once on its initial tensors on the inference queue before the sink or source starts. It checks both outputs. A prediction or validation error stops startup
 - The host discards the image and state. The first crop replaces the initial source tensor. The first frame uses the initial temporal state
 - The report gives `startup generator` and `startup validation` separately. The first `generator` sample includes the call for the first frame. Other compute settings have no extra call
-- Test: `Scripts/check-local-video.sh <host executable> 3 <proxy directory>` checks one warm-up and one generator call per submitted frame at both input sizes
+- Test: `Scripts/check-local-video.sh <host executable> 3 <proxy directory>` checks one warm-up and one generator call per submitted frame at both input sizes. The optional [delivery verification](virtual-camera.md#scenario-verify-every-delivery-on-a-slow-host) mode keeps these checks. Use the default mode for timing
 
 #### Scenario: a crop for a generator outside the renderer
 

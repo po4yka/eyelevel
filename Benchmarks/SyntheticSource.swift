@@ -48,7 +48,7 @@ struct SyntheticSource: LocalFrameSource {
     var delay = 0.0
     var missingColorEvery = 0
 
-    func deliver(to receive: FrameReceiver) throws -> Int {
+    func deliver(to receive: FrameReceiver, beforeFrame: (Int) throws -> Void) throws -> Int {
         let pool = try LocalBuffers(size: size)
         let start = hostSeconds()
         var count = 0
@@ -57,6 +57,7 @@ struct SyntheticSource: LocalFrameSource {
             let deadline = start + Double(index) / Double(fps)
             Thread.sleep(forTimeInterval: max(0, deadline + delay - hostSeconds()))
             if skipEvery == 0 || !(index + 1).isMultiple(of: skipEvery) {
+                try beforeFrame(count)
                 try autoreleasepool {
                     let buffer = try pool.take()
                     let time = CMTime(seconds: deadline, preferredTimescale: 60_000)

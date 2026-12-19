@@ -4,6 +4,7 @@ import Foundation
 struct LocalOptions {
     var values: [String: String] = [:]
     var bypass = false
+    let verifyDelivery: Bool
     let seconds: Double
     let size: CaptureSize
     let source: String
@@ -11,7 +12,7 @@ struct LocalOptions {
     init(_ arguments: [String]) throws {
         var args = arguments[...]
         let keys = [
-            "--source", "--output", "--measure", "--format", "--fps", "--drop-every",
+            "--source", "--output", "--measure", "--verify-delivery", "--format", "--fps", "--drop-every",
             "--stream", "--delay-ms", "--missing-color-every", "--proxies",
         ]
         while let key = args.popFirst() {
@@ -25,11 +26,13 @@ struct LocalOptions {
             values[key] = value
             if key == "--proxies" { values["units"] = args.popFirst() }
         }
-        guard let duration = BenchmarkDuration.seconds(values["--measure"] ?? ""),
+        verifyDelivery = values["--verify-delivery"] != nil
+        guard !verifyDelivery || values["--measure"] == nil,
+            let duration = BenchmarkDuration.seconds(values["--verify-delivery"] ?? values["--measure"] ?? ""),
             let selected = CaptureSize(rawValue: values["--format"] ?? CaptureSize.hd.rawValue),
             let input = values["--source"], ["synthetic", "replay"].contains(input),
             (values["--output"] ?? "local") == "local"
-        else { throw LocalFailure("Use --measure <seconds> --source synthetic --output local.") }
+        else { throw LocalFailure("Use --measure or --verify-delivery with seconds and a local source.") }
         seconds = duration
         size = selected
         source = input
@@ -61,7 +64,8 @@ enum LocalRun {
     static func requested(_ arguments: [String]) -> Bool {
         arguments.contains { value in
             [
-                "--source", "--output", "--stream", "--synthetic-rig", "--verify-rig", "--fps", "--drop-every",
+                "--source", "--output", "--verify-delivery", "--stream", "--synthetic-rig", "--verify-rig", "--fps",
+                "--drop-every",
                 "--delay-ms", "--missing-color-every", "--synthetic-record",
             ].contains {
                 value == $0 || value.hasPrefix($0 + "=")
@@ -119,8 +123,9 @@ enum LocalRun {
         print(
             "LOCAL \(options.source) input \(options.size.rawValue), units \(options.values["units"] ?? "none"), bypass \(options.bypass)"
         )
+        if options.verifyDelivery { print("Delivery verification with backpressure. Not a throughput measurement.") }
         sink.start()
-        let count = try source.deliver(to: pipeline.process)
+        let count = try pipeline.deliver(source, verifyDelivery: options.verifyDelivery)
         let result = try pipeline.drain(count)
         let output = sink.finish()
         let samples = memory.finish()
@@ -144,7 +149,7 @@ enum LocalRun {
         _ options: LocalOptions, _ memory: MemorySampler.Samples, _ state: LocalSink.State,
         _ profile: TimingSummary
     ) throws {
-        guard options.source == "synthetic", options.seconds >= 60,
+        guard !options.verifyDelivery, options.source == "synthetic", options.seconds >= 60,
             try options.number("--fps", 30, 1...240) == 30, options.values["--drop-every"] == nil
         else { return }
         guard let minimum = state.delivery.minimum, minimum >= 29 * 60, state.delivery.gap <= 0.15,

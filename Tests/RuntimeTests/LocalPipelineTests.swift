@@ -236,3 +236,34 @@ extension LocalPipelineTests {
         #expect(sink.snapshot.invalid == 0)
     }
 }
+
+extension LocalPipelineTests {
+    @Test func deliveryUnderGPUStall() throws {
+        let sink = LocalSink(input: .fullHD)
+        let profile = Timings { stage in
+            if stage == "downscale" { Thread.sleep(forTimeInterval: 0.1) }
+        }
+        let path = try Passthrough(sink: sink, size: .fullHD, profile: profile)
+        let input = SyntheticSource(size: .fullHD, seconds: 0.2)
+        let count = try path.deliver(input, verifyDelivery: true)
+        let result = try path.drain(count)
+        #expect(count == 6)
+        #expect(result.outcomes[.replaced] == nil)
+        #expect(result.outcomes[.published] == count)
+        #expect(sink.snapshot.accepted == count && sink.snapshot.invalid == 0)
+    }
+}
+
+extension LocalPipelineTests {
+    @Test func deliveryCountsActualSubmissions() throws {
+        let sink = LocalSink()
+        let path = try Passthrough(sink: sink)
+        let input = SyntheticSource(size: .hd, seconds: 0.2, skipEvery: 2, missingColorEvery: 3)
+        let count = try path.deliver(input, verifyDelivery: true)
+        let result = try path.drain(count)
+        #expect(count == 3)
+        #expect(result.outcomes[.colorUnsupported] == 1)
+        #expect(result.outcomes[.published] == 2)
+        #expect(sink.snapshot.accepted == 2)
+    }
+}

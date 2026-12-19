@@ -7,7 +7,7 @@ struct ReplaySource: LocalFrameSource {
     let directory: URL
     let size: CaptureSize
     let seconds: Double
-    func deliver(to receive: FrameReceiver) throws -> Int {
+    func deliver(to receive: FrameReceiver, beforeFrame: (Int) throws -> Void) throws -> Int {
         let reader = FrameStreamReader(directory: directory)
         let report = try reader.verify()
         guard report.failed == 0, report.frames > 0 else { throw RecorderError.incomplete("Invalid replay input.") }
@@ -26,6 +26,7 @@ struct ReplaySource: LocalFrameSource {
             let elapsed = (pts - first).seconds
             guard elapsed.isFinite, elapsed >= 0 else { throw RecorderError.incomplete("Invalid replay time.") }
             guard elapsed < seconds else { return }
+            try beforeFrame(count)
             let buffer = try pool.take()
             try frame.copyPlanes(planes, into: buffer)
             let deadline = start + elapsed

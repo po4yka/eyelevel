@@ -18,6 +18,8 @@ struct SinkStall {
     }
 }
 
+/// Call beforeFrame with the number of prior submissions before taking a buffer.
+/// Only offline verification can wait here. The frame receiver stays nonblocking.
 protocol LocalFrameSource {
-    func deliver(to receive: FrameReceiver) throws -> Int
+    func deliver(to receive: FrameReceiver, beforeFrame: (Int) throws -> Void) throws -> Int
 }

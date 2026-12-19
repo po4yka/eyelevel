@@ -1,15 +1,20 @@
 #!/bin/sh
 # Run the unsigned host directly. Never open the GUI or request a camera.
 set -eu
+mode=--measure
+if [ "${1:-}" = --verify-delivery ]; then
+    mode=--verify-delivery
+    shift
+fi
 host=${1:?host executable}
 seconds=${2:-3}
 models=${3:-}
 status=0
 run_local() {
-    "$host" --measure "$seconds" --source synthetic --output local "$@" || status=1
+    "$host" "$mode" "$seconds" --source synthetic --output local "$@" || status=1
 }
 check_gpu() {
-    report=$("$host" --measure "$seconds" --source synthetic --output local --format "$size" --proxies "$models" cpuAndGPU) || status=1
+    report=$("$host" "$mode" "$seconds" --source synthetic --output local --format "$size" --proxies "$models" cpuAndGPU) || status=1
     printf '%s\n' "$report"
     # Check the real graphs. Wall times depend on machine load.
     if ! printf '%s\n' "$report" | awk '

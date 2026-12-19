@@ -288,12 +288,23 @@ extension Duration {
 }
 
 extension Passthrough {
+    func deliver(_ source: any LocalFrameSource, verifyDelivery: Bool) throws -> Int {
+        try source.deliver(to: process) { submitted in
+            // Keep one active frame and one pending frame. Never pace live input this way.
+            if verifyDelivery && submitted >= 2 { try waitForCompletion(submitted - 1) }
+        }
+    }
+
     func drain(_ count: Int) throws -> TimingSummary {
+        try waitForCompletion(count)
+        return timings.summary()
+    }
+
+    private func waitForCompletion(_ count: Int) throws {
         let deadline = hostSeconds() + 10
         while timings.completed < count {
             guard hostSeconds() < deadline else { throw LocalFailure("Pipeline drain timeout.") }
             Thread.sleep(forTimeInterval: 0.002)
         }
-        return timings.summary()
     }
 }
