@@ -42,6 +42,7 @@ private final class FixationController: NSObject, NSApplicationDelegate {
     private var quality = QualityPrompt()
     private var closing = false
     private var stoppedEarly = false
+    private var chat: ChatCapture?
     private var pauseRequest: Double?
     private var lastOnset: Double?
     private var restDeadline: Double?
@@ -87,6 +88,7 @@ private final class FixationController: NSObject, NSApplicationDelegate {
             scenario: scenario)
         lastKeyWindow = now
         window = KeyWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        chat = try ChatCapture.begin(session: directory)
         super.init()
         configureWindow()
     }
@@ -164,7 +166,7 @@ private final class FixationController: NSObject, NSApplicationDelegate {
 
     @objc private func tick() {
         if let failure = run?.failure { end(failure: failure) }
-        if !closing && RecordingParent.hasExited {
+        if shouldStop() {
             requestEnd()
             return
         }
@@ -311,6 +313,17 @@ extension FixationController {
         guard let step = session.prompt else { return }
         let panel = state.map { quality.panel($0, window: interval, now: now, plan: plan, step: step) }
         if entering || panel != nil { view.prompt(step, plan: plan, recording: run != nil, panel: panel) }
+    }
+
+    private func shouldStop() -> Bool {
+        guard !closing else { return false }
+        if RecordingParent.hasExited { return true }
+        switch chat?.poll(at: hostSeconds()) {
+        case .stop: return true
+        case .pause: pauseCapture()
+        case nil: break
+        }
+        return false
     }
 
     private func pauseCapture() {

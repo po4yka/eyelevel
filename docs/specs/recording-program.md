@@ -4,6 +4,8 @@
 
 Collect a series of single-camera sessions with breaks. Show the next unfinished task and the requested conditions after a restart.
 
+A [chat recording](chat-recording.md) can use the same condition review after verification. Keep the observations separate from the accepted steps. Test: CollectionProgramTests.missingFaceDoesNotChangeCoverage.
+
 ## Invariants
 
 - Store the program under the selected local data folder. Never store face images, device selectors, permission choices or lens files in the program.

@@ -69,7 +69,13 @@ struct RecordingReportTests {
         }
         let good = result(dropped: 0)
         #expect(good.missing == [4] && good.fixations == 1 && good.eligibleFrames == 10)
+        #expect(ChatCapture.Summary(good).recommendation == "repeat_missing")
+        var paused = good
+        paused.remainingSeconds = 17
+        let summary = ChatCapture.Summary(paused)
+        #expect(summary.recommendation == "resume" && summary.missing == [4] && summary.remainingSeconds == 17)
         let bad = result(dropped: 1)
+        #expect(ChatCapture.Summary(bad).recommendation == "check_capture_and_repeat")
         #expect(bad.intact && !bad.usable && bad.missing == [1, 4])
         #expect(bad.correct == 1 && bad.fixations == 0 && bad.eligibleFrames == 0)
     }

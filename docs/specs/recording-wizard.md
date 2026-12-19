@@ -10,6 +10,8 @@ Enable [screen recording](screen-recording.md) under Local storage to record the
 
 Use the optional [audio controls](recording-audio.md) to select sources. Check access before preview. Include the sources in the storage estimate and confirmation.
 
+The [chat controller](chat-recording.md) can launch a guided session without the wizard. It uses a separate queue and does not change the wizard draft or start preview.
+
 ## Invariants
 
 - Opening Record and changing a setting cannot start capture. Start camera preview requests access. The preview keeps only the current work and the newest pending sample. It writes no video.

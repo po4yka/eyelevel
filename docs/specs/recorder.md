@@ -16,6 +16,8 @@ For optional [screen recording](screen-recording.md), use `--record-screen`. The
 
 For [recording audio](recording-audio.md), select each source separately. Verification also checks the selected audio files.
 
+The [chat controller](chat-recording.md) uses `--chat-control` with a guided session day. Check for cancellation before capture. Read requests only in the current attempt directory. Use the same pause and stop paths as the target window. Test: ChatCaptureTests.scopedRequests.
+
 ## Invariants
 
 - A recording has the face of the user. It starts only on the explicit launch argument `--record`, and the user gives the directory. The user gives an absolute local path without parent references ([DATA_AND_TRAINING.md](../DATA_AND_TRAINING.md) section 1). The recorder resolves symbolic links before it requests camera access. In a checkout, it accepts only a directory in the top-level `data/` tree that passes `git check-ignore`. Outside a checkout, it also requires a directory in a `data/` tree. The nearest existing directory must be on a known local volume. The recorder rejects iCloud items and known sync paths. It checks the path again after it makes the directory. Git ignores each recording file name in this project. The files are readable only by the user. The recorder sends nothing and logs no image.

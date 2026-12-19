@@ -105,6 +105,12 @@ struct CollectionProgramTests {
         #expect(samples.first?.lighting?.values[.scene] != nil)
         #expect(samples.first?.lighting?.values[.face] == nil)
         #expect(samples.first?.head == nil && samples.first?.issue != nil)
+        let folder = detail.stream.deletingLastPathComponent().deletingLastPathComponent()
+        try await ChatCapture(folder: folder).publish(report)
+        let summary = try JSONDecoder().decode(
+            ChatCapture.Summary.self, from: Data(contentsOf: folder.appendingPathComponent("chat-result.json")))
+        #expect(summary.conditions?.sampledSteps == 1 && summary.conditions?.advice["Expected one face."] == 1)
+        #expect(summary.missing.isEmpty && summary.recommendation == "accept")
         let program = CollectionProgram(profiles: [profile])
         #expect(try program.tasks(LibrarySession.scan(root))[0].completed == 1)
     }

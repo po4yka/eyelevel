@@ -4,6 +4,8 @@ Eyelevel is a personal macOS application that redirects the gaze of one person i
 
 **Status:** stage 0 prototype. The host sends camera frames through a Metal crop and composite to the Camera Extension. The recorder stores frames and fixation events. The project also includes untrained Core ML proxy graphs, a Metal avatar proxy, and measurement tools. There is no trained model or gaze correction yet. See [ROADMAP.md](docs/ROADMAP.md) for measurements and their test conditions.
 
+For [recording control from chat](docs/specs/chat-recording.md), run `uv run --locked python -m eyelevel_data.chat status` from Training. Prepare a queue with operator notes. Start, pause or stop one attempt and read the verified report by ID.
+
 In **Settings → Appearance and language**, select English or Russian and a light or dark appearance. Both settings follow macOS until you change them. Eyelevel saves the choices on this Mac.
 
 In **Record → Camera → Session conditions**, use [Camera placement](docs/specs/camera-placement.md) to select an angle or enter measured offsets and angles. Select a camera and a local data folder to save reusable placements.

@@ -49,6 +49,10 @@ enum Recording {
 
     private static func preflight(_ directory: URL, _ size: CaptureSize, _ seconds: Double, arguments: [String]) throws
     {
+        if arguments.contains("--chat-control"), !arguments.contains("--session-day") {
+            throw RecorderError.file("Chat control requires a guided session.")
+        }
+        try ChatCapture.checkStart(directory)
         let audio = SoundSource.selected(arguments)
         let screen = arguments.contains("--record-screen")
         let extra = (screen ? ScreenTrack.budget(seconds) : 0) + RecordingAudio.budget(seconds, count: audio.count)
@@ -79,6 +83,7 @@ enum Recording {
             let camera = try request.camera(in: request.devices())
             try RecordingParent.check()
             try limits.checkDay(arguments: CommandLine.arguments)
+            try ChatCapture.checkStart(directory)
             let session = try createSession(in: directory)
             let run = try RecordingRun(
                 camera: camera, mode: request.mode, session: session, limits: limits, scenario: scenario)
@@ -154,6 +159,9 @@ enum Recording {
             if let scenario {
                 let session = stream.deletingLastPathComponent()
                 let folder = day == nil ? session : session.deletingLastPathComponent()
+                if CommandLine.arguments.contains("--chat-control") {
+                    try ChatCapture(folder: folder).mark("verifying")
+                }
                 report = try RecordingReport.verify(stream, plan: scenario, folder: folder)
             } else {
                 report = try FrameStreamReader(directory: stream).verify()
@@ -171,6 +179,11 @@ enum Recording {
             if passed, let index = day, let scenario {
                 try GuidedCatalog.finish(
                     report, stream: stream, scenario: scenario, day: CommandLine.arguments[index + 1])
+            }
+            if CommandLine.arguments.contains("--chat-control"), let scenario, let key = report.metadata?.mode.cameraKey
+            {
+                let folder = stream.deletingLastPathComponent().deletingLastPathComponent()
+                try ChatCapture(folder: folder).finish(plan: scenario, key: key)
             }
             print(passed ? "PASS" : "FAIL")
             exit(passed ? 0 : 1)

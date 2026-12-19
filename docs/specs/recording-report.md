@@ -10,6 +10,8 @@ Show the separate [lighting summary](lighting.md) next to the verified snapshot.
 
 Use [Export recording report](report-export.md) in the wizard or session library to save the results and step outcomes.
 
+A [chat recording](chat-recording.md) adds a separate summary after verification. Use the original source indices and the same acceptance rules. Test: RecordingReportTests.repeatAfterDrop.
+
 ## Invariants
 
 - Use the verified frame timestamps and the confirmed target log. Count frames during the checksum pass. Keep only the plan, events and counters for each step.

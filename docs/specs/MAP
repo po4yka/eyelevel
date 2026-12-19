@@ -289,3 +289,8 @@ Tests/RecorderTests/RecommendationTests.swift docs/specs/recording-wizard.md
 Tests/RecorderTests/RecommendationTests.swift docs/specs/workspace.md
 Tests/RecorderTests/RecommendationTests.swift docs/specs/tracker-evaluation.md
 Tests/RecorderTests/RecommendationTests.swift docs/specs/report-export.md
+Recorder/ChatCapture.swift docs/specs/chat-recording.md
+Training/eyelevel_data/chat.py docs/specs/chat-recording.md
+Training/eyelevel_data/chat_plan.py docs/specs/chat-recording.md
+Training/tests/test_chat.py docs/specs/chat-recording.md
+Tests/RecorderTests/ChatCaptureTests.swift docs/specs/chat-recording.md
