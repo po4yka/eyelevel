@@ -4,6 +4,12 @@ import Foundation
 /// The capture queue submits immutable samples. Only the storage queue writes until finish drains it.
 final class RecordingSink: @unchecked Sendable {
     private let storage: RecordingStorage
+    private let compressor = FrameCompressor()
+    private let lanes: [RecordingEncoderLane]
+    // Only the serial capture callback selects a lane.
+    private var nextLane = 0
+    private let media: RecordingStorage?
+    var peakEncodedBytes: Int { media?.peak ?? 0 }
     // Reserve before copying. The minimum charge bounds closures and drop records too.
     static let minimumCharge = 1 << 20
     static let storageLimit = 32 * minimumCharge
@@ -48,21 +54,38 @@ final class RecordingSink: @unchecked Sendable {
 
     private let window: RecordingWindow
 
-    init(
+    convenience init(
         directory: URL, window: RecordingWindow, sessionID: UUID = UUID(), limit: Int = RecordingSink.storageLimit,
         monitor: LiveRecordingQuality? = nil
-    )
-        throws
-    {
+    ) throws {
+        let parent = try RecordingLimits.existingAncestor(directory)
+        let removable = try parent.resourceValues(forKeys: [.volumeIsRemovableKey]).volumeIsRemovable == true
+        let media = removable ? RecordingStorage(label: "eyelevel.media", limit: 768 << 20, items: 512) : nil
+        try self.init(
+            directory: directory, window: window, sessionID: sessionID, monitor: monitor,
+            queues: (limit, media))
+    }
+
+    init(
+        directory: URL, window: RecordingWindow, sessionID: UUID = UUID(), monitor: LiveRecordingQuality? = nil,
+        queues: (rawLimit: Int, media: RecordingStorage?)
+    ) throws {
         self.monitor = monitor
-        storage = RecordingStorage(label: "eyelevel.recording", limit: min(limit, Self.storageLimit), items: 32)
+        media = queues.media
+        lanes = queues.media == nil ? [] : [RecordingEncoderLane(), RecordingEncoderLane()]
+        storage = RecordingStorage(
+            label: "eyelevel.recording", limit: min(queues.rawLimit, Self.storageLimit), items: 32)
         try RecordingSpace.check(directory, required: RecordingSpace.reserve)
         self.directory = directory
         self.window = window
         writer = try FrameStreamWriter(directory: directory, sessionID: sessionID)
     }
 
-    func drain() { storage.drain() }
+    func drain() {
+        for lane in lanes { lane.drain() }
+        storage.drain()
+        media?.drain()
+    }
 
     /// Read only after capture stops and the storage queue drains.
     var targetBoundary: (lastFrame: Double, cutoff: Double)? {
@@ -127,30 +150,52 @@ final class RecordingSink: @unchecked Sendable {
             guard input.rows.reduce(0, { $0 + $1.bytes.count }) == size else {
                 throw RecorderError.incomplete("The planes do not match the capture dimensions.")
             }
-            return { [self] in
-                var free: Int64?
-                if writer.frames.isMultiple(of: 30) && (writer.frames > 0 || monitor != nil) {
-                    let bytes = try RecordingSpace.available(directory)
-                    try RecordingSpace.validate(available: bytes, required: RecordingSpace.reserve)
-                    free = bytes
-                }
-                let frame = try writer.append(input)
-                lock.withLock { lastPresentation = time.seconds }
-                if writer.frames == 30 || writer.frames.isMultiple(of: 1800) {
-                    try writer.checkpoint(in: directory)
-                }
-                if let monitor {
-                    let fraction = storage.fraction
-                    monitor.store(frame, directory: directory, quality: writer.quality, queue: fraction, free: free)
-                }
-                arrivals = (arrivals?.first ?? arrival, arrival)
-                let duration = hostSeconds() - arrival
-                if appendSeconds.count < 3600 {
-                    appendSeconds.append(duration)
-                } else {
-                    appendSeconds[(writer.frames - 1) % 3600] = duration
-                }
+            guard !lanes.isEmpty else {
+                return { [self] in try append(compressor.encode(input)) }
             }
+            let result = lanes[nextLane].submit(input)
+            nextLane = (nextLane + 1) % lanes.count
+            return { [self] in
+                let encoded = try result()
+                try writeInOrder(bytes: encoded.size) { [self] in try append(encoded) }
+            }
+        }
+    }
+
+    /// Frames and drops must cross the same queues in capture order.
+    private func writeInOrder(bytes: Int, _ write: @escaping @Sendable () throws -> Void) throws {
+        if let media {
+            media.submit(to: self, bytes: max(bytes, Self.minimumCharge)) { write }
+        } else {
+            try write()
+        }
+    }
+
+    private func append(_ input: EncodedRecordingFrame) throws {
+        var free: Int64?
+        if writer.frames.isMultiple(of: 30) && (writer.frames > 0 || monitor != nil) {
+            let bytes = try RecordingSpace.available(directory)
+            try RecordingSpace.validate(available: bytes, required: RecordingSpace.reserve)
+            free = bytes
+        }
+        let frame = try writer.append(input)
+        lock.withLock { lastPresentation = input.time.seconds }
+        if writer.frames == 30 || writer.frames.isMultiple(of: 1800) {
+            try writer.checkpoint(in: directory)
+        } else if media != nil {
+            try writer.flushBatch()
+        }
+        if let monitor {
+            let fraction = max(storage.fraction, media?.fraction ?? 0)
+            monitor.store(frame, directory: directory, quality: writer.quality, queue: fraction, free: free)
+        }
+        let arrival = input.arrival
+        arrivals = (arrivals?.first ?? arrival, arrival)
+        let duration = hostSeconds() - arrival
+        if appendSeconds.count < 3600 {
+            appendSeconds.append(duration)
+        } else {
+            appendSeconds[(writer.frames - 1) % 3600] = duration
         }
     }
 
@@ -168,8 +213,10 @@ final class RecordingSink: @unchecked Sendable {
         guard inPairedInterval(time, drop: true) else { return }
         submit {
             { [self] in
-                try writer.appendDrop(time: time, reason: reason)
-                monitor?.drop()
+                try writeInOrder(bytes: 0) { [self] in
+                    try writer.appendDrop(time: time, reason: reason)
+                    monitor?.drop()
+                }
             }
         }
     }

@@ -118,7 +118,7 @@ struct CollectionView: View {
         if library.loading {
             ProgressView("Checking local sessions…").frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if library.root == nil || library.programError != nil || library.problem != nil {
-            Text("Choose a local folder named data. Each program stays with its recordings.")
+            Text("Choose a data folder or an SD card. Each program stays with its recordings.")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if !library.tasks.isEmpty && tab == "Plan" {
             RecordingPlanner(workspace: workspace, model: model, selection: $selection)

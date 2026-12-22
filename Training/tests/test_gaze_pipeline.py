@@ -287,6 +287,42 @@ def test_record_catalog_and_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPa
         gaze_capture.record("train", "device-id", "unknown", gaze_capture.Plan(1, 4))
 
 
+def test_no_hard_links(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    import errno
+    from datetime import date
+
+    from eyelevel_data import gaze_capture
+
+    folder = tmp_path / "data/gaze/attempt"
+    folder.mkdir(parents=True)
+    day = date.today()
+    entry = {"day": day.isoformat(), "split": "train"}
+
+    def unsupported(*_args: object):
+        raise OSError(errno.ENOTSUP, "no hard links")
+
+    monkeypatch.setattr(gaze_capture.os, "link", unsupported)
+    path = gaze_capture.publish(folder, day, entry)
+    with pytest.raises(FileExistsError):
+        gaze_capture.publish(folder, day, {**entry, "path": "other"})
+    assert json.loads(path.read_bytes()) == [entry]
+    assert list(folder.iterdir()) == [path]
+
+
+def test_missing_recording_volume(tmp_path: Path):
+    from eyelevel_data.gaze_capture import recording_data
+
+    with pytest.raises(FileNotFoundError):
+        recording_data(tmp_path / "absent")
+    with pytest.raises(ValueError, match="absolute mount path"):
+        recording_data(Path("card"))
+    alias = tmp_path / "alias"
+    alias.symlink_to(tmp_path)
+    with pytest.raises(ValueError, match="without links"):
+        recording_data(alias)
+    assert not (tmp_path / "Eyelevel").exists()
+
+
 def test_moved_camera_and_catalog_tamper(tmp_path: Path):
     from eyelevel_data.gaze_capture import check_session
 

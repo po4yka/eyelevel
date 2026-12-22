@@ -6,7 +6,7 @@ This document describes the recorder, the recordings, the data splits, the train
 
 ## 1. Privacy rules
 
-- All recordings contain the face of the user. They stay on the local machine in `data/`, which Git ignores. Do not sync the directory with another machine or service. The recorder checks the volume and rejects known cloud storage paths. It cannot detect every custom sync rule.
+- All recordings contain the face of the user. Keep them in `data/` on this Mac or on a private local [SD card](specs/recorder.md#scenario-record-on-an-sd-card). In a checkout, Git must ignore that folder. Keep the card secure. On exFAT, the mount controls access. Another computer can read the files. Do not sync the directory with another machine or service. The recorder checks the volume and rejects known cloud storage paths. It cannot detect every custom sync rule.
 - [Screen recordings](specs/screen-recording.md) can contain private windows and notifications. Keep them local. Do not include display frames in training or upload them to a rented GPU.
 - [Recorded audio](specs/recording-audio.md) can include private speech and other applications. Get consent before capture. Keep the audio files and movies local. Exclude them from training.
 - Do not commit recordings, frames, model checkpoints, exported models, or calibration files.
@@ -36,11 +36,11 @@ Raw 1080p frames in 8-bit 4:2:0 use approximately 93 MB for each second, which i
 
 | Candidate | Property |
 |---|---|
-| Lossless compression of the complete frame, for example a lossless video codec or a general compressor on each plane | All pixels are exact. The compression ratio and the write speed are not measured |
+| Lossless compression of the complete frame, for example a lossless video codec or a general compressor on each plane | All pixels are exact. The data rate depends on the scene |
 | Hybrid: the face region without loss and the complete frame with a high-quality codec | Smaller. Only the face region is exact |
 | An external disk | Removes the limit. The write speed must be sufficient |
 
-The recorder has the first candidate: LZFSE on each plane ([specs/recorder.md](specs/recorder.md)). Its compression ratio and write speed are not measured, and the decision stays open.
+The recorder can write to a local disk or a removable card. Both use LZFSE on each plane ([specs/recorder.md](specs/recorder.md)). See [stage 0E](ROADMAP.md#22-stage-0-measured-results) for a measurement with one camera and one card. The storage format decision stays open.
 
 The bit-exact test checks the structure of the index and its SHA-256. It compares the decoded pixels with the hash of each captured frame. See [the recorder format](specs/recorder.md#format) for the file contract. It applies to all data that is stored without loss: the complete frame for the first candidate, the face region for the hybrid. The recorder reports explicit drops and checks capture continuity separately. The [recovery reader](specs/recorder.md#scenario-recover-an-interrupted-stream-without-completing-it) can read verified frames after an interruption. Keep these frames out of training.
 

@@ -155,7 +155,7 @@ private struct SetupView: View {
                     "Includes windows and notifications during Space prompts. P ends capture. Close private content before you start."
                 )
             }
-            Button("Choose data folder…") { select(folder: true) }.disabled(wizard.setup.collectionID != nil)
+            Button("Choose data folder or SD card…") { select(folder: true) }.disabled(wizard.setup.collectionID != nil)
             space
             restSettings
             TextField("Time limit in seconds", text: $wizard.setup.seconds)
@@ -198,6 +198,9 @@ private struct SetupView: View {
                 if let required = wizard.setup.bytes, available < required {
                     Label("Free space or reduce the duration or resolution.", systemImage: "exclamationmark.triangle")
                 }
+            } else {
+                Label(
+                    "Reconnect the recording volume or choose another folder.", systemImage: "exclamationmark.triangle")
             }
         }
     }
@@ -252,12 +255,22 @@ private struct SetupView: View {
         panel.canChooseDirectories = folder
         panel.canCreateDirectories = folder
         if folder {
-            panel.message = AppText.text("Choose a local folder named data. Sessions go in its gaze subfolder.")
+            panel.message = AppText.text(
+                "Choose a data folder or an SD card. Eyelevel creates Eyelevel/data on the card.")
         } else {
             panel.allowedContentTypes = [.json]
         }
-        if panel.runModal() == .OK {
-            if folder { wizard.setup.root = panel.url } else { wizard.setup.profile = panel.url }
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard folder else {
+            wizard.setup.profile = url
+            return
+        }
+        do {
+            wizard.setup.root = try RecordingLimits.dataFolder(url)
+            wizard.problem = nil
+        } catch {
+            wizard.setup.root = nil
+            wizard.problem = error.localizedDescription
         }
     }
 }

@@ -33,8 +33,15 @@ final class SessionLibrary {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.message = AppText.text(
-            "Choose the data folder that contains gaze. Eyelevel remembers this folder on this Mac.")
-        if panel.runModal() == .OK, let url = panel.url { refresh(url) }
+            "Choose a data folder or an SD card. Eyelevel creates Eyelevel/data on the card.")
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            refresh(try RecordingLimits.dataFolder(url))
+        } catch {
+            task?.cancel()
+            loading = false
+            problem = error.localizedDescription
+        }
     }
 
     func close() {

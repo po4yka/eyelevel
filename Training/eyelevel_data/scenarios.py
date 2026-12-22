@@ -124,7 +124,7 @@ def run(args: argparse.Namespace) -> Record:
         subprocess.run([cmd[0], *scenario_options(spec, "--rehearse-scenario")], check=True)
         return {}
     capture = recording_plan(args, plan)
-    path = record(args.split, args.camera, args.format, capture)
+    path = record(args.split, args.camera, args.format, capture, volume=args.volume)
     print(f"Catalog: {path}", flush=True)
     return check(path, dataset_coverage=args.dataset_coverage)
 
@@ -166,6 +166,9 @@ def command_parser() -> argparse.ArgumentParser:
             sub.add_argument("--host", type=Path, default=HOST)
             continue
         sub.add_argument("--dataset-coverage", action="store_true")
+        sub.add_argument(
+            "--volume", type=Path, help="Mounted SD card, for example /Volumes/SanDisk512"
+        )
         sub.add_argument("--seconds", type=int, required=True)
         sub.add_argument("--camera")
         sub.add_argument("--format", default="1280x720")

@@ -76,7 +76,7 @@ enum RecorderError: LocalizedError {
     }
 }
 
-/// A recording is never written over, and only the user can read it.
+/// Request owner access only. A removable file system can use permissions from the mount.
 func createRecordingFile(_ url: URL) throws -> FileHandle {
     let descriptor = open(url.path, O_WRONLY | O_CREAT | O_EXCL, 0o600)
     guard descriptor >= 0 else {
@@ -101,7 +101,23 @@ func publishRecordingFile(_ bytes: Data, at url: URL, replacing: Bool = false) t
     defer { try? FileManager.default.removeItem(at: temporary) }
     try handle.write(contentsOf: bytes)
     try closeRecordingFile(handle)
-    guard renamex_np(temporary.path, url.path, replacing ? 0 : UInt32(RENAME_EXCL)) == 0 else {
-        throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+    if renamex_np(temporary.path, url.path, replacing ? 0 : UInt32(RENAME_EXCL)) == 0 { return }
+    let error = errno
+    guard !replacing, error == ENOTSUP || error == EOPNOTSUPP else {
+        throw POSIXError(POSIXErrorCode(rawValue: error) ?? .EIO)
+    }
+    try writeExclusiveRecordingFile(bytes, at: url)
+}
+
+/// exFAT has no exclusive rename. Keep the no-overwrite guarantee even on that volume.
+func writeExclusiveRecordingFile(_ bytes: Data, at url: URL) throws {
+    let file = try createRecordingFile(url)
+    do {
+        try file.write(contentsOf: bytes)
+        try closeRecordingFile(file)
+    } catch {
+        try? file.close()
+        _ = unlink(url.path)
+        throw error
     }
 }

@@ -27,7 +27,7 @@ struct LibraryView: View {
 
     private var controls: some View {
         HStack {
-            Button("Choose data folder…", action: library.choose)
+            Button("Choose data folder or SD card…", action: library.choose)
             if let root = library.root {
                 Text(root.path).lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary).help(root.path)
                 Spacer()
@@ -43,7 +43,7 @@ struct LibraryView: View {
         ContentUnavailableView {
             Label(library.root == nil ? "Session library" : "No sessions yet", systemImage: "film.stack")
         } description: {
-            Text("Choose a data folder to browse local recordings in gaze. Video stays on this Mac.")
+            Text("Choose a data folder or an SD card to browse local recordings in gaze.")
         } actions: {
             Button(workspace.wizard.hasDraft ? "Resume setup" : "Prepare session", action: workspace.prepare)
             if workspace.report != nil {

@@ -59,12 +59,56 @@ struct RecordingLimits {
         return root
     }
 
-    private static func checkLocal(_ directory: URL) throws {
+    /// A selection can be an existing data folder or the root of a removable volume.
+    static func dataFolder(_ selection: URL) throws -> URL {
+        if selection.lastPathComponent == "data",
+            try selection.resourceValues(forKeys: [.isVolumeKey]).isVolume != true
+        {
+            return selection
+        }
+        return try prepareVolume(selection)
+    }
+
+    static func prepareVolume(_ volume: URL) throws -> URL {
+        let info = try volume.resourceValues(forKeys: [
+            .isVolumeKey, .volumeIsRemovableKey, .volumeIsReadOnlyKey, .volumeIsLocalKey, .isUbiquitousItemKey,
+        ])
+        guard info.isVolume == true, info.volumeIsRemovable == true, info.volumeIsReadOnly == false,
+            isLocal(volume, volume: info), volume.resolvingSymlinksInPath().path == volume.path
+        else { throw RecorderError.file("choose a writable local SD card or a data folder") }
+        let parent = volume.appendingPathComponent("Eyelevel", isDirectory: true)
+        let root = parent.appendingPathComponent("data", isDirectory: true)
+        guard try directory(root.path).path == root.path else {
+            throw RecorderError.file("choose a recording folder without symbolic links")
+        }
+        for folder in [parent, root] {
+            if mkdir(folder.path, 0o700) != 0 && errno != EEXIST {
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            }
+            let values = try folder.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey, .volumeURLKey])
+            guard values.isDirectory == true, values.isSymbolicLink == false, values.volume?.path == volume.path
+            else { throw RecorderError.file("the recording folder is not on the selected card") }
+        }
+        return root
+    }
+
+    static func existingAncestor(_ directory: URL) throws -> URL {
         var existing = directory
         while !FileManager.default.fileExists(atPath: existing.path) {
             guard existing.path != "/" else { throw RecorderError.file("cannot check recording volume") }
             existing.deleteLastPathComponent()
         }
+        // A missing mount must never use the capacity or storage of the system disk.
+        if directory.pathComponents.starts(with: ["/", "Volumes"]) {
+            let mount = try existing.resourceValues(forKeys: [.volumeURLKey]).volume
+            guard let mount, mount.pathComponents.starts(with: ["/", "Volumes"]), mount.pathComponents.count > 2
+            else { throw RecorderError.file("reconnect the recording volume and select it again") }
+        }
+        return existing
+    }
+
+    private static func checkLocal(_ directory: URL) throws {
+        let existing = try existingAncestor(directory)
         let values = try existing.resourceValues(forKeys: [.volumeIsLocalKey, .isUbiquitousItemKey])
         try validate(directory, volume: values)
     }

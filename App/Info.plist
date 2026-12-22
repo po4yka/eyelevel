@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+    <key>NSRemovableVolumesUsageDescription</key>
+    <string>Eyelevel saves and verifies recordings on the SD card you select.</string>
     <key>NSAudioCaptureUsageDescription</key>
     <string>Eyelevel records system audio only when you select it for a local recording.</string>
 </dict>

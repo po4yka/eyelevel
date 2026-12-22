@@ -94,6 +94,55 @@ struct RecordingReliabilityTests {
         #expect(recorder.peakReservation <= RecordingSink.storageLimit)
     }
 
+    @Test func removableBacklogPreservesOrder() throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let media = RecordingStorage(label: "test.media", limit: 64 << 20, items: 64)
+        let recorder = try RecordingSink(
+            directory: directory, window: RecordingWindow(start: 0, seconds: 10),
+            queues: (RecordingSink.storageLimit, media))
+        let release = DispatchSemaphore(value: 0)
+        defer { release.signal() }
+        media.submit(to: recorder, bytes: 1) { { _ = release.wait(timeout: .now() + 10) } }
+        let buffer = try image()
+        for tick in 0..<30 {
+            let time = CMTime(value: Int64(tick), timescale: 30)
+            recorder.enqueue(buffer, time: time, arrival: hostSeconds(), effects: [:])
+            if tick == 14 { recorder.enqueueDrop(time: time, reason: "late") }
+        }
+        let compressed = DispatchSemaphore(value: 0)
+        recorder.submit { { compressed.signal() } }
+        #expect(compressed.wait(timeout: .now() + 5) == .success)
+        #expect(recorder.peakEncodedBytes == 31 * RecordingSink.minimumCharge + 1)
+        #expect(recorder.writer.frames == 0)
+        release.signal()
+        try recorder.finish(status: .running, failure: nil, targetsSHA256: StreamEnd.noTargets)
+        var framesBeforeDrop = 0
+        let report = try FrameStreamReader(directory: directory).verify { entry, _ in
+            if entry.dropped != nil { #expect(framesBeforeDrop == 15) }
+            if let frame = entry.frame {
+                #expect(frame.pts == CMTime(value: Int64(framesBeforeDrop), timescale: 30))
+                framesBeforeDrop += 1
+            }
+        }
+        #expect(report.intact && report.frames == 30 && report.dropped == 1 && !report.usable)
+        #expect(FileManager.default.fileExists(atPath: directory.appendingPathComponent("prefix-30.json").path))
+        #expect(media.fraction == 0)
+    }
+
+    @Test func removableBacklogExhaustionStopsCapture() throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let media = RecordingStorage(label: "test.media", limit: RecordingSink.minimumCharge - 1, items: 1)
+        let recorder = try RecordingSink(
+            directory: directory, window: RecordingWindow(start: 0, seconds: 10),
+            queues: (RecordingSink.storageLimit, media))
+        recorder.enqueue(try image(), time: .zero, arrival: hostSeconds(), effects: [:])
+        #expect(throws: RecorderError.self) {
+            try recorder.finish(status: .running, failure: nil, targetsSHA256: StreamEnd.noTargets)
+        }
+        #expect(recorder.error?.localizedDescription.contains("test.media queue full") == true)
+        #expect(throws: RecorderError.self) { _ = try FrameStreamReader(directory: directory).verify() }
+    }
+
     @Test func excessBytesRejectedBeforeCopy() throws {
         defer { try? FileManager.default.removeItem(at: directory) }
         let recorder = try sink()

@@ -25,7 +25,7 @@ The library does not import arbitrary movies, run detectors, assign splits or re
 
 #### Scenario: select and refresh a folder
 
-Open Sessions with Command–4. Choose the data folder. List the immediate session folders in gaze, newest first. Restore the folder after restart. Refresh with Command–R or after the wizard finishes. Show recent recordings in Overview. Keep the current list and show the error if a new location fails. Tests: `LibraryTests.folderBoundary`, manual folder and navigation check.
+Open Sessions with Command–4. Choose the data folder or the root of a local [SD card](recorder.md#scenario-record-on-an-sd-card). Remember the resulting data folder. List the immediate session folders in gaze, newest first. Restore the folder after restart. Refresh with Command–R or after the wizard finishes. Show recent recordings in Overview. Keep the current list and show the error if a new location fails. Tests: `LibraryTests.folderBoundary`, manual folder and navigation check.
 
 #### Scenario: check all split assignments
 

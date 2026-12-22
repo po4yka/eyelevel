@@ -12,7 +12,7 @@ from pathlib import Path
 
 from .chat_plan import HOST, continuation, inspect_plan, parser, prepare, settings
 from .files import Record, child, document, local
-from .gaze_capture import ROOT, Sources
+from .gaze_capture import Sources, recording_data
 
 
 def save(path: Path, value: Record) -> None:
@@ -117,6 +117,7 @@ def enqueue(data: Path, state: Record, args: argparse.Namespace) -> Record:
     else:
         changes = vars(args).copy()
         changes.pop("command")
+        changes.pop("volume", None)
         source = changes.pop("reuse", None)
         base = lookup(data, state, source)["settings"] if source else {}
         values = settings(base, changes)
@@ -246,7 +247,8 @@ def history(data: Path) -> Record:
 def main() -> None:
     cli = parser()
     try:
-        result = execute(child(ROOT, "data"), cli.parse_args())
+        args = cli.parse_args()
+        result = execute(recording_data(args.volume), args)
         print(json.dumps(result, ensure_ascii=False, allow_nan=False, indent=2))
     except (
         OSError,

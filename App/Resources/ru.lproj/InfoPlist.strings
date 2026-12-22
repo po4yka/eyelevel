@@ -1,3 +1,4 @@
 "NSAudioCaptureUsageDescription" = "Eyelevel записывает системный звук только при его выборе для локальной записи.";
 "NSCameraUsageDescription" = "Eyelevel использует камеру для предпросмотра, записи и работы виртуальной камеры.";
 "NSMicrophoneUsageDescription" = "Eyelevel записывает основной микрофон только при его выборе для локальной записи.";
+"NSRemovableVolumesUsageDescription" = "Eyelevel сохраняет и проверяет записи на выбранной SD-карте.";

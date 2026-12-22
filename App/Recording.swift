@@ -102,6 +102,9 @@ enum Recording {
     }
 
     private static func createSession(in directory: URL) throws -> URL {
+        guard try RecordingLimits.directory(directory.path).path == directory.path else {
+            throw RecorderError.file("the recording path changed")
+        }
         let name = Date().formatted(.iso8601.timeSeparator(.omitted).dateSeparator(.omitted))
         let session = directory.appendingPathComponent(name)
         try FileManager.default.createDirectory(
@@ -299,6 +302,7 @@ final class RecordingRun: @unchecked Sendable {
             capture.configuration, capture.firstFrame,
             "camera frames before first display \(sink.preRollFrames), drops before first display \(sink.preRollDrops)",
             "peak reserved recording bytes \(sink.peakReservation)",
+            "peak reserved encoded bytes \(sink.peakEncodedBytes)",
             "RECORDED \(camera.name) to \(stream.path)",
             String(
                 format: "frames %d in %.1f s with camera start and stop, dropped frames %d", writer.frames, elapsed,

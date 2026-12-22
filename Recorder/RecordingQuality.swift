@@ -73,11 +73,7 @@ enum RecordingSpace {
     }
 
     static func available(_ directory: URL) throws -> Int64 {
-        var volume = directory
-        while !FileManager.default.fileExists(atPath: volume.path) {
-            guard volume.path != "/" else { throw RecorderError.file("no recording volume") }
-            volume.deleteLastPathComponent()
-        }
+        let volume = try RecordingLimits.existingAncestor(directory)
         let values = try FileManager.default.attributesOfFileSystem(forPath: volume.path)
         guard let available = values[.systemFreeSize] as? NSNumber else {
             throw RecorderError.file("cannot check available disk space")

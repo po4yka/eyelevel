@@ -61,7 +61,7 @@ Count fully completed scenarios and show the total, remaining count and percenta
 
 #### Scenario: plan storage for the remaining program
 
-Show available space on the selected recording volume. Refresh it while Overview is visible. Estimate HD and Full HD camera storage from all unfinished steps, including visits reserved for later days. Use a valid remaining time after a pause or the wizard estimate. Include the recorder reserve once. Exclude optional audio, screen recording and further retries. Warn about insufficient space without blocking shorter sessions. The recording preflight still checks actual settings. Tests: `DashboardTests.oneReserveForAllRemainingTasks` and `CollectionProgramTests.completedDashboardTask`.
+Show available space on the selected recording volume. Refresh it while Overview is visible. Show an unavailable value if the selected [SD card](recorder.md#scenario-record-on-an-sd-card) is missing. Estimate HD and Full HD camera storage from all unfinished steps, including visits reserved for later days. Use a valid remaining time after a pause or the wizard estimate. Include the recorder reserve once. Exclude optional audio, screen recording and further retries. Warn about insufficient space without blocking shorter sessions. The recording preflight still checks actual settings. Tests: `DashboardTests.oneReserveForAllRemainingTasks` and `CollectionProgramTests.completedDashboardTask`.
 
 ## Requirement: review local reports
 

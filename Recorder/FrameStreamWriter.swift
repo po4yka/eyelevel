@@ -3,6 +3,7 @@ import CoreMedia
 import CoreVideo
 import CryptoKit
 import Foundation
+import os
 
 /// Copy the visible rows before the capture system can reuse its buffer.
 struct RecordingFrame: Sendable {
@@ -22,6 +23,74 @@ struct RecordingFrame: Sendable {
         self.arrival = arrival
         self.effects = effects
     }
+}
+
+/// No reference to the source rows crosses the boundary to the removable disk queue.
+struct EncodedRecordingFrame: Sendable {
+    struct Plane: Sendable {
+        let width, height, bytesPerRow, rawLength: Int
+        let bytes: Data
+    }
+    let planes: [Plane]
+    let time: CMTime
+    let arrival: Double
+    let format: UInt32
+    let sha256: String
+    let attachments: [String: String]
+    let effects: [String: Bool]
+    var size: Int { planes.reduce(0) { $0 + $1.bytes.count } }
+}
+
+/// One serial queue owns the scratch buffer.
+final class FrameCompressor {
+    private var packed: [UInt8] = []
+
+    func encode(_ input: RecordingFrame) -> EncodedRecordingFrame {
+        var hash = SHA256()
+        let planes = input.rows.map { plane in
+            hash.update(data: plane.bytes)
+            return EncodedRecordingFrame.Plane(
+                width: plane.width, height: plane.height, bytesPerRow: plane.bytesPerRow,
+                rawLength: plane.bytes.count, bytes: compress(plane.bytes))
+        }
+        return EncodedRecordingFrame(
+            planes: planes, time: input.time, arrival: input.arrival, format: input.format,
+            sha256: hash.finalize().map { String(format: "%02x", $0) }.joined(),
+            attachments: input.attachments, effects: input.effects)
+    }
+
+    /// LZFSE, or the bytes without a change when compression does not make them smaller.
+    private func compress(_ bytes: [UInt8]) -> Data {
+        guard bytes.count > 1 else { return Data(bytes) }
+        if packed.count < bytes.count { packed = [UInt8](repeating: 0, count: bytes.count) }
+        let count = compression_encode_buffer(&packed, bytes.count - 1, bytes, bytes.count, nil, COMPRESSION_LZFSE)
+        return count > 0 ? Data(packed[0..<count]) : Data(bytes)
+    }
+}
+
+/// Each lane owns one compressor. The sink reserves the raw frame until it takes the result in order.
+final class RecordingEncoderLane: @unchecked Sendable {
+    private let queue = DispatchQueue(label: "eyelevel.encode", qos: .userInitiated)
+    private let compressor = FrameCompressor()
+
+    func submit(_ input: RecordingFrame) -> @Sendable () throws -> EncodedRecordingFrame {
+        let ready = DispatchSemaphore(value: 0)
+        let result = OSAllocatedUnfairLock<EncodedRecordingFrame?>(initialState: nil)
+        queue.async { [self] in
+            let frame = compressor.encode(input)
+            result.withLock { $0 = frame }
+            ready.signal()
+        }
+        return {
+            ready.wait()
+            guard let frame = result.withLock({ $0 }) else {
+                throw RecorderError.incomplete("Missing compressed frame.")
+            }
+            return frame
+        }
+    }
+
+    func drain() { queue.sync {} }
 }
 
 /// Writes the frames of one camera stream without loss (DATA_AND_TRAINING.md section 2).
@@ -46,7 +115,8 @@ final class FrameStreamWriter {
     private let encoder = JSONEncoder()
     private var indexHash = SHA256()
     private var offset: UInt64 = 0
-    private var packed: [UInt8] = []
+    private let compressor = FrameCompressor()
+    private var syncedBytes = 0
 
     init(directory: URL, sessionID: UUID = UUID()) throws {
         self.directory = directory
@@ -62,25 +132,25 @@ final class FrameStreamWriter {
     }
 
     @discardableResult func append(_ input: RecordingFrame) throws -> StoredFrame {
+        try append(compressor.encode(input))
+    }
+
+    func append(_ input: EncodedRecordingFrame) throws -> StoredFrame {
         var planes: [StoredPlane] = []
-        var hash = SHA256()
-        for plane in input.rows {
-            hash.update(data: plane.bytes)
-            let stored = compress(plane.bytes)
-            try data.write(contentsOf: stored)
+        for plane in input.planes {
+            try data.write(contentsOf: plane.bytes)
             planes.append(
                 StoredPlane(
                     width: plane.width, height: plane.height, bytesPerRow: plane.bytesPerRow, offset: offset,
-                    storedLength: stored.count, rawLength: plane.bytes.count))
-            offset += UInt64(stored.count)
-            rawBytes += plane.bytes.count
-            storedBytes += stored.count
+                    storedLength: plane.bytes.count, rawLength: plane.rawLength))
+            offset += UInt64(plane.bytes.count)
+            rawBytes += plane.rawLength
+            storedBytes += plane.bytes.count
         }
         let frame = StoredFrame(
             index: frames, presentationValue: input.time.value, presentationTimescale: input.time.timescale,
             hostSeconds: input.arrival, pixelFormat: input.format, planes: planes,
-            sha256: hash.finalize().map { String(format: "%02x", $0) }.joined(),
-            attachments: input.attachments, effects: input.effects)
+            sha256: input.sha256, attachments: input.attachments, effects: input.effects)
         try write(StreamEntry(frame: frame))
         if first == nil { first = frame }
         lastTime = input.time
@@ -96,10 +166,19 @@ final class FrameStreamWriter {
         dropped += 1
     }
 
+    /// Bound dirty data between recovery markers on a removable volume.
+    func flushBatch() throws {
+        if storedBytes - syncedBytes >= 16 << 20 {
+            try data.synchronize()
+            syncedBytes = storedBytes
+        }
+    }
+
     /// A recovery boundary is outside the index. It cannot complete the recording.
     func checkpoint(in directory: URL) throws {
         try data.synchronize()
         try index.synchronize()
+        syncedBytes = storedBytes
         let marker = "incomplete"
         let digest = StreamEnd.checksum(indexHash, sessionID: sessionID, targetsSHA256: marker)
         let prefix = StreamEnd(
@@ -157,14 +236,6 @@ final class FrameStreamWriter {
         line.append(0x0A)
         if entry.end == nil { indexHash.update(data: line) }
         try index.write(contentsOf: line)
-    }
-
-    /// LZFSE, or the bytes without a change when compression does not make them smaller.
-    private func compress(_ bytes: [UInt8]) -> Data {
-        guard bytes.count > 1 else { return Data(bytes) }
-        if packed.count < bytes.count { packed = [UInt8](repeating: 0, count: bytes.count) }
-        let count = compression_encode_buffer(&packed, bytes.count - 1, bytes, bytes.count, nil, COMPRESSION_LZFSE)
-        return count > 0 ? Data(packed[0..<count]) : Data(bytes)
     }
 }
 

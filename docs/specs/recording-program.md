@@ -20,7 +20,7 @@ The program cannot measure the physical camera placement or the distance to the 
 
 ### Scenario: select the conditions
 
-In Record, open Recording planner. Select a data folder and a camera. Choose the starter program or add a custom profile. Set the lighting, camera position, distance in mm, split, seed and scenarios. Show only compatible scenarios. Store the profile UUID, camera key and plan in collection.json. Replace the file atomically. Reject links, invalid profiles and a stale edit. Confirm removal of a profile. Keep all recordings. Tests: `CollectionProgramTests.persistAndValidateProgram` and manual program window check.
+In Record, open Recording planner. Select a data folder or an [SD card](recorder.md#scenario-record-on-an-sd-card). Select a camera. Choose the starter program or add a custom profile. Set the lighting, camera position, distance in mm, split, seed and scenarios. Show only compatible scenarios. Store the profile UUID, camera key and plan in collection.json. Replace the file atomically. Reject links, invalid profiles and a stale edit. Confirm removal of a profile. Keep all recordings. Tests: `CollectionProgramTests.persistAndValidateProgram` and manual program window check.
 
 ### Scenario: continue on another day
 

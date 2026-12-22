@@ -129,6 +129,30 @@ struct RecordingIntegrityTests {
         }
     }
 
+    @Test func recordingVolume() throws {
+        let data = session.appendingPathComponent("data", isDirectory: true)
+        try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: session) }
+        #expect(try RecordingLimits.dataFolder(data) == data)
+        #expect(throws: RecorderError.self) { try RecordingLimits.dataFolder(session) }
+        #expect(!FileManager.default.fileExists(atPath: session.appendingPathComponent("Eyelevel").path))
+        let missing = URL(fileURLWithPath: "/Volumes/\(UUID().uuidString)/Eyelevel/data")
+        #expect(throws: RecorderError.self) { try RecordingLimits.directory(missing.path) }
+        #expect(throws: RecorderError.self) { try RecordingSpace.available(missing) }
+    }
+
+    @Test func exclusiveMetadata() throws {
+        try FileManager.default.createDirectory(at: session, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: session) }
+        let catalog = session.appendingPathComponent("catalog.json")
+        try writeExclusiveRecordingFile(Data([1]), at: catalog)
+        #expect(throws: RecorderError.self) { try writeExclusiveRecordingFile(Data([2]), at: catalog) }
+        #expect(try Data(contentsOf: catalog) == Data([1]))
+        let marker = session.appendingPathComponent("recording")
+        try writeExclusiveRecordingFile(Data(), at: marker)
+        #expect(try Data(contentsOf: marker).isEmpty)
+    }
+
     @Test func displayChange() {
         let frame = CGRect(x: 0, y: 0, width: 100, height: 100)
         let display = FixationDisplay(id: 1, frame: frame, topInset: 0, pixels: frame.size, modeID: 3)

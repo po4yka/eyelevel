@@ -66,7 +66,7 @@ enum LocalRun {
             [
                 "--source", "--output", "--verify-delivery", "--stream", "--synthetic-rig", "--verify-rig", "--fps",
                 "--drop-every",
-                "--delay-ms", "--missing-color-every", "--synthetic-record",
+                "--delay-ms", "--missing-color-every", "--synthetic-record", "--prepare-recording-volume",
             ].contains {
                 value == $0 || value.hasPrefix($0 + "=")
             }
@@ -87,6 +87,14 @@ enum LocalRun {
 
     static func run(_ arguments: [String]) -> Never {
         do {
+            if arguments.first == "--prepare-recording-volume" {
+                guard arguments.count == 2, arguments[1].hasPrefix("/"),
+                    !arguments[1].split(separator: "/").contains("..")
+                else { throw LocalFailure("Supply the absolute path of one mounted SD card.") }
+                let folder = try RecordingLimits.prepareVolume(URL(fileURLWithPath: arguments[1], isDirectory: true))
+                try FileHandle.standardOutput.write(contentsOf: JSONEncoder().encode(folder.path) + Data([10]))
+                exit(0)
+            }
             if arguments.first == "--synthetic-record" {
                 try SyntheticRig.record(arguments)
                 exit(0)

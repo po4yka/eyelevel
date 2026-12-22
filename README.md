@@ -4,6 +4,8 @@ Eyelevel is a personal macOS application that redirects the gaze of one person i
 
 **Status:** stage 0 prototype. The host sends camera frames through a Metal crop and composite to the Camera Extension. The recorder stores frames and fixation events. The project also includes untrained Core ML proxy graphs, a Metal avatar proxy, and measurement tools. There is no trained model or gaze correction yet. See [ROADMAP.md](docs/ROADMAP.md) for measurements and their test conditions.
 
+To save training recordings on an [SD card](docs/specs/recorder.md#scenario-record-on-an-sd-card), open **Record → Camera → Local storage** or **Sessions**. Select **Choose data folder or SD card…** and select the card itself. For example, select `/Volumes/SanDisk512`. Eyelevel creates `Eyelevel/data` on the card. Check the path and the available space before preview. Keep the card connected until verification ends. Eject it in Finder before removal.
+
 For [recording control from chat](docs/specs/chat-recording.md), run `uv run --locked python -m eyelevel_data.chat status` from Training. Prepare a queue with operator notes. Start, pause or stop one attempt and read the verified report by ID.
 
 In **Settings → Appearance and language**, select English or Russian and a light or dark appearance. Both settings follow macOS until you change them. Eyelevel saves the choices on this Mac.
@@ -30,7 +32,7 @@ Check **Measured lighting** in preview. Open **Lighting details** for face and e
 
 During guided recording, press Space to see [live quality](docs/specs/scenarios.md#scenario-review-live-quality) after the current step. The panel shows the camera rate, drops, storage load and sampled image warnings. Training can pause tasks for a warning. Capture continues until you press P to rest in the wizard or Esc to finish. The final test uses technical checks only.
 
-For a series of recordings, open **Record → Recording planner**. Choose a local folder named data. Select a camera and add the starter program for all splits, a training series for different lighting or a custom [collection profile](docs/specs/recording-program.md). In Plan, select a scenario and set a date with Plan for. Select Schedule scenario or Schedule profile. Select a day to see its tasks. Use Coverage to open a scenario from the matrix. Use Continue program on Overview and check the physical setup. During capture, press P for a rest. Wait for verification. Resume in a new session. Space pauses the instructions only.
+For a series of recordings, open **Record → Recording planner**. Choose a local data folder or an SD card. Select a camera and add the starter program for all splits, a training series for different lighting or a custom [collection profile](docs/specs/recording-program.md). In Plan, select a scenario and set a date with Plan for. Select Schedule scenario or Schedule profile. Select a day to see its tasks. Use Coverage to open a scenario from the matrix. Use Continue program on Overview and check the physical setup. During capture, press P for a rest. Wait for verification. Resume in a new session. Space pauses the instructions only.
 
 Use [guided recording scenarios](docs/specs/scenarios.md) to preview a plan, rehearse without a camera, record one camera and check each block.
 
@@ -98,4 +100,4 @@ The documents in `docs/reference/` are frozen background: longer explanations, t
 
 ## Privacy
 
-Face recordings, personal model weights, and calibration data stay on the local machine. They are not committed to this repository. See [docs/DATA_AND_TRAINING.md](docs/DATA_AND_TRAINING.md).
+Keep face recordings on this Mac or on a private local SD card. Keep personal model weights and calibration data on this Mac. They are not committed to this repository. See [docs/DATA_AND_TRAINING.md](docs/DATA_AND_TRAINING.md).

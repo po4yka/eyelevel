@@ -144,6 +144,9 @@ def main() -> None:
     commands = parser.add_subparsers(required=True, dest="command")
     capture = commands.add_parser("record", help="Start one recording with fixation targets")
     capture.add_argument("split", choices=["train", "evaluator"])
+    capture.add_argument(
+        "--volume", type=Path, help="Mounted SD card, for example /Volumes/SanDisk512"
+    )
     capture.add_argument("--camera", help="Exact ID from --list-cameras, or choose interactively")
     capture.add_argument("--format", default="1280x720")
     capture.add_argument("--seconds", type=int, default=180)
@@ -186,7 +189,7 @@ def main() -> None:
         KeyError,
         OSError,
         EOFError,
-        subprocess.CalledProcessError,
+        subprocess.SubprocessError,
     ) as exc:
         parser.exit(1, f"Cannot complete gaze measurement: {exc}\n")
 
@@ -230,7 +233,7 @@ def dispatch(args: argparse.Namespace) -> Record:
             args.distance_mm,
             args.screen_corners_mm,
         )
-        path = record(args.split, args.camera, args.format, plan)
+        path = record(args.split, args.camera, args.format, plan, volume=args.volume)
         print(f"Catalog: {path}", flush=True)
         if args.train:
             return score(args.train, path, args)

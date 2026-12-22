@@ -27,6 +27,8 @@ uv run --locked python -m eyelevel_data.chat prepare --name pilot --split train 
 uv run --locked python -m eyelevel_data.chat prepare --reuse FIRST --camera-position "right of screen" --lighting lamp --light-sources "desk lamp" --notes "second take"
 ```
 
+To use an [SD card](recorder.md#scenario-record-on-an-sd-card), put `--volume /Volumes/SanDisk512` before the command, for example `uv run --locked python -m eyelevel_data.chat --volume /Volumes/SanDisk512 status`. Use the same volume for every command in the series. Each data folder has its own queue and history. An unavailable volume stops the command. Tests: `test_queue` and `test_missing_recording_volume`.
+
 Use prepare --help for [scenario](scenarios.md), lens and placement options. The default plan is pilot on train with the built-in camera. The operator can clear an optional text field with an empty string. A camera move clears previous geometry. A device or format change clears the lens binding. The queue survives a client restart in data/chat/queue.json. Use remove ID to remove a queued item only. Tests: test_queue, test_no_arbitrary_control and test_queue_rechecks_before_start.
 
 ## Requirement: control one attempt

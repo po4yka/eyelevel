@@ -1,5 +1,6 @@
 """Make one private, independently verifiable catalog per recording attempt."""
 
+import errno
 import fcntl
 import hashlib
 import json
@@ -285,8 +286,31 @@ def check_deadline(seconds: int, now: datetime) -> None:
         raise ValueError("finish before local midnight or select a shorter recording")
 
 
-def record(split: str, camera: str | None, mode: str, plan: Plan) -> Path:
-    data = child(ROOT, "data")
+def recording_data(volume: Path | None) -> Path:
+    if volume is None:
+        return child(ROOT, "data")
+    if not volume.is_absolute() or volume.resolve(strict=True) != volume:
+        raise ValueError("select the absolute mount path of a local SD card without links")
+    # Use the same volume, cloud and checkout checks as the recording wizard.
+    host = APP / "Contents/MacOS/Eyelevel"
+    result = subprocess.run(
+        [str(host), "--prepare-recording-volume", str(volume)],
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    if result.returncode:
+        raise ValueError(result.stdout.strip() or "cannot prepare the recording volume")
+    data = child(volume, "Eyelevel/data")
+    if json.loads(result.stdout) != str(data) or not data.is_dir():
+        raise ValueError("the recording folder is not on the selected card")
+    return local(data)
+
+
+def record(
+    split: str, camera: str | None, mode: str, plan: Plan, *, volume: Path | None = None
+) -> Path:
+    data = recording_data(volume)
     data.mkdir(mode=0o700, exist_ok=True)
     base = child(local(data), "gaze")
     preflight(base.parent, mode, plan.seconds, plan.sources)
@@ -347,14 +371,33 @@ def publish(folder: Path, day: date, entry: Record) -> Path:
         check_day(base, day, entry["split"])
         if day != date.today() or entry["day"] != day.isoformat():
             raise ValueError("session crossed midnight, repeat on one local day")
-        with tempfile.NamedTemporaryFile(dir=folder, mode="w") as output:
-            json.dump([entry], output)
-            output.flush()
-            os.fsync(output.fileno())
-            os.link(output.name, catalog)
+        _publish_catalog(catalog, json.dumps([entry]).encode())
     finally:
         os.close(descriptor)
     return catalog
+
+
+def _publish_catalog(catalog: Path, contents: bytes) -> None:
+    with tempfile.NamedTemporaryFile(dir=catalog.parent) as output:
+        output.write(contents)
+        output.flush()
+        os.fsync(output.fileno())
+        try:
+            os.link(output.name, catalog)
+            return
+        except OSError as error:
+            if error.errno not in (errno.ENOTSUP, errno.EOPNOTSUPP):
+                raise
+    # exFAT cannot link the flushed file. Never replace another catalog.
+    descriptor = os.open(catalog, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(descriptor, "wb") as dest:
+            dest.write(contents)
+            dest.flush()
+            os.fsync(dest.fileno())
+    except OSError:
+        catalog.unlink(missing_ok=True)
+        raise
 
 
 def check_pair(train: Path, evaluation: Path) -> None:

@@ -6,7 +6,7 @@ Record one camera, fit a personal screen mapping and measure gaze error on a sep
 
 ## Invariants
 
-Use separate sessions on separate local days. Keep the same camera, format, display, seat and camera position. Keep all data under the ignored `data/` directory. Select the settling time before evaluation. Never use the evaluator to fit a model or tune a threshold.
+Use separate sessions on separate local days. Keep the same camera, format, display, seat and camera position. Keep all data in one local `data/` directory. Select the settling time before evaluation. Never use the evaluator to fit a model or tune a threshold.
 
 ## Non-goals
 
@@ -26,6 +26,8 @@ uv run --locked python -m eyelevel_data.gaze record train
 ```
 
 Look at the ring. Keep looking for about half a second. Press the arrow key that points to the gap. Keep the head still when you press the key. Escape stops capture. Wait for the pixel check and the offline scan. Save the printed catalog path as TRAIN. Check the shown, correct and eligible counts and the number of distinct positions. A short run can have too little coverage even if its pixels pass verification.
+
+To use an [SD card](recorder.md#scenario-record-on-an-sd-card), add `--volume /Volumes/SanDisk512` to each record command. Substitute the mount path of your card. Without this option the launcher uses the checkout data folder. Tests: `test_missing_recording_volume` and `test_no_hard_links`.
 
 On another local day, set TRAIN to the first catalog path and run the following command from Training. Choose the same physical camera and format. The command checks the new recording, fits both eyes from the first recording and prints the independent result. Without physical measurements it reports display pixels only.
 

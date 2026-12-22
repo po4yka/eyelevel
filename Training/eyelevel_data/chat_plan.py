@@ -33,6 +33,9 @@ DEFAULT = {
 
 def parser() -> argparse.ArgumentParser:
     result = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    result.add_argument(
+        "--volume", type=Path, help="Mounted SD card, for example /Volumes/SanDisk512"
+    )
     commands = result.add_subparsers(dest="command", required=True)
     for name in ("status", "history", "cameras"):
         commands.add_parser(name)
