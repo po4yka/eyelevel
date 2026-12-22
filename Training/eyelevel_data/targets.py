@@ -66,6 +66,13 @@ class Targets:
         return self.events[i - 1]["target"]
 
 
+def _symbol(header: Record) -> None:
+    if "symbolStyle" in header and header["symbolStyle"] != "arrow-v1":
+        raise ValueError("unknown fixation symbol")
+    if number(header["symbolPoints"]) <= 0:
+        raise ValueError("invalid display size")
+
+
 def _display(header: Record, session: str) -> None:
     if str(UUID(header["sessionID"])).upper() != session:
         raise ValueError("wrong target session")
@@ -79,7 +86,8 @@ def _display(header: Record, session: str) -> None:
         raise ValueError("expected confirmed display timestamps, record this session again")
     if header["captureTimestampsOnHostClock"] is not True:
         raise ValueError("camera and targets need a shared clock")
-    for key in ("widthPoints", "widthPixels", "heightPixels", "symbolPoints"):
+    _symbol(header)
+    for key in ("widthPoints", "widthPixels", "heightPixels"):
         if number(header[key]) <= 0:
             raise ValueError("invalid display size")
     if not 0 <= number(header["topInsetPoints"]) < number(header["heightPoints"]):

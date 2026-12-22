@@ -41,6 +41,7 @@ private final class FixationController: NSObject, NSApplicationDelegate {
     private var gate = PresentationGate()
     private var quality = QualityPrompt()
     private var closing = false
+    private var finishing = false
     private var stoppedEarly = false
     private var chat: ChatCapture?
     private var pauseRequest: Double?
@@ -71,7 +72,8 @@ private final class FixationController: NSObject, NSApplicationDelegate {
             log = try TargetLog(
                 directory: directory,
                 session: TargetSession(
-                    sessionID: run.sessionID, scenario: scenario, displayName: screen.localizedName,
+                    sessionID: run.sessionID, symbolStyle: .arrow, scenario: scenario,
+                    displayName: screen.localizedName,
                     widthPoints: screen.frame.width,
                     heightPoints: screen.frame.height,
                     topInsetPoints: initialDisplay.topInset, widthPixels: mode.pixelWidth,
@@ -130,11 +132,11 @@ private final class FixationController: NSObject, NSApplicationDelegate {
 
     private func initialBackground() {
         do {
-            try renderer.present(nil, size: view.bounds.size, inset: 0) { [weak self] time in
+            try renderer.present(nil, view: view.surface, inset: 0) { [weak self] time in
                 guard let self, let start = self.warming else { return }
                 let timing = TargetTiming(
                     requestedSeconds: start, presentedSeconds: time, confirmedSeconds: hostSeconds())
-                guard timing.valid(after: start) else { self.end(failure: "The initial display failed.") }
+                guard timing.valid(after: start) else { return self.end(failure: "The initial display failed.") }
                 self.warming = nil
                 self.session.startPause(at: time)
             }
@@ -165,24 +167,20 @@ private final class FixationController: NSObject, NSApplicationDelegate {
     }
 
     @objc private func tick() {
-        if let failure = run?.failure { end(failure: failure) }
+        guard !finishing else { return }
+        if let failure = run?.failure { return end(failure: failure) }
         if shouldStop() {
             requestEnd()
             return
         }
         if window.screen != NSScreen.screens.first || window.frame != initialDisplay.frame {
-            end(failure: "The fixation window changed.")
+            return end(failure: "The fixation window changed.")
         }
         let now = hostSeconds()
         if let restDeadline, now >= restDeadline, !closing, !session.isFinished {
             pauseCapture()
         }
-        if let started = warming ?? gate.pending?.requested {
-            if now - started > TargetTiming.limit { end(failure: "No display confirmation.") }
-            if !window.isKeyWindow { gate.interrupt() }
-            if !interval.contains(now) { closing = true }
-            return
-        }
+        if let started = warming ?? gate.pending?.requested { return waitForDisplay(since: started, now: now) }
         if let requested = pauseRequest, !closing, let run {
             finishPause(run, requested: requested, now: now)
             return
@@ -194,17 +192,25 @@ private final class FixationController: NSObject, NSApplicationDelegate {
         advance(now)
     }
 
+    private func waitForDisplay(since started: Double, now: Double) {
+        if now - started > TargetTiming.limit { return end(failure: "No display confirmation.") }
+        if !window.isKeyWindow { gate.interrupt() }
+        if !interval.contains(now) { closing = true }
+    }
+
     private func advance(_ now: Double) {
         switch interval.action(at: now, isKeyWindow: window.isKeyWindow) {
         case .end: requestEnd()
         case .interrupt:
             session.pauseAfterStep()
             submit(session.interrupt(at: now))
+            if gate.pending == nil && session.prompt != nil { view.setFocusPrompt(true) }
             if now - lastKeyWindow >= Self.keyWindowSeconds {
                 end(failure: "the target window lost the keyboard")
             }
         case .advance:
             lastKeyWindow = now
+            view.setFocusPrompt(false)
             updateQuality(now)
             if session.prompt != nil { return }
             submit(session.tick(at: now))
@@ -240,7 +246,7 @@ private final class FixationController: NSObject, NSApplicationDelegate {
         do {
             let submission = try gate.submit(event, at: hostSeconds())
             let inset = initialDisplay.topInset
-            try renderer.present(session.symbol, size: view.bounds.size, inset: inset) { [weak self] time in
+            try renderer.present(session.symbol, view: view.surface, inset: inset) { [weak self] time in
                 self?.presented(submission, at: time)
             }
         } catch { end(failure: error.localizedDescription) }
@@ -255,7 +261,7 @@ private final class FixationController: NSObject, NSApplicationDelegate {
             if event.kind == .shown { lastOnset = time }
             session.presented(event, at: time)
             try log?.append(event)
-        } catch { end(failure: error.localizedDescription) }
+        } catch { return end(failure: error.localizedDescription) }
         if closing || session.isFinished || !interval.contains(now) {
             requestEnd()
             return
@@ -269,6 +275,7 @@ private final class FixationController: NSObject, NSApplicationDelegate {
     }
 
     private func requestEnd() {
+        guard !finishing else { return }
         interval.stop(at: hostSeconds())
         if !session.isFinished { stoppedEarly = true }
         closing = true
@@ -280,7 +287,9 @@ private final class FixationController: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func end(failure: String? = nil) -> Never {
+    private func end(failure: String? = nil) {
+        guard !finishing else { return }
+        finishing = true
         interval.stop(at: hostSeconds())
         let reason = failure ?? (displayMatches ? nil : "The fixation display changed.")
         guard let run else {
@@ -311,8 +320,10 @@ extension FixationController {
             session.pauseAfterStep()
         }
         guard let step = session.prompt else { return }
-        let panel = state.map { quality.panel($0, window: interval, now: now, plan: plan, step: step) }
-        if entering || panel != nil { view.prompt(step, plan: plan, recording: run != nil, panel: panel) }
+        let panel = state.map { quality.panel($0, window: interval, now: now, plan: plan) }
+        if entering || panel != nil {
+            view.prompt(step, plan: plan, recording: run != nil, panel: panel, reminder: session.needsAnswerReminder)
+        }
     }
 
     private func shouldStop() -> Bool {

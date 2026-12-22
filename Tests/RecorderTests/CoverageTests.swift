@@ -11,7 +11,7 @@ struct CoverageTests {
             let covered = step.target.index != 0
             return CoverageCell(
                 task: step.task.rawValue, pose: step.pose.rawValue,
-                target: step.task.showsRing ? [step.target.x, step.target.y] : nil,
+                target: step.task.showsTarget ? [step.target.x, step.target.y] : nil,
                 visits: covered ? 3 : 0, requiredVisits: 3, missingVisits: covered ? 0 : 3,
                 missingDays: covered ? 0 : 2, frames: covered ? 120 : 0, sessions: covered ? 2 : 0,
                 seconds: covered ? 4 : 0, days: covered ? ["2026-12-15", "2026-12-16"] : [], quality: nil)

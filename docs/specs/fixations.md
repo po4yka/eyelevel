@@ -25,7 +25,7 @@ cd Training
 uv run --locked python -m eyelevel_data.gaze record train
 ```
 
-Look at the ring. Keep looking for about half a second. Press the arrow key that points to the gap. Keep the head still when you press the key. Escape stops capture. Wait for the pixel check and the offline scan. Save the printed catalog path as TRAIN. Check the shown, correct and eligible counts and the number of distinct positions. A short run can have too little coverage even if its pixels pass verification.
+Look at the arrow for about half a second. Press the matching arrow key. Keep the head still when you press the key. Escape stops capture. Wait for the pixel check and the offline scan. Save the printed catalog path as TRAIN. Check the shown, correct and eligible counts and the number of distinct positions. A short run can have too little coverage even if its pixels pass verification.
 
 To use an [SD card](recorder.md#scenario-record-on-an-sd-card), add `--volume /Volumes/SanDisk512` to each record command. Substitute the mount path of your card. Without this option the launcher uses the checkout data folder. Tests: `test_missing_recording_volume` and `test_no_hard_links`.
 
@@ -74,7 +74,7 @@ open -n -W --stdout "$PWD/data/cameras.log" -a /Applications/Eyelevel.app --args
 open -n -W --stdout "$PWD/data/calibration.log" -a /Applications/Eyelevel.app --args --record "$PWD/data/recordings/calibration" 180 --targets 50
 ```
 
-Look at each symbol. Hold your gaze for about half a second. Press the arrow key that points to the gap in the ring. Answer within five seconds. Escape stops the run. Check the verification result and the stream path in the log. On a different day, repeat the procedure.
+Look at each symbol. Hold your gaze for about half a second. Press the matching arrow key. Answer within five seconds. Escape stops the run. Check the verification result and the stream path in the log. On a different day, repeat the procedure.
 
 ```sh
 open -n -W --stdout "$PWD/data/evaluation.log" -a /Applications/Eyelevel.app --args --record "$PWD/data/recordings/evaluation" 180 --targets 50

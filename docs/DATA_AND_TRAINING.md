@@ -73,7 +73,7 @@ Use the [guided recording scenarios](specs/scenarios.md) for the single-camera t
 
 A fixation frame has a known gaze label only if the user really looked at the target. No external eye tracker is available. The method is a design proposal:
 
-- The target shows a small symbol with one of four orientations, for example a Landolt ring. The orientation is readable only when the user fixates the symbol.
+- The target shows a small arrow in one of four directions. A high contrast border helps the user find the target. Only the center gives the direction. Check whether the user can read it without fixation before using the answers as evidence of compliance.
 - The user answers with the four arrow keys, without a look at the keyboard. A free text answer is not used, because a person looks at the keyboard to type it, and the key presses shake the MacBook.
 - A wrong answer rejects the fixation.
 - Only frames in which the symbol is visible are used. Frames in a time window after the target appears are rejected, because the eyes are still moving. Frames from the moment when the symbol disappears or a key is pressed are rejected too.

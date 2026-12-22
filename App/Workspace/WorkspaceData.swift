@@ -55,7 +55,7 @@ struct CoverageCell: Decodable {
 
     func matches(_ step: ScenarioStep) -> Bool {
         guard task == step.task.rawValue, pose == step.pose.rawValue else { return false }
-        if !step.task.showsRing { return target == nil }
+        if !step.task.showsTarget { return target == nil }
         guard let target, target.count == 2 else { return false }
         return abs(target[0] - step.target.x) < 1e-9 && abs(target[1] - step.target.y) < 1e-9
     }

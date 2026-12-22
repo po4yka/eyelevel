@@ -155,7 +155,8 @@ struct RecordingSummary: View {
         let step = report.scenario.steps[i]
         let visit = report.visits[i]
         let position =
-            step.task.showsRing ? String(format: " · x %.1f%%  y %.1f%%", step.target.x * 100, step.target.y * 100) : ""
+            step.task.showsTarget
+            ? String(format: " · x %.1f%%  y %.1f%%", step.target.x * 100, step.target.y * 100) : ""
         return VStack(alignment: .leading, spacing: 4) {
             Text(
                 "#\(visit.sourceIndex + 1) · \(AppText.text(step.task == .free ? "Free gaze" : step.task.rawValue.capitalized)) · \(AppText.text(step.pose.rawValue))\(position)"

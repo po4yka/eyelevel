@@ -5,7 +5,7 @@ import QuartzCore
 /// Only a drawable presentation confirms a change. GPU command completion cannot do this.
 @MainActor
 final class TargetRenderer {
-    static let symbolPoints = 28.0
+    static let symbolPoints = 40.0
     let layer = CAMetalLayer()
     private let queue: MTLCommandQueue
     private let pipeline: MTLComputePipelineState
@@ -27,11 +27,12 @@ final class TargetRenderer {
 
     private var ready: (@MainActor @Sendable () -> Void)?
     private var seedTime = 0.0
+    private var lastSurface: (symbol: FixationSymbol?, time: Double)?
 
-    /// Seed the layer with a neutral surface. The first drawable of a new layer can be discarded.
-    /// No target or timing interval depends on this surface.
-    func prepare(view: NSView, ready: @escaping @MainActor @Sendable () -> Void) throws {
-        try present(nil, size: view.bounds.size, inset: 0) { [self] _ in
+    /// Attach the layer with a neutral background at startup or the same image after a pause.
+    /// This drawable does not change the stimulus or start an interval.
+    func prepare(view: NSView, inset: Double = 0, ready: @escaping @MainActor @Sendable () -> Void) throws {
+        try draw(lastSurface?.symbol, size: view.bounds.size, inset: inset) { [self] _ in
             self.ready = ready
             seedTime = hostSeconds()
             view.displayLink(target: self, selector: #selector(refresh)).add(to: .main, forMode: .common)
@@ -39,8 +40,8 @@ final class TargetRenderer {
     }
 
     @objc private func refresh(_ link: CADisplayLink) {
-        // Allow the window server to attach the layer before the first measured background.
-        guard link.timestamp > seedTime + 3 * link.duration else { return }
+        // Three refreshes on a 120 Hz display can end before the layer is active after idle.
+        guard link.timestamp > seedTime + max(0.08, 3 * link.duration) else { return }
         link.invalidate()
         let callback = ready
         ready = nil
@@ -48,7 +49,29 @@ final class TargetRenderer {
     }
 
     func present(
-        _ target: FixationTarget?, size: CGSize, inset: Double,
+        _ target: FixationSymbol?, view: NSView, inset: Double,
+        completion: @escaping @MainActor @Sendable (Double) -> Void
+    ) throws {
+        let size = view.bounds.size
+        let change: @MainActor @Sendable () throws -> Void = { [self] in
+            try draw(target, size: size, inset: inset) { [self] time in
+                if time > 0 { lastSurface = (target, time) }
+                completion(time)
+            }
+        }
+        // After idle time the first drawable can be skipped. Resubmit only the unchanged
+        // surface, then wait for refresh before the one measured change.
+        if let lastSurface, hostSeconds() - lastSurface.time >= 0.5 {
+            try prepare(view: view, inset: inset) {
+                do { try change() } catch { completion(0) }
+            }
+        } else {
+            try change()
+        }
+    }
+
+    private func draw(
+        _ target: FixationSymbol?, size: CGSize, inset: Double,
         completion: @escaping @MainActor @Sendable (Double) -> Void
     ) throws {
         guard size.width > 0, size.height > inset, let drawable = layer.nextDrawable(),
@@ -64,18 +87,18 @@ final class TargetRenderer {
     }
 
     func encode(
-        _ target: FixationTarget?, size: CGSize, inset: Double, into texture: MTLTexture,
+        _ target: FixationSymbol?, size: CGSize, inset: Double, into texture: MTLTexture,
         command: MTLCommandBuffer
     ) throws {
         guard let encoder = command.makeComputeCommandEncoder() else { throw RecorderError.file("no target encoder") }
         let sx = Double(texture.width) / size.width
         let sy = Double(texture.height) / size.height
-        let x = (target?.x ?? -1) * size.width
-        let y = inset + (target?.y ?? 0) * (size.height - inset)
-        let unit = Self.symbolPoints / 5
+        let x = (target?.target.x ?? -1) * size.width
+        let y = inset + (target?.target.y ?? 0) * (size.height - inset)
+        let unit = Self.symbolPoints / 40
         var geometry = SIMD4<Float>(Float(x * sx), Float(y * sy), Float(unit * sx), Float(unit * sy))
         var direction: SIMD2<Float> =
-            switch target?.orientation {
+            switch target?.directional == true ? target?.target.orientation : nil {
             case .up: SIMD2(0, -1)
             case .down: SIMD2(0, 1)
             case .left: SIMD2(-1, 0)

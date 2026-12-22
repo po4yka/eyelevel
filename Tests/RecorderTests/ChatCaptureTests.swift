@@ -2,6 +2,18 @@ import Foundation
 import Testing
 
 struct ChatCaptureTests {
+    @Test func missingReportReturnsFailure() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let plan = try RecordingScenario.make(name: .pilot, seed: 1, split: "train", rounds: 1)
+        let result: Result<Bool, Error> = await withCheckedContinuation { completion in
+            DispatchQueue.main.async {
+                ChatCapture(folder: root).finish(plan: plan, key: "camera") { completion.resume(returning: $0) }
+            }
+        }
+        #expect(throws: (any Error).self) { try result.get() }
+        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("chat-result.json").path))
+    }
+
     @Test func scopedRequests() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)

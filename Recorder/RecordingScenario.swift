@@ -5,16 +5,16 @@ struct ScenarioStep: Codable, Equatable {
     enum Task: String, Codable {
         case fixate, camera, speak, blink, open, squint, hand, cup, microphone, hair, free
 
-        var showsRing: Bool { [.fixate, .open, .blink, .squint].contains(self) }
+        var showsTarget: Bool { [.fixate, .open, .blink, .squint].contains(self) }
 
         var instruction: String {
             switch self {
-            case .fixate: "Look at each ring. Hold your gaze. Press the arrow for the gap."
+            case .fixate: "Press the matching arrow key"
             case .camera: "Look into the camera lens. Blink naturally."
             case .speak: "Look into the camera lens and speak naturally."
-            case .blink: "Look at the ring and blink naturally."
-            case .open: "Look at the ring and hold your eyes open."
-            case .squint: "Look at the ring and gently squint."
+            case .blink: "Look at the dot and blink naturally."
+            case .open: "Look at the dot and hold your eyes open."
+            case .squint: "Look at the dot and gently squint."
             case .hand: "Move your hand in front of your eyes, then lower it."
             case .cup: "Lift a cup near your eyes, then lower it."
             case .microphone: "Move a microphone in front of your eyes, then lower it."

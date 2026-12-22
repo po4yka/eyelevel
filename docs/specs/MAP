@@ -119,6 +119,7 @@ Training/tests/test_calibration.py docs/specs/camera-calibration.md
 Training/tests/test_board_recording.py docs/specs/camera-calibration.md
 App/ScenarioCommand.swift docs/specs/scenarios.md
 Recorder/FixationView.swift docs/specs/scenarios.md
+Recorder/RecordingGuide.swift docs/specs/scenarios.md
 Recorder/RecordingScenario.swift docs/specs/scenarios.md
 Tests/RecorderTests/RecordingScenarioTests.swift docs/specs/scenarios.md
 Training/eyelevel_data/scenario.py docs/specs/scenarios.md

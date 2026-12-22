@@ -216,7 +216,8 @@ def test_invalid_stream(tmp_path: Path, part: str):
         list(recordings(catalog(root)).frames("train"))
 
 
-def test_targets(tmp_path: Path):
+@pytest.mark.parametrize("style", [None, "arrow-v1", "invalid"])
+def test_targets(tmp_path: Path, style: str | None):
     root = tmp_path / "data"
     header = {
         "sessionID": SESSION,
@@ -232,6 +233,8 @@ def test_targets(tmp_path: Path):
         "symbolPoints": 1,
         "topInsetPoints": 0,
     }
+    if style is not None:
+        header["symbolStyle"] = style
     target = {"index": 0, "x": 0.5, "y": 0.5, "orientation": "left"}
     start: Record = {"kind": "shown", "target": target}
     stop: Record = {"kind": "answered", "target": target, "answer": "right"}
@@ -252,6 +255,10 @@ def test_targets(tmp_path: Path):
     write_stream(root / "cam", target=hashlib.sha256(raw).hexdigest())
     path = root / "targets.jsonl"
     path.write_bytes(raw)
+    if style == "invalid":
+        with pytest.raises(ValueError, match="unknown fixation symbol"):
+            recordings(catalog(root))
+        return
     data = recordings(catalog(root))
     frames = list(data.frames("train"))
     assert [f.labels["shown_at_pts"] for f in frames] == [None, target, None, None]

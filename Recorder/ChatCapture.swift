@@ -103,18 +103,18 @@ struct ChatCapture {
             JSONEncoder().encode(summary), at: folder.appendingPathComponent("chat-result.json"))
     }
 
-    func finish(plan: RecordingScenario, key: String) throws -> Never {
-        let report = try RecordingReport.read(folder, plan: plan, cameraKey: key)
+    /// The target window already runs the AppKit event loop. Return to it while the report is saved.
+    func finish(
+        plan: RecordingScenario, key: String, completion: @escaping @Sendable (Result<Bool, Error>) -> Void
+    ) {
         Task {
             do {
+                let report = try RecordingReport.read(folder, plan: plan, cameraKey: key)
                 try await publish(report)
-                print(report.usable ? "PASS" : "FAIL")
-                exit(report.usable ? 0 : 1)
+                completion(.success(report.usable))
             } catch {
-                print("FAIL: \(error.localizedDescription)")
-                exit(1)
+                completion(.failure(error))
             }
         }
-        dispatchMain()
     }
 }

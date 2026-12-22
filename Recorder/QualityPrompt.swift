@@ -43,8 +43,7 @@ struct QualityPrompt {
     }
 
     func panel(
-        _ state: LiveQualityState, window: RecordingWindow, now: Double, plan: RecordingScenario,
-        step: ScenarioStep
+        _ state: LiveQualityState, window: RecordingWindow, now: Double, plan: RecordingScenario
     ) -> Panel {
         let sample = state.current(at: now)
         let problem = state.problem(now: now, start: window.start)
@@ -64,8 +63,8 @@ struct QualityPrompt {
         let left = max(0, Int(ceil(window.deadline - now)))
         let lines = [
             AppText.format(
-                "Step %lld of %lld   ·   %lld s elapsed   ·   %lld s left   ·   %@   ·   %lld frames",
-                step.target.index + 1, plan.steps.count, elapsed, left, fps, state.frames),
+                "%lld s elapsed   ·   %lld s left   ·   %@   ·   %lld frames",
+                elapsed, left, fps, state.frames),
             AppText.format(
                 "Drops %lld   ·   Gaps %lld   ·   Changes %lld   ·   Write %@   ·   Queue %@   ·   %@", state.dropped,
                 state.gaps, state.changes, delay, queue, space),

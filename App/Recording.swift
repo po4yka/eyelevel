@@ -4,7 +4,7 @@ import Foundation
 /// The launch modes of the recorder: `--record <directory> <seconds> [--targets <count>]` and `--verify <stream directory>`.
 /// A recording has the face of the user. It runs only on this explicit command, and the directory must be one that Git ignores (DATA_AND_TRAINING.md section 1).
 enum Recording {
-    static func record(arguments: [String]) -> Never {
+    static func record(arguments: [String]) {
         let all = CommandLine.arguments
         let scenario: RecordingScenario?
         do { scenario = try RecordingScenario.parse(all) } catch {
@@ -65,7 +65,7 @@ enum Recording {
 
     private static func start(
         _ request: CaptureRequest, directory: URL, limits: RecordingLimits, scenario: RecordingScenario?
-    ) -> Never {
+    ) {
         let granted = DispatchSemaphore(value: 0)
         if CommandLine.arguments.contains(SoundSource.microphone.flag) {
             AVCaptureDevice.requestAccess(for: .audio) { _ in granted.signal() }
@@ -91,7 +91,7 @@ enum Recording {
                 FixationRecording.run(run, session: session, targets: targets, scenario: scenario)
             }
             while run.window.contains(hostSeconds()) {
-                if let failure = run.failure { end(run, failure: failure) }
+                if let failure = run.failure { return end(run, failure: failure) }
                 Thread.sleep(forTimeInterval: min(0.05, max(0, run.window.deadline - hostSeconds())))
             }
             end(run)
@@ -117,7 +117,7 @@ enum Recording {
         return session
     }
 
-    static func verify(arguments: [String]) -> Never {
+    static func verify(arguments: [String]) {
         guard let path = arguments.first else {
             print("usage: --verify <stream directory>")
             exit(2)
@@ -125,11 +125,11 @@ enum Recording {
         finish(URL(fileURLWithPath: path, isDirectory: true))
     }
 
-    /// Stops the recording, prints its report, runs the bit-exact test, and ends the process.
+    /// Chat capture returns to AppKit until the report has been published. Other modes exit here.
     static func end(
         _ run: RecordingRun, failure: String? = nil, log: TargetLog? = nil,
         stopped: () -> Void = {}
-    ) -> Never {
+    ) {
         do {
             print(try run.stop(failure: failure, log: log))
         } catch {
@@ -154,7 +154,7 @@ enum Recording {
     }
 
     /// Runs the bit-exact test on a stream and ends the process.
-    private static func finish(_ stream: URL, recording: Bool = false) -> Never {
+    private static func finish(_ stream: URL, recording: Bool = false) {
         do {
             let scenario = recording ? try RecordingScenario.parse(CommandLine.arguments) : nil
             let day = CommandLine.arguments.firstIndex(of: "--session-day")
@@ -186,8 +186,17 @@ enum Recording {
             if CommandLine.arguments.contains("--chat-control"), let scenario, let key = report.metadata?.mode.cameraKey
             {
                 let folder = stream.deletingLastPathComponent().deletingLastPathComponent()
-                try ChatCapture(folder: folder).finish(plan: scenario, key: key)
+                return ChatCapture(folder: folder).finish(plan: scenario, key: key, completion: exitWithReport)
             }
+            exitWithReport(.success(passed))
+        } catch {
+            exitWithReport(.failure(error))
+        }
+    }
+
+    private static func exitWithReport(_ result: Result<Bool, Error>) {
+        do {
+            let passed = try result.get()
             print(passed ? "PASS" : "FAIL")
             exit(passed ? 0 : 1)
         } catch {

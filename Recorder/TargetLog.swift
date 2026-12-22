@@ -4,6 +4,8 @@ import Foundation
 /// The display that showed the targets, and the clock of the frames. A later step needs them to make a gaze label from a screen position.
 struct TargetSession: Codable, Equatable {
     let sessionID: UUID
+    enum SymbolStyle: String, Codable { case arrow = "arrow-v1" }
+    var symbolStyle: SymbolStyle?
     var timingSource = TargetTiming.source
     var scenario: RecordingScenario?
     let displayName: String

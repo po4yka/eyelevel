@@ -32,7 +32,7 @@ Read the given catalogs and search the given directories for catalog.json. With 
 
 Read the starter goals from `Recorder/StarterGoals.json`. The [recording program](recording-program.md) uses the same list. Test `test_complete_starter` checks all splits and the repeated visits.
 
-Each cell identifies a split, scenario, task, instructed pose and target position where applicable. Ignore the order and gap orientation. Count a correct answer only with frames in the [fixation interval](fixations.md). Apply `--settle` in seconds only to fixation answers. For both fixation answers and timed steps, remove `--timing-margin-ms` at each edge before counting eligible frames. Include the new start and exclude the new end. Independently check for captured frames within 100 ms of each original boundary of a completed timed step. Use `--min-frames` to raise the minimum from one for either task. Report the span from the first eligible frame to the last. Count distinct days separately from visits. Tests: `test_partial_grid_and_seed`, `test_union_and_day_quota`, `test_timed_and_lighting`, `test_timed_margin_preserves_capture_check`.
+Each cell identifies a split, scenario, task, instructed pose and target position where applicable. Ignore the order and symbol orientation. Count a correct answer only with frames in the [fixation interval](fixations.md). Apply `--settle` in seconds only to fixation answers. For both fixation answers and timed steps, remove `--timing-margin-ms` at each edge before counting eligible frames. Include the new start and exclude the new end. Independently check for captured frames within 100 ms of each original boundary of a completed timed step. Use `--min-frames` to raise the minimum from one for either task. Report the span from the first eligible frame to the last. Count distinct days separately from visits. Tests: `test_partial_grid_and_seed`, `test_union_and_day_quota`, `test_timed_and_lighting`, `test_timed_margin_preserves_capture_check`.
 
 #### Scenario: inspect observations
 
@@ -70,7 +70,7 @@ Select a setup. Filter the goals by split, lighting and gaps. Compare goals show
 
 #### Scenario: read a condition
 
-For a ring task, select a pose and task when applicable. The grid shows target coordinates in the usable display area. X increases to the right. Y increases downwards. Read the axis values for the exact row and column. For other tasks, use the pose and task table. Each cell shows visits. Symbols distinguish no visits, partial coverage and both quotas met. Select a cell to see frames, duration, sessions, distinct dates and deficits. Show detector counts separately when present. Tests: `CoverageTests.distinctDays` and manual grid check.
+For a task with a visible target, select a pose and task when applicable. The grid shows target coordinates in the usable display area. X increases to the right. Y increases downwards. Read the axis values for the exact row and column. For other tasks, use the pose and task table. Each cell shows visits. Symbols distinguish no visits, partial coverage and both quotas met. Select a cell to see frames, duration, sessions, distinct dates and deficits. Show detector counts separately when present. Tests: `CoverageTests.distinctDays` and manual grid check.
 
 #### Scenario: prepare a recording from a gap
 

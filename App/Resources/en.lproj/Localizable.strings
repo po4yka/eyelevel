@@ -42,6 +42,7 @@
 "%lld of %lld steps usable" = "%lld of %lld steps usable";
 "%lld px · %@" = "%lld px · %@";
 "%lld remaining" = "%lld remaining";
+"%lld s elapsed   ·   %lld s left   ·   %@   ·   %lld frames" = "%lld s elapsed   ·   %lld s left   ·   %@   ·   %lld frames";
 "%lld s" = "%lld s";
 "%lld s left. Resume in a new segment. Check the time limit and enable optional sources again." = "%lld s left. Resume in a new segment. Check the time limit and enable optional sources again.";
 "%lld saccades" = "%lld saccades";
@@ -116,6 +117,7 @@
 "Back" = "Back";
 "Balanced" = "Balanced";
 "Balanced follows motion quickly. Steady reduces small movements more. Off shows the calibrated estimate." = "Balanced follows motion quickly. Steady reduces small movements more. Off shows the calibrated estimate.";
+"Begin" = "Begin";
 "Between tasks" = "Between tasks";
 "Blink" = "Blink";
 "Blink detector" = "Blink detector";
@@ -197,6 +199,7 @@
 "Clear" = "Clear";
 "Click an image to set the zoom anchor." = "Click an image to set the zoom anchor.";
 "Click or drag to seek" = "Click or drag to seek";
+"Click this window to use the keyboard." = "Click this window to use the keyboard.";
 "Close" = "Close";
 "Close profile editor" = "Close profile editor";
 "Closing preview…" = "Closing preview…";
@@ -253,6 +256,8 @@
 "Cursor" = "Cursor";
 "Dark appearance" = "Dark appearance";
 "Data from all pages · UTF-8" = "Data from all pages · UTF-8";
+"End session" = "End session";
+"For a right arrow, press the right arrow key." = "For a right arrow, press the right arrow key.";
 "Keep the camera and display fixed. Use different days for each split. Add custom profiles for other lighting." = "Keep the camera and display fixed. Use different days for each split. Add custom profiles for other lighting.";
 "Deactivate" = "Deactivate";
 "Decode %.1f ms   Process %.1f ms" = "Decode %.1f ms   Process %.1f ms";
@@ -486,10 +491,10 @@
 "Local tracking only. No video is published." = "Local tracking only. No video is published.";
 "Longest interval" = "Longest interval";
 "Look around naturally. Do not follow a target." = "Look around naturally. Do not follow a target.";
-"Look at each ring. Hold your gaze. Press the arrow for the gap." = "Look at each ring. Hold your gaze. Press the arrow for the gap.";
-"Look at the ring and blink naturally." = "Look at the ring and blink naturally.";
-"Look at the ring and gently squint." = "Look at the ring and gently squint.";
-"Look at the ring and hold your eyes open." = "Look at the ring and hold your eyes open.";
+"Look at the arrow for half a second. Answer within %lld seconds." = "Look at the arrow for half a second. Answer within %lld seconds.";
+"Look at the dot and blink naturally." = "Look at the dot and blink naturally.";
+"Look at the dot and gently squint." = "Look at the dot and gently squint.";
+"Look at the dot and hold your eyes open." = "Look at the dot and hold your eyes open.";
 "Look into the camera lens and speak naturally." = "Look into the camera lens and speak naturally.";
 "Look into the camera lens. Blink naturally." = "Look into the camera lens. Blink naturally.";
 "Loop" = "Loop";
@@ -552,6 +557,7 @@
 "Next week" = "Next week";
 "Next · %@ · %@" = "Next · %@ · %@";
 "No answer in time" = "No answer in time";
+"No answer in time. Use the arrow keys for each target." = "No answer in time. Use the arrow keys for each target.";
 "No audio" = "No audio";
 "No camera available. Connect a camera to start a stream." = "No camera available. Connect a camera to start a stream.";
 "No confirmed eye movements in this recording." = "No confirmed eye movements in this recording.";
@@ -589,6 +595,8 @@
 "Occlusions" = "Occlusions";
 "Off" = "Off";
 "Oldest first" = "Oldest first";
+"On keyboard" = "On keyboard";
+"On screen" = "On screen";
 "On" = "On";
 "One camera · 30 fps" = "One camera · 30 fps";
 "One frame per accepted step. Check the rotation axis and size. Direction signs depend on camera orientation. Estimates do not change coverage." = "One frame per accepted step. Check the rotation axis and size. Direction signs depend on camera orientation. Estimates do not change coverage.";
@@ -660,7 +668,9 @@
 "Prepare session" = "Prepare session";
 "Presentation rate" = "Presentation rate";
 "Presentation timeline" = "Presentation timeline";
+"Press Space during a step to pause after it." = "Press Space during a step to pause after it.";
 "Press Space to review recording quality after a step. Capture continues." = "Press Space to review recording quality after a step. Capture continues.";
+"Press the matching arrow key" = "Press the matching arrow key";
 "Preview" = "Preview";
 "Preview frame" = "Preview frame";
 "Preview of frame %lld" = "Preview of frame %lld";
@@ -852,7 +862,9 @@
 "Single-camera session" = "Single-camera session";
 "Snapshot · %@ · %lld sessions" = "Snapshot · %@ · %lld sessions";
 "Source" = "Source";
+"Space pauses the instructions. Recording continues." = "Space pauses the instructions. Recording continues.";
 "Space to start or pause after a step   •   Esc to stop" = "Space to start or pause after a step   •   Esc to stop";
+"Space" = "Space";
 "Speak" = "Speak";
 "Speed" = "Speed";
 "Split" = "Split";
@@ -876,7 +888,7 @@
 "Steady" = "Steady";
 "Steady position" = "Steady position";
 "Steady reduces jitter during fixation. Small shifts can take longer to appear." = "Steady reduces jitter during fixation. Small shifts can take longer to appear.";
-"Step %lld of %lld   ·   %lld s elapsed   ·   %lld s left   ·   %@   ·   %lld frames" = "Step %lld of %lld   ·   %lld s elapsed   ·   %lld s left   ·   %@   ·   %lld frames";
+"Step %lld of %lld" = "Step %lld of %lld";
 "Step %lld · %@" = "Step %lld · %@";
 "Step %lld · %@ · %@" = "Step %lld · %@ · %@";
 "Steps" = "Steps";

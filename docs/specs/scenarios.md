@@ -53,7 +53,7 @@ The check also applies the [dataset coverage](coverage.md) rules to each step an
 
 #### Scenario: inspect and repeat a plan
 
-The host returns version 1, name, split, seed, rounds and all steps in order. Each step gives a block, task, head pose, duration in seconds and a target with a zero-based index. Zero seconds selects an arrow answer with the recorder timeout. The host uses SplitMix64 to shuffle each grid and select the gaps. The two readers regenerate the plan and reject a different order, position, pose or task. The catalog split must match the plan. Tests: `reproduciblePlans`, `test_plan_integrity`, `test_guided_fixations` and the CI host plan check.
+The host returns version 1, name, split, seed, rounds and all steps in order. Each step gives a block, task, head pose, duration in seconds and a target with a zero-based index. Zero seconds selects an arrow answer with the recorder timeout. The host uses SplitMix64 to shuffle each grid and select the arrow directions. The two readers regenerate the plan and reject a different order, position, pose or task. The catalog split must match the plan. Tests: `reproduciblePlans`, `test_plan_integrity`, `test_guided_fixations` and the CI host plan check.
 
 ## Requirement: control the session
 
@@ -63,7 +63,13 @@ In `eyelevel_data.scenarios record`, use `--camera-position` for the operator la
 
 #### Scenario: rest or stop
 
-The full-screen window shows the block number, instruction, pose and input method. Press Space to start a block. Press Space during a step to pause after that step. Press Space to resume. The prompt disappears before the usual pause. A loss of focus interrupts the current step. Resume from the next prompt when focus returns. The camera and deadline continue through the prompts. In a wizard recording, press P for a [capture pause](recording-program.md#requirement-take-a-break). Escape stops the session. Tests: `blockPause`, `guideLayout` and the manual rehearsal command above.
+The full-screen window shows the block number, instruction, pose and input method. Press Space to start a block. Press Space during a step to pause after that step. Press Space to resume. The prompt disappears before the usual pause. A loss of focus interrupts the current step. When the window has no keyboard focus and no symbol is pending or visible, show a message to click the window. Restore the block prompt when focus returns. Test: `RecordingScenarioTests.focusPrompt`. The camera and deadline continue through the prompts. In a wizard recording, press P for a [capture pause](recording-program.md#requirement-take-a-break). Escape stops the session. Tests: `blockPause`, `guideLayout` and the manual rehearsal command above.
+
+#### Scenario: match the arrow key
+
+Before a fixation block, show a fixed example of an arrow and its matching key. Do not use the planned direction for the example. Show the session mode, progress, pose, response time and key commands. Hide the guide before the stimulus. During timed steps, show the task duration in the guide and do not request an answer.
+
+For a training plan, after a confirmed timeout with steps left, show a reminder before the next step. Space resumes at the next step. Keep the timeout in the log. The capture deadline does not change. Do not add this pause to validation, evaluator or final test plans. Tests: `RecordingScenarioTests.answerReminder`, `guideLayout`, `eyelidDot` and `LiveQualityTests.livePanelLayout`.
 
 #### Scenario: review live quality
 
@@ -73,7 +79,7 @@ For training only, request a prompt after the current step for a technical warni
 
 #### Scenario: separate timed tasks from answers
 
-The recorder shows a ring for the eyelid tasks and a neutral surface for the other timed tasks. For a neutral surface the target only identifies the step. The interval starts at the confirmed Metal presentation. Arrow keys have no effect. A completed interval ends with `completed`. Reject an early completion or an answer during a timed step. Tests: `timedInstructions`, `scenarioLog`, `test_eyelid_interval`, `test_neutral_task`.
+The recorder shows a dot without an arrow for the eyelid tasks and a neutral surface for the other timed tasks. For a neutral surface the target only identifies the step. The interval starts at the confirmed Metal presentation. Arrow keys have no effect. A completed interval ends with `completed`. Reject an early completion or an answer during a timed step. Tests: `eyelidDot`, `timedInstructions`, `scenarioLog`, `test_eyelid_interval`, `test_neutral_task`.
 
 ## Requirement: check coverage independently of file integrity
 

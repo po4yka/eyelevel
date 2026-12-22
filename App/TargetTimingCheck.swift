@@ -55,8 +55,9 @@ final class TargetTimingCheck: NSObject, NSApplicationDelegate {
             if transitions == index { Self.fail("No presentation callback.") }
         }
         do {
-            let symbol = index.isMultiple(of: 2) ? nil : target
-            try renderer.present(symbol, size: window.frame.size, inset: 0) { [self] time in
+            let symbol = index.isMultiple(of: 2) ? nil : FixationSymbol(target: target, directional: true)
+            guard let view = window.contentView as? FixationView else { Self.fail("No target view.") }
+            try renderer.present(symbol, view: view.surface, inset: 0) { [self] time in
                 let timing = TargetTiming(
                     requestedSeconds: start, presentedSeconds: time, confirmedSeconds: hostSeconds())
                 guard index == transitions, time > last, timing.valid(after: start) else {
@@ -65,7 +66,8 @@ final class TargetTimingCheck: NSObject, NSApplicationDelegate {
                 print("transition \(index), request to display ms \((time - start) * 1000)")
                 last = time
                 transitions += 1
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [self] in advance() }
+                let pause = index < 2 ? 1.5 : 0.15
+                DispatchQueue.main.asyncAfter(deadline: .now() + pause) { [self] in advance() }
             }
         } catch { Self.fail(error.localizedDescription) }
     }

@@ -106,7 +106,14 @@ struct CollectionProgramTests {
         #expect(samples.first?.lighting?.values[.face] == nil)
         #expect(samples.first?.head == nil && samples.first?.issue != nil)
         let folder = detail.stream.deletingLastPathComponent().deletingLastPathComponent()
-        try await ChatCapture(folder: folder).publish(report)
+        let usable: Bool = try await withCheckedThrowingContinuation { completion in
+            DispatchQueue.main.async {
+                ChatCapture(folder: folder).finish(plan: report.scenario, key: report.cameraKey) {
+                    completion.resume(with: $0)
+                }
+            }
+        }
+        #expect(usable)
         let summary = try JSONDecoder().decode(
             ChatCapture.Summary.self, from: Data(contentsOf: folder.appendingPathComponent("chat-result.json")))
         #expect(summary.conditions?.sampledSteps == 1 && summary.conditions?.advice["Expected one face."] == 1)

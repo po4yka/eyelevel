@@ -1,7 +1,7 @@
-import AppKit
 import CoreImage
 import CoreMedia
 import CoreVideo
+import SwiftUI
 import Testing
 
 struct LiveQualityTests {
@@ -211,17 +211,22 @@ struct LiveQualityTests {
         #expect(initial)
         let throttled = prompt.due(at: 20.1, entering: false)
         #expect(!throttled)
-        let panel = prompt.panel(state, window: window, now: 20, plan: plan, step: step)
+        let panel = prompt.panel(state, window: window, now: 20, plan: plan)
         view.prompt(step, plan: plan, recording: true, panel: panel)
         #expect(view.bounds.contains(view.guide.frame))
-        #expect(view.guide.stringValue.contains("30.0 fps") && view.guide.stringValue.contains("Too dark"))
+        let displayed = try #require(view.guide.rootView.prompt?.quality)
+        #expect(view.guide.rootView.prompt?.canRest == true)
+        let content = view.guide.rootView.frame(width: 800, height: 520)
+        let rendered = try #require(ImageRenderer(content: content).cgImage)
+        #expect(rendered.width == 800 && rendered.height == 520)
+        #expect(displayed.details.contains("30.0 fps") && displayed.title.contains("Too dark"))
         #expect(panel.details.contains("12/255"))
-        let expired = prompt.panel(state, window: window, now: 23, plan: plan, step: step)
+        let expired = prompt.panel(state, window: window, now: 23, plan: plan)
         #expect(!expired.details.contains("12/255"))
-        #expect(panel.warning && view.guide.stringValue.contains(step.task.instruction))
+        #expect(panel.warning && view.guide.rootView.prompt?.step == step)
         view.prompt(step, plan: plan, recording: false)
-        #expect(!view.guide.stringValue.contains("fps"))
-        let test = prompt.panel(LiveQualityState(checkImages: false), window: window, now: 0, plan: plan, step: step)
+        #expect(view.guide.rootView.prompt?.quality == nil && view.guide.rootView.prompt?.canRest == false)
+        let test = prompt.panel(LiveQualityState(checkImages: false), window: window, now: 0, plan: plan)
         #expect(test.details.contains("Image checks off"))
     }
 }

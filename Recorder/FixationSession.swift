@@ -1,6 +1,6 @@
 import Foundation
 
-/// The direction of the gap of the symbol. The user reads it and answers with an arrow key.
+/// The direction to match with an arrow key.
 enum Orientation: String, Codable, CaseIterable {
     case up, down, left, right
 }
@@ -11,6 +11,12 @@ struct FixationTarget: Codable, Equatable {
     let x: Double
     let y: Double
     let orientation: Orientation
+}
+
+/// The displayed cue is independent of the stored random orientation for timed tasks.
+struct FixationSymbol: Equatable {
+    let target: FixationTarget
+    let directional: Bool
 }
 
 /// A change of what the screen shows, or an answer of the user. `answered`, `timeout`, `interrupted`, and `ended` remove the symbol.
@@ -61,6 +67,7 @@ struct FixationSession {
     private(set) var visible: FixationTarget?
     let scenario: RecordingScenario?
     private var releasedBlock = 0
+    private(set) var needsAnswerReminder = false
 
     var prompt: ScenarioStep? {
         guard visible == nil, let step = nextStep, step.block != releasedBlock else { return nil }
@@ -71,6 +78,7 @@ struct FixationSession {
 
     mutating func resume(at time: Double) {
         guard let prompt else { return }
+        needsAnswerReminder = false
         releasedBlock = prompt.block
         startPause(at: time)
     }
@@ -83,7 +91,10 @@ struct FixationSession {
         guard let visible else { return nil }
         return scenario?.steps[visible.index]
     }
-    var symbol: FixationTarget? { activeStep?.task.showsRing == false ? nil : visible }
+    var symbol: FixationSymbol? {
+        guard let visible, activeStep?.task.showsTarget != false else { return nil }
+        return FixationSymbol(target: visible, directional: (activeStep?.task ?? .fixate) == .fixate)
+    }
     private var duration: Double { activeStep?.duration ?? FixationPlan.timeout }
     private var remaining: ArraySlice<FixationTarget>
     /// With a symbol: the time of the timeout. Without a symbol: the time to show the next one.
@@ -102,6 +113,10 @@ struct FixationSession {
 
     /// Rebase the next deadline only after the display reports the change.
     mutating func presented(_ event: TargetEvent, at time: Double) {
+        if event.kind == .timeout, scenario?.split == "train", !isFinished {
+            needsAnswerReminder = true
+            pauseAfterStep()
+        }
         if event.kind == .shown {
             shownAt = time
             changeAt = time + duration

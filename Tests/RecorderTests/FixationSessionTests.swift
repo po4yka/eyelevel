@@ -72,11 +72,14 @@ struct FixationSessionTests {
     func log() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let session = TargetSession(
+        var session = TargetSession(
             sessionID: UUID(), displayName: "Display", widthPoints: 1728, heightPoints: 1117, topInsetPoints: 38,
             widthPixels: 3456,
             heightPixels: 2234,
             widthMillimeters: 345, heightMillimeters: 223, symbolPoints: 28, captureTimestampsOnHostClock: true)
+        let legacy = try JSONEncoder().encode(session)
+        #expect(try JSONDecoder().decode(TargetSession.self, from: legacy).symbolStyle == nil)
+        session.symbolStyle = .arrow
         let target = FixationTarget(index: 0, x: 0.05, y: 0.95, orientation: .left)
         let events = try [
             TargetEvent(kind: .shown, hostSeconds: 1, target: target),

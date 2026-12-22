@@ -53,7 +53,7 @@ struct PlayerInspector: View {
         Text("Step \(item.visit.sourceIndex + 1) · \(item.step?.task.rawValue.capitalized ?? "Fixate")").font(.headline)
         Text(phase(item)).fontWeight(.semibold)
         if let step = item.step { field("Pose", step.pose.rawValue) }
-        if item.step?.task.showsRing != false {
+        if item.step?.task.showsTarget != false {
             GeometryReader { geometry in
                 ZStack(alignment: .topLeading) {
                     RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.8))

@@ -1,4 +1,4 @@
-import AppKit
+import SwiftUI
 import Testing
 
 @Suite("Guided single-camera recordings")
@@ -45,6 +45,38 @@ struct RecordingScenarioTests {
         #expect(session.interrupt(at: 33)?.kind == .interrupted)
     }
 
+    @Test func answerReminder() throws {
+        for split in RecordingScenario.Name.pilot.splits {
+            let plan = try RecordingScenario.make(name: .pilot, seed: 7, split: split, rounds: 1)
+            var session = FixationSession(targets: [], start: 0, scenario: plan)
+            session.resume(at: 0)
+            let first = session.tick(at: 1)
+            let show = try #require(first)
+            session.presented(show, at: 1.1)
+            #expect(session.symbol?.directional == true)
+            let removal = session.tick(at: 7)
+            let timeout = try #require(removal)
+            #expect(timeout.kind == .timeout && session.symbol == nil)
+            session.presented(timeout, at: 7.1)
+            #expect(session.needsAnswerReminder == (split == "train"))
+            if split == "train" {
+                #expect(session.tick(at: 8) == nil && session.prompt == plan.steps[1])
+                session.resume(at: 9)
+                #expect(!session.needsAnswerReminder)
+            }
+            #expect(session.tick(at: 10)?.target.index == 1)
+        }
+    }
+
+    @Test func eyelidDot() throws {
+        let plan = try RecordingScenario.make(name: .eyelids, seed: 1, split: "train", rounds: 1)
+        var session = FixationSession(targets: [], start: 0, scenario: plan)
+        session.resume(at: 0)
+        #expect(session.tick(at: 1)?.kind == .shown)
+        #expect(session.symbol?.directional == false)
+        #expect(session.answer(.up, at: 1.5) == nil)
+    }
+
     @Test func timedInstructions() throws {
         let plan = try RecordingScenario.make(name: .camera, seed: 1, split: "train", rounds: 1)
         var session = FixationSession(targets: [], start: 0, scenario: plan)
@@ -82,6 +114,22 @@ struct RecordingScenarioTests {
         }
     }
 
+    @Test @MainActor func focusPrompt() throws {
+        _ = NSApplication.shared
+        let view = FixationView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+        view.install(CALayer())
+        view.setFocusPrompt(true)
+        #expect(!view.guide.isHidden && view.bounds.contains(view.guide.frame))
+        #expect(view.guide.rootView.prompt == nil)
+        view.setFocusPrompt(false)
+        #expect(view.guide.isHidden)
+        let plan = try RecordingScenario.make(name: .pilot, seed: 1, split: "train", rounds: 1)
+        let step = try #require(plan.steps.first)
+        view.prompt(step, plan: plan, recording: false)
+        view.setFocusPrompt(false)
+        #expect(!view.guide.isHidden && view.guide.rootView.prompt?.step == step)
+    }
+
     @Test @MainActor func guideLayout() throws {
         _ = NSApplication.shared
         let view = FixationView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
@@ -92,7 +140,12 @@ struct RecordingScenarioTests {
                 view.prompt(step, plan: plan, recording: false)
                 #expect(view.bounds.contains(view.guide.frame))
                 #expect(view.guide.frame.height > 120)
-                #expect(view.guide.stringValue.contains(step.task.instruction))
+                if step.target.index == 0 {
+                    let content = view.guide.rootView.frame(width: 800, height: 600)
+                    let image = try #require(ImageRenderer(content: content).cgImage)
+                    #expect(image.width == 800 && image.height == 600)
+                }
+                #expect(view.guide.rootView.prompt?.step == step)
             }
         }
     }

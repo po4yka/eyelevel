@@ -326,7 +326,9 @@ def record(
     folder = child(base, f"{day}-{split}-{uuid4().hex[:8]}")
     folder.mkdir(mode=0o700)
     guide = (
-        "Follow the instructions on screen." if plan.scenario else "Hold, then press the gap arrow."
+        "Follow the instructions on screen."
+        if plan.scenario
+        else "Look at the arrow for half a second, then press the matching arrow key."
     )
     print(f"Recording in {folder}. {guide}", flush=True)
     capture(folder, camera, mode, plan, day)

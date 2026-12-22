@@ -42,6 +42,7 @@
 "%lld of %lld steps usable" = "Пригодно шагов %lld из %lld";
 "%lld px · %@" = "%lld пикс. · %@";
 "%lld remaining" = "Осталось %lld";
+"%lld s elapsed   ·   %lld s left   ·   %@   ·   %lld frames" = "Прошло %lld с   ·   Осталось %lld с   ·   %@   ·   Кадров %lld";
 "%lld s" = "%lld с";
 "%lld s left. Resume in a new segment. Check the time limit and enable optional sources again." = "Осталось %lld с. Продолжите в новом сегменте. Проверьте лимит и заново включите дополнительные источники.";
 "%lld saccades" = "Саккад %lld";
@@ -116,6 +117,7 @@
 "Back" = "Назад";
 "Balanced" = "Баланс";
 "Balanced follows motion quickly. Steady reduces small movements more. Off shows the calibrated estimate." = "Сбалансированный режим быстро реагирует на движение. Стабильный сильнее подавляет мелкие смещения. Без сглаживания видна калиброванная оценка.";
+"Begin" = "Начать";
 "Between tasks" = "Между заданиями";
 "Blink" = "Моргание";
 "Blink detector" = "Детектор морганий";
@@ -197,6 +199,7 @@
 "Clear" = "Очистить";
 "Click an image to set the zoom anchor." = "Нажмите на изображение, чтобы выбрать центр масштабирования.";
 "Click or drag to seek" = "Нажмите или перетащите для перемотки";
+"Click this window to use the keyboard." = "Щёлкните по этому окну, чтобы включить управление с клавиатуры.";
 "Close" = "Закрыть";
 "Close profile editor" = "Закрыть редактор профиля";
 "Closing preview…" = "Закрытие предпросмотра…";
@@ -253,6 +256,8 @@
 "Cursor" = "Курсор";
 "Dark appearance" = "Тёмная";
 "Data from all pages · UTF-8" = "Данные всех страниц · UTF-8";
+"End session" = "Завершить";
+"For a right arrow, press the right arrow key." = "Если стрелка указывает вправо, нажмите клавишу со стрелкой вправо.";
 "Keep the camera and display fixed. Use different days for each split. Add custom profiles for other lighting." = "Сохраняйте положение камеры и экрана. Записывайте разные выборки в разные дни. Для другого освещения добавьте профили.";
 "Deactivate" = "Деактивировать";
 "Decode %.1f ms   Process %.1f ms" = "Декодирование %.1f мс   Обработка %.1f мс";
@@ -486,10 +491,10 @@
 "Local tracking only. No video is published." = "Только локальное отслеживание. Видео не передаётся.";
 "Longest interval" = "Самый длинный интервал";
 "Look around naturally. Do not follow a target." = "Свободно осматривайтесь. Не следите за мишенью.";
-"Look at each ring. Hold your gaze. Press the arrow for the gap." = "Смотрите на кольцо. Удерживайте взгляд. Нажмите стрелку со стороны разрыва.";
-"Look at the ring and blink naturally." = "Смотрите на кольцо и моргайте естественно.";
-"Look at the ring and gently squint." = "Смотрите на кольцо и слегка прищурьтесь.";
-"Look at the ring and hold your eyes open." = "Смотрите на кольцо, не закрывая глаза.";
+"Look at the arrow for half a second. Answer within %lld seconds." = "Смотрите на стрелку полсекунды. На ответ есть %lld секунд.";
+"Look at the dot and blink naturally." = "Смотрите на точку и моргайте естественно.";
+"Look at the dot and gently squint." = "Смотрите на точку и слегка прищурьтесь.";
+"Look at the dot and hold your eyes open." = "Смотрите на точку, не закрывая глаза.";
 "Look into the camera lens and speak naturally." = "Смотрите в объектив и говорите как обычно.";
 "Look into the camera lens. Blink naturally." = "Смотрите в объектив. Моргайте естественно.";
 "Loop" = "Повтор";
@@ -552,6 +557,7 @@
 "Next week" = "Следующая неделя";
 "Next · %@ · %@" = "Далее · %@ · %@";
 "No answer in time" = "Время ответа истекло";
+"No answer in time. Use the arrow keys for each target." = "Время вышло. На каждую мишень отвечайте клавишей со стрелкой.";
 "No audio" = "Без звука";
 "No camera available. Connect a camera to start a stream." = "Нет доступных камер. Подключите камеру для запуска.";
 "No confirmed eye movements in this recording." = "В записи нет подтверждённых движений глаз.";
@@ -589,6 +595,8 @@
 "Occlusions" = "Перекрытия";
 "Off" = "Выкл.";
 "Oldest first" = "Сначала старые";
+"On keyboard" = "На клавиатуре";
+"On screen" = "На экране";
 "On" = "Вкл.";
 "One camera · 30 fps" = "Одна камера · 30 кадр/с";
 "One frame per accepted step. Check the rotation axis and size. Direction signs depend on camera orientation. Estimates do not change coverage." = "По одному кадру на принятый шаг. Проверьте ось и величину поворота. Знак зависит от ориентации камеры. Оценки не влияют на покрытие.";
@@ -660,7 +668,9 @@
 "Prepare session" = "Подготовить сессию";
 "Presentation rate" = "Частота показа";
 "Presentation timeline" = "Шкала показа";
+"Press Space during a step to pause after it." = "Для паузы после текущего шага нажмите пробел.";
 "Press Space to review recording quality after a step. Capture continues." = "Нажмите пробел, чтобы проверить качество после шага. Запись продолжится.";
+"Press the matching arrow key" = "Нажмите такую же стрелку";
 "Preview" = "Просмотр";
 "Preview frame" = "Кадр предпросмотра";
 "Preview of frame %lld" = "Просмотр кадра %lld";
@@ -852,7 +862,9 @@
 "Single-camera session" = "Запись одной камерой";
 "Snapshot · %@ · %lld sessions" = "Срез · %@ · сессий %lld";
 "Source" = "Исходное видео";
+"Space pauses the instructions. Recording continues." = "Пробел приостанавливает задание. Запись продолжается.";
 "Space to start or pause after a step   •   Esc to stop" = "Пробел — начать или сделать паузу после шага   •   Esc — завершить";
+"Space" = "Пробел";
 "Speak" = "Речь";
 "Speed" = "Скорость";
 "Split" = "Выборка";
@@ -876,7 +888,7 @@
 "Steady" = "Плавно";
 "Steady position" = "Устойчивость позы";
 "Steady reduces jitter during fixation. Small shifts can take longer to appear." = "Стабильный режим уменьшает дрожание при фиксации. Небольшие смещения могут отображаться позже.";
-"Step %lld of %lld   ·   %lld s elapsed   ·   %lld s left   ·   %@   ·   %lld frames" = "Шаг %lld из %lld   ·   Прошло %lld с   ·   Осталось %lld с   ·   %@   ·   Кадров %lld";
+"Step %lld of %lld" = "Шаг %lld из %lld";
 "Step %lld · %@" = "Шаг %lld · %@";
 "Step %lld · %@ · %@" = "Шаг %lld · %@ · %@";
 "Steps" = "Шаги";

@@ -30,6 +30,8 @@ Use the [recording wizard](docs/specs/recording-wizard.md) in Record to select a
 
 Check **Measured lighting** in preview. Open **Lighting details** for face and eye measurements. In the session report, review [lighting samples](docs/specs/lighting.md) and warnings separately from the planned lighting.
 
+For a fixation task, press Space to start the block. Look at the small arrow on the screen for about half a second. Press the matching arrow key without looking at the keyboard. For an eyelid task, look at the dot and follow the timed instruction.
+
 During guided recording, press Space to see [live quality](docs/specs/scenarios.md#scenario-review-live-quality) after the current step. The panel shows the camera rate, drops, storage load and sampled image warnings. Training can pause tasks for a warning. Capture continues until you press P to rest in the wizard or Esc to finish. The final test uses technical checks only.
 
 For a series of recordings, open **Record → Recording planner**. Choose a local data folder or an SD card. Select a camera and add the starter program for all splits, a training series for different lighting or a custom [collection profile](docs/specs/recording-program.md). In Plan, select a scenario and set a date with Plan for. Select Schedule scenario or Schedule profile. Select a day to see its tasks. Use Coverage to open a scenario from the matrix. Use Continue program on Overview and check the physical setup. During capture, press P for a rest. Wait for verification. Resume in a new session. Space pauses the instructions only.
