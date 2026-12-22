@@ -4,31 +4,52 @@ Eyelevel is a personal macOS application that redirects the gaze of one person i
 
 ## Current state
 
-The repository contains documentation, the Python tool configuration, and the first part of the system prototype: a host application and a Camera Extension that publish camera frames through the Metal crop and composite, with the crop of the source as the generated image. [docs/specs/virtual-camera.md](docs/specs/virtual-camera.md) describes it. The only ML code is the export of untrained proxy graphs and a host mode that measures their calls: [docs/specs/proxy-graphs.md](docs/specs/proxy-graphs.md). There is no trained model. A proxy of the avatar render of candidate C draws Gaussians with no meaning in Metal, and a host mode measures it: [docs/specs/avatar-proxy.md](docs/specs/avatar-proxy.md). The recorder stores the frames of one camera without loss and shows fixation targets on the screen: [docs/specs/recorder.md](docs/specs/recorder.md).
+The project is a stage 0 prototype. [README.md](README.md) gives the status and the capabilities that the user can see. [docs/specs/](docs/specs/) describes the current behavior of each capability, and [docs/specs/MAP](docs/specs/MAP) links the code paths to the specs. There is no trained model and no gaze correction. The proxy graphs and the avatar proxy are untrained and only measure cost: do not present their output as a result.
 
 ## Swift checks
 
-XcodeGen makes the Xcode project from `project.yml`. Git ignores `Eyelevel.xcodeproj`. Signing is automatic with the team in `project.yml`.
+XcodeGen makes the Xcode project from `project.yml`. Git ignores `Eyelevel.xcodeproj`. Signing is automatic with the team in `project.yml`. The compiler treats Swift and Metal warnings as errors.
 
 - Generate the project: `xcodegen generate`.
 - Build: `xcodebuild -project Eyelevel.xcodeproj -scheme Eyelevel -derivedDataPath .build/DerivedData -allowProvisioningUpdates build`.
-- Install: copy `.build/DerivedData/Build/Products/Debug/Eyelevel.app` to `/Applications`. macOS activates a system extension only from there. The user approves the extension in System Settings.
-- Replace an active extension: increase `CURRENT_PROJECT_VERSION` in `project.yml`, build, install, select Activate in the host, then start the host again. Start no client of the virtual camera before the process of the old extension stops: wait 20 s after Activate. A client that connects in that time can stop the start of the new extension, and then only a new replacement with a higher version brings the camera back. A host process that saw the replacement does not find the new device.
-- Test: `open -n -W --stdout <log file> -a /Applications/Eyelevel.app --args --check neutral` with the host stream stopped, and the same command with `live` with the host stream started. The check `slow` is a client that reads slowly, for a test with a second client.
-- Local video without camera access: run the host executable with `--measure 3 --source synthetic --output local`. Use `build-gate -- Scripts/check-local-video.sh <host executable> <seconds per case> [<compiled proxy directory>]` for the matrix. The [local path](docs/specs/virtual-camera.md#requirement-run-the-video-path-without-camera-access) and [generated streams](docs/specs/recorder.md#requirement-write-and-verify-three-streams-together) need no installation.
-- Test pattern: `open -n -W --stdout <log file> -a /Applications/Eyelevel.app --args --pattern <seconds>` publishes color bars with no camera, and the client check `pattern` compares each frame with them. The log file ends with `PASS` or `FAIL`.
-- Capture selection: `--list-cameras` lists device IDs and candidate formats without starting capture. Add `--camera "<ID>" --format 1920x1080:<index>` to `--measure` or `--record`. Use the values from the current list. See [capture selection](docs/specs/virtual-camera.md#requirement-select-a-camera-and-capture-mode).
-- Capture formats: `open -n -W --stdout <log file> -a /Applications/Eyelevel.app --args --capture-formats <seconds for each format>` reports the frame rate, the capture time, and the color of each capture format of each camera. It stores no frame.
-- Camera functions: `open -n -W --stdout <log file> -a /Applications/Eyelevel.app --args --camera-functions` reports the camera functions that the host can read for each camera, and which of them the system reports as settable. It sets no function and stores no frame.
-- Eye size: `open -n -W --stdout <log file> -a /Applications/Eyelevel.app --args --eye-size <seconds for each format>` reports the size of the eyes in pixels at each capture format of each camera. The user must be in front of the cameras. It stores no frame.
-- Measure: `open -n -W --stdout <log file> -a /Applications/Eyelevel.app --args --measure <seconds>` with the host stream stopped. The log file gets the report. Use at least 60 seconds for one throughput window. Add `--proxies <repository>/models/proxy <compute units>` to put the proxy graphs into the frame path, or `--bypass` to publish the source frames. For a measurement, build with `-configuration Release` and install from `Build/Products/Release`.
-- Record: `open -n -W --stdout <log file> -a /Applications/Eyelevel.app --args --record <repository>/data/recordings <seconds>`. A recording has the face of the user: run it only when the user tells you to. Add `--targets <count>` to show fixation targets on the complete main screen: the user answers with the arrow keys, and Escape ends the recording. `--verify <stream directory>` runs the bit-exact test on a stream.
-- Extension log: `/usr/bin/log show --last 5m --info --predicate 'subsystem == "dev.po4yka.eyelevel.camera-extension"'`. In zsh, `log` without the path is a shell builtin.
-- Unit tests: `xcodebuild -project Eyelevel.xcodeproj -scheme Eyelevel -derivedDataPath .build/TestData -destination 'platform=macOS' test`. The tests are in `Tests/`.
+- Unit tests: `xcodebuild -project Eyelevel.xcodeproj -scheme Eyelevel -derivedDataPath .build/TestData -destination 'platform=macOS' test`. The tests are in `Tests/`, and all of them compile into the target `RenderTests`. During the work, add `-only-testing:RenderTests/<suite>` for the suites that cover the changed code. Run the full command one time at the end.
 - Format: `xcrun swift-format format --in-place --recursive --parallel App Avatar Benchmarks Capture CameraExtension Recorder Render Runtime Shared Tests`. `.swift-format` holds the settings. swift-format comes with Xcode.
 - Lint: `xcrun swift-format lint --strict --recursive App Avatar Benchmarks Capture CameraExtension Recorder Render Runtime Shared Tests` and `swiftlint lint`. `.swiftlint.yml` holds the SwiftLint rules. Install SwiftLint with `brew install swiftlint`. The pre-commit hooks run both. A SwiftLint warning does not stop the commit; an error does.
-- The compiler treats Swift and Metal warnings as errors (`project.yml`).
+
+### Install and replace the extension
+
+- Install: copy `.build/DerivedData/Build/Products/Debug/Eyelevel.app` to `/Applications`. macOS activates a system extension only from there. The user approves the extension in System Settings.
+- Replace an active extension: increase `CURRENT_PROJECT_VERSION` in `project.yml`, build, install, select Activate in the host, then start the host again. Start no client of the virtual camera before the process of the old extension stops: wait 20 s after Activate. A client that connects in that time can stop the start of the new extension, and then only a new replacement with a higher version brings the camera back. A host process that saw the replacement does not find the new device.
 - Do not install a build that the test action made. The test action adds test entitlements to the extension, and an extension with them stops at launch in the sandbox setup. Thus the tests use a different derived data path. Before an install, `codesign -d --entitlements - <extension>` must show no `temporary-exception` key.
+- Extension log: `/usr/bin/log show --last 5m --info --predicate 'subsystem == "dev.po4yka.eyelevel.camera-extension"'`. In zsh, `log` without the path is a shell builtin.
+
+### Host modes
+
+Run a mode of the installed host with this command. The log file gets the report. A client check ends it with `PASS` or `FAIL`.
+
+```sh
+open -n -W --stdout <log file> -a /Applications/Eyelevel.app --args <arguments>
+```
+
+| Arguments | Use |
+|---|---|
+| `--check neutral`, `--check live` | Client check with the host stream stopped (`neutral`) or started (`live`). `slow` is a client that reads slowly, for a test with a second client. `pattern` compares each frame with the test pattern |
+| `--pattern <seconds>` | Publishes color bars with no camera |
+| `--list-cameras` | Lists device IDs and candidate formats without starting capture |
+| `--capture-formats <seconds for each format>` | Reports the frame rate, the capture time, and the color of each capture format of each camera. It stores no frame |
+| `--camera-functions` | Reports the camera functions that the host can read for each camera, and which of them the system reports as settable. It sets no function and stores no frame |
+| `--eye-size <seconds for each format>` | Reports the size of the eyes in pixels at each capture format of each camera. The user must be in front of the cameras. It stores no frame |
+| `--measure <seconds>` | Measures the system path with the host stream stopped. Use at least 60 seconds for one throughput window. Add `--proxies <repository>/models/proxy <compute units>` to put the proxy graphs into the frame path, or `--bypass` to publish the source frames |
+| `--measure-inference <repository>/models/proxy <seconds>` | Measures the proxy graphs |
+| `--measure-avatar <seconds for each configuration>` | Measures the avatar proxy. It uses no camera |
+| `--record <repository>/data/recordings <seconds>` | Records the camera. Add `--targets <count>` to show fixation targets on the complete main screen: the user answers with the arrow keys, and Escape ends the recording |
+| `--verify <stream directory>` | Runs the bit-exact test on a stream |
+
+- A recording has the face of the user. Run `--record` only when the user tells you to.
+- For a measurement, build with `-configuration Release` and install from `Build/Products/Release`.
+- To select a camera, add `--camera "<ID>" --format 1920x1080:<index>` to `--measure` or `--record`. Use the values from the current `--list-cameras` output. See [capture selection](docs/specs/virtual-camera.md#requirement-select-a-camera-and-capture-mode).
+- Local video without camera access: run the host executable with `--measure 3 --source synthetic --output local`. Use `build-gate -- Scripts/check-local-video.sh <host executable> <seconds per case> [<compiled proxy directory>]` for the matrix. The [local path](docs/specs/virtual-camera.md#requirement-run-the-video-path-without-camera-access) and [generated streams](docs/specs/recorder.md#requirement-write-and-verify-three-streams-together) need no installation.
+- The spec of a capability gives its other modes and arguments.
 
 ## Python checks
 
@@ -39,14 +60,12 @@ The Python project is `Training/`: CPython 3.13, uv, Ruff, Pyright, pytest. `Tra
 - From `Training/`, type check with `uv run pyright`.
 - From `Training/`, test with `uv run pytest`. Tests go in `Training/tests/`. See [dataset input](docs/specs/dataset.md) for the local loader.
 - The Core ML export is a second project, `Export/`, with PyTorch and coremltools. Set up: `uv sync --project Export`. From `Export/`, test with `uv run pytest`, type check with `uv run pyright`, and export the proxy graphs with `uv run python export_proxies.py`. Its Ruff settings come from `Training/pyproject.toml`.
-- Measure the avatar proxy: `open -n -W --stdout <log file> -a /Applications/Eyelevel.app --args --measure-avatar <seconds for each configuration>`, with a Release build. It uses no camera.
-- Measure the proxy graphs: `open -n -W --stdout <log file> -a /Applications/Eyelevel.app --args --measure-inference <repository>/models/proxy <seconds>`.
 - All hooks: `uv run --project Training pre-commit run --all-files`. The hooks remove notebook outputs and Colab metadata, because an output can contain a face image (invariant 9).
 - A notebook must have `metadata.language_info.name` set to `python`. Ruff skips a notebook without it, and a hook stops the commit.
 
 ## CI
 
-`.github/workflows/ci.yml` runs on each push to `main` and on each pull request, on the GitHub `xcode-27` image. One job runs all pre-commit hooks except `spec-map`, and the Python tests. The other job builds without signing and runs the unit tests. The workflow pins Xcode, SwiftLint, XcodeGen, and uv. When you update a local tool, update its version in the workflow too. There is no release workflow: a build for another Mac needs Developer ID signing and notarization.
+`.github/workflows/ci.yml` runs on each push to `main` and on each pull request, on the GitHub `xcode-27` image. One job runs all pre-commit hooks except `spec-map`, and the Python tests. The other job builds without signing and runs the unit tests. The workflow pins Xcode, SwiftLint, XcodeGen, and uv. When you update a local tool, update its version in the workflow too. `.github/workflows/linux.yml` checks on Linux that the Python loader reads the recordings. There is no release workflow: a build for another Mac needs Developer ID signing and notarization.
 
 ## Size limits
 
