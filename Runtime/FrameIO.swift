@@ -7,7 +7,7 @@ protocol FrameSink: Sendable {
     func enqueue(_ sampleBuffer: CMSampleBuffer) -> Bool
 }
 
-/// The extension reads the sink continuously, so a sink that refuses this many consecutive frames has no reader.
+/// The extension reads the sink continuously. When this many consecutive frames get no output buffer or no place in the sink, the sink has no reader.
 struct SinkStall {
     static let limit = 60
     private var refused = 0

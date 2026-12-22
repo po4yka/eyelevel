@@ -8,10 +8,6 @@ final class SinkProducer: FrameSink, @unchecked Sendable {
     private var streamID = CMIOStreamID(kCMIOObjectUnknown)
     /// The capture queue enqueues while the main thread starts and stops.
     private let queue = OSAllocatedUnfairLock<CMSimpleQueue?>(uncheckedState: nil)
-    private let stall = OSAllocatedUnfairLock(initialState: SinkStall())
-
-    /// True when the extension stopped reading: it crashed, or the system replaced it.
-    var stalled: Bool { stall.withLock { $0.stalled } }
 
     func start() throws {
         guard queue.withLockUnchecked({ $0 == nil }) else { return }
@@ -32,7 +28,6 @@ final class SinkProducer: FrameSink, @unchecked Sendable {
         deviceID = device
         streamID = stream
         let started = unmanagedQueue.takeRetainedValue()
-        stall.withLock { $0 = SinkStall() }
         queue.withLockUnchecked { $0 = started }
     }
 
@@ -53,7 +48,7 @@ final class SinkProducer: FrameSink, @unchecked Sendable {
     /// Returns false when the sink is full or stopped. The caller counts the frame as dropped.
     func enqueue(_ sampleBuffer: CMSampleBuffer) -> Bool {
         nonisolated(unsafe) let sampleBuffer = sampleBuffer
-        let accepted = queue.withLockUnchecked { queue in
+        return queue.withLockUnchecked { queue in
             guard let queue, CMSimpleQueueGetCount(queue) < CMSimpleQueueGetCapacity(queue) else { return false }
             let element = Unmanaged.passRetained(sampleBuffer)
             guard CMSimpleQueueEnqueue(queue, element: element.toOpaque()) == noErr else {
@@ -62,8 +57,6 @@ final class SinkProducer: FrameSink, @unchecked Sendable {
             }
             return true
         }
-        stall.withLock { $0.observe(accepted: accepted) }
-        return accepted
     }
 
 }

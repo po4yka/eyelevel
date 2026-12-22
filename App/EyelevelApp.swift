@@ -135,7 +135,7 @@ private actor CameraStream {
 
     func snapshot() -> (CaptureMonitor.Status, [String: Bool])? {
         guard let capture else { return nil }
-        guard passthrough == nil || !sink.stalled else {
+        guard passthrough?.stalled != true else {
             let cause = "The camera extension stopped reading frames. Start the stream again, or open Eyelevel again."
             return (.failed(cause), capture.observedEffects)
         }

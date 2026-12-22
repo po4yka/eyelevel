@@ -415,9 +415,9 @@ The launch argument `--eye-size <seconds for each format>` starts the host witho
 #### Scenario: the extension stops reading the sink
 
 - Given the stream of the host runs
-- When the sink refuses `SinkStall.limit` consecutive frames, because the extension stopped or the system replaced it
+- When `SinkStall.limit` consecutive frames get no output buffer or no place in the sink, because the extension stopped or the system replaced it. The frames that the extension did not read can hold all buffers of the output pool before the sink refuses a frame
 - Then the host stops the stream and shows the cause. It does not show a stream that runs while clients get no host frame
-- Test: `SinkLifecycleTests.stall` checks the count. A stop of the installed extension during a stream is not run
+- Test: `SinkLifecycleTests.stall` checks the count. `LocalPipelineTests.stoppedConsumer` checks a consumer that holds the output pool at each capture size, and the reset after it reads again. A stop of the installed extension during a stream is not run
 
 #### Scenario: a second producer
 

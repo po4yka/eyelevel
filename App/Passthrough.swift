@@ -35,6 +35,9 @@ final class Passthrough: @unchecked Sendable {
     private var box: RenderBox { size.box }
     // The scheduler permits only one active frame. This buffer never goes to the sink.
     private let scratch: CVPixelBuffer?
+    private let stall = OSAllocatedUnfairLock(initialState: SinkStall())
+    /// True when the consumer stopped reading: the extension crashed, or the system replaced it.
+    var stalled: Bool { stall.withLock { $0.stalled } }
     private let log = Logger(subsystem: "dev.po4yka.eyelevel", category: "passthrough")
     private let loggedColorError = OSAllocatedUnfairLock(initialState: false)
     /// A frame from before a sleep must not be published after the wake.
@@ -122,10 +125,7 @@ final class Passthrough: @unchecked Sendable {
             return prepare(frame, output: source, result: .success(0), proxy: nil)
         }
         do {
-            guard let output = scratch ?? makeOutput() else {
-                timings.count(.poolFull)
-                return scheduler.complete(frame.identity).next
-            }
+            guard let output = scratch ?? makeOutput() else { return refuse(frame) }
             FrameColor.copyAttachments(from: source, to: output)
             nonisolated(unsafe) let work = (frame: frame, output: output)
             if let proxies {
@@ -175,6 +175,13 @@ final class Passthrough: @unchecked Sendable {
         }
     }
 
+    /// The frames that the sink did not read hold the pool, so a refused buffer is also a sign of a stopped reader.
+    private func refuse(_ frame: ScheduledFrame<CapturedFrame>) -> ScheduledFrame<CapturedFrame>? {
+        stall.withLock { $0.observe(accepted: false) }
+        timings.count(.poolFull)
+        return scheduler.complete(frame.identity).next
+    }
+
     private func makeOutput() -> CVPixelBuffer? {
         let start = hostSeconds()
         defer { profile?.record([("output pool request", hostSeconds() - start)]) }
@@ -204,8 +211,7 @@ final class Passthrough: @unchecked Sendable {
             return complete(frame, buffers: original, result: result, proxy: proxy)
         }
         guard let bypassBuffer = makeOutput(), let published = source === output ? bypassBuffer : makeOutput() else {
-            timings.count(.poolFull)
-            return scheduler.complete(frame.identity).next
+            return refuse(frame)
         }
         nonisolated(unsafe) let buffers = PublicationBuffers(source: bypassBuffer, composite: published)
         nonisolated(unsafe) let pending = frame
@@ -250,6 +256,7 @@ final class Passthrough: @unchecked Sendable {
             else { return .sinkFull }
             return cause == .centerStage ? .blocked : bypassed ? .bypassed : .published
         }
+        stall.withLock { $0.observe(accepted: outcome != .sinkFull) }
         guard outcome != .sinkFull else { return outcome }
         let enqueued = hostSeconds()
         profile?.record([

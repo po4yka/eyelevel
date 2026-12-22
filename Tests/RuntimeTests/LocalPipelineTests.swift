@@ -152,6 +152,28 @@ extension LocalPipelineTests {
         path.process(try sample(pool, 8))
         #expect(try path.drain(8).outcomes[.published] == 7)
     }
+
+    /// The pool is empty before the sink refuses a frame, and that must count as a stopped reader.
+    @Test(arguments: CaptureSize.allCases) func stoppedConsumer(size: CaptureSize) throws {
+        let pool = try LocalBuffers(size: size)
+        let sink = Consumer()
+        let path = try Passthrough(sink: sink, size: size)
+        var count = 0
+        func send() throws {
+            count += 1
+            path.process(try sample(pool, UInt32(count)))
+            _ = try path.drain(count)
+        }
+        while path.timings.summary().outcomes[.poolFull] == nil && count < 7 { try send() }
+        #expect(path.timings.summary().outcomes[.poolFull] == 1)
+        for _ in 2..<SinkStall.limit { try send() }
+        #expect(!path.stalled)
+        try send()
+        #expect(path.stalled && path.timings.summary().outcomes[.sinkFull] == nil)
+        sink.release()
+        try send()
+        #expect(!path.stalled)
+    }
 }
 
 extension LocalPipelineTests {
