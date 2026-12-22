@@ -68,6 +68,18 @@ struct FixationSessionTests {
         #expect(lost.tick(at: 2.7)?.target == targets[1])
     }
 
+    @Test("No target appears before the first camera frame, and a visible target keeps its timeout")
+    func waitForCamera() {
+        let targets = [Orientation.up, .left].enumerated().map {
+            FixationTarget(index: $0.offset, x: 0.5, y: 0.5, orientation: $0.element)
+        }
+        var session = FixationSession(targets: targets, start: 0)
+        #expect(session.tick(at: 0.7, capturing: false) == nil && session.tick(at: 9, capturing: false) == nil)
+        #expect(session.visible == nil && !session.isFinished)
+        #expect(session.tick(at: 9.1) == TargetEvent(kind: .shown, hostSeconds: 9.1, target: targets[0]))
+        #expect(session.tick(at: 14.1, capturing: false)?.kind == .timeout)
+    }
+
     @Test("The target log gives its session and its events, and a log that is not complete gives an error")
     func log() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

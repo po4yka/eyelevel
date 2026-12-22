@@ -127,6 +127,12 @@ With `--targets <count>` after the arguments of `--record`, a window on the comp
 - Then the session shows a target only after the pause, an answer has an event with the answer and removes the symbol, an answer without a symbol has no event, a target without an answer gets a timeout event, a late answer is a timeout, a window without the keyboard removes the symbol with an `interrupted` event, and the end of the recording removes a symbol with an `ended` event
 - Test: `session` in `Tests/RecorderTests/FixationSessionTests.swift`
 
+#### Scenario: the camera starts late
+
+- When the pause before a target ends and the recorder has not stored a camera frame
+- Then no target appears until the first frame is stored. A target that ends before the first frame would make the complete recording invalid. A rehearsal has no camera and does not wait
+- Test: `FixationSessionTests.waitForCamera`. A late start of a physical camera is not run
+
 #### Scenario: the target log is complete or gives an error
 
 - When a log is written and read, and then loses its end record or an event line

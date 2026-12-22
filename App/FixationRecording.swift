@@ -213,7 +213,8 @@ private final class FixationController: NSObject, NSApplicationDelegate {
             view.setFocusPrompt(false)
             updateQuality(now)
             if session.prompt != nil { return }
-            submit(session.tick(at: now))
+            // A rehearsal has no camera.
+            submit(session.tick(at: now, capturing: run.map { $0.lastFrameTime != nil } ?? true))
         }
     }
 

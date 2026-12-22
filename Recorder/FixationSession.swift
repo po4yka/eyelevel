@@ -125,8 +125,9 @@ struct FixationSession {
         }
     }
 
-    mutating func tick(at now: Double) -> TargetEvent? {
-        guard prompt == nil, now >= changeAt else { return nil }
+    /// Without a stored camera frame (`capturing` is false), no target appears: a target that ends before the first frame makes the recording invalid.
+    mutating func tick(at now: Double, capturing: Bool = true) -> TargetEvent? {
+        guard prompt == nil, now >= changeAt, capturing || visible != nil else { return nil }
         if let target = visible {
             let timed = (activeStep?.seconds ?? 0) > 0
             visible = nil
