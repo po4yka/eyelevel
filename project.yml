@@ -41,6 +41,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.po4yka.eyelevel
         CODE_SIGN_ENTITLEMENTS: App/Eyelevel.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_KEY_NSMicrophoneUsageDescription: Eyelevel records your default microphone only when you select it for a local recording.
         INFOPLIST_FILE: App/Info.plist
         INFOPLIST_KEY_NSCameraUsageDescription: Eyelevel reads the camera to publish the video as a virtual camera.
